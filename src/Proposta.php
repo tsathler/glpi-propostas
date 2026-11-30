@@ -899,6 +899,8 @@ class Proposta extends CommonDBTM
                 'valor_unitario'        => $item['valor_unitario'],
                 'desconto_pct'          => $item['desconto_pct'],
                 'ordem'                 => $item['ordem'],
+                'regra_preco'           => $item['regra_preco'] ?? Calculo::REGRA_LIVRE,
+                'valor_modelo'          => $item['valor_modelo'] ?? null,
             ]);
         }
         foreach ($blocos as $bloco) {

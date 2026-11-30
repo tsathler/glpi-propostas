@@ -1,5 +1,5 @@
 {#
- # Propostas - aba "Itens" da proposta.
+ # Propostas - aba "Itens" da proposta e do modelo.
  # @license GPL-3.0-or-later
  #}
 <div class="card">
@@ -12,7 +12,13 @@
          {{ __('A proposta já foi enviada e os itens estão travados. Para alterar, use "Reabrir para edição" na aba Proposta.', 'propostas') }}
       </div>
    {% endif %}
-   {% if canedit %}
+   {% if canedit and lista_fechada|default(false) %}
+      <div class="alert alert-info m-3 mb-0">
+         <i class="ti ti-lock"></i>
+         {{ __('Esta proposta usa preços do modelo: não dá para incluir itens, e os itens com regra de preço não podem ser removidos.', 'propostas') }}
+      </div>
+   {% endif %}
+   {% if canedit and not lista_fechada|default(false) %}
       <form method="post" action="{{ form_url }}" class="card-body border-bottom">
          <input type="hidden" name="_glpi_csrf_token" value="{{ csrf_token() }}">
          <input type="hidden" name="{{ items_id }}" value="{{ pai.getID() }}">
@@ -25,7 +31,7 @@
                   {% endfor %}
                </select>
             </div>
-            <div class="col-md-4">
+            <div class="col-md-{{ regras is defined ? 3 : 4 }}">
                <label class="form-label" for="prop_name">{{ __('Descrição', 'propostas') }}</label>
                <input class="form-control" type="text" name="name" id="prop_name" required maxlength="255">
             </div>
@@ -41,6 +47,16 @@
                <label class="form-label" for="prop_desc">{{ __('Desconto %', 'propostas') }}</label>
                <input class="form-control" type="text" inputmode="decimal" name="desconto_pct" id="prop_desc" value="0">
             </div>
+            {% if regras is defined %}
+               <div class="col-md-1">
+                  <label class="form-label" for="prop_regra">{{ __('Preço', 'propostas') }}</label>
+                  <select class="form-select" name="regra_preco" id="prop_regra">
+                     {% for valor, rotulo in regras %}
+                        <option value="{{ valor }}">{{ rotulo }}</option>
+                     {% endfor %}
+                  </select>
+               </div>
+            {% endif %}
             <div class="col-md-1">
                <label class="form-label" for="prop_ordem">{{ __('Ordem', 'propostas') }}</label>
                <input class="form-control" type="number" name="ordem" id="prop_ordem" value="0">
@@ -69,27 +85,102 @@
          </thead>
          <tbody>
             {% for linha in linhas %}
+               {# Na proposta o valor travado não se edita; no modelo, quem edita muda tudo. #}
+               {% set travado = linha.regra == 'travado' and regras is not defined %}
                <tr>
                   <td>{{ linha.tipo }}</td>
                   <td>{{ linha.name }}</td>
                   <td class="text-end">{{ linha.quantidade }}</td>
-                  <td class="text-end">R$ {{ linha.valor_unitario }}</td>
+                  <td class="text-end text-nowrap">
+                     {% if linha.regra == 'travado' %}
+                        <i class="ti ti-lock text-muted" title="{{ __('Valor travado pelo modelo', 'propostas') }}"></i>
+                     {% endif %}
+                     R$ {{ linha.valor_unitario }}
+                     {% if linha.regra == 'minimo' %}
+                        <div class="small text-muted">
+                           {{ linha.piso is not null ? __('mín. R$ %s', 'propostas')|format(linha.piso) : __('mínimo', 'propostas') }}
+                        </div>
+                     {% endif %}
+                  </td>
                   <td class="text-end">{{ linha.desconto_pct }}%</td>
                   <td class="text-end fw-bold">R$ {{ linha.subtotal }}</td>
                   {% if canedit %}
-                     <td class="text-end">
-                        <form method="post" action="{{ form_url }}" class="d-inline">
-                           <input type="hidden" name="_glpi_csrf_token" value="{{ csrf_token() }}">
-                           <input type="hidden" name="id" value="{{ linha.id }}">
-                           <button type="submit" name="purge" value="1" class="btn btn-sm btn-ghost-danger"
-                                   title="{{ __('Remover', 'propostas') }}"
-                                   onclick="return confirm('{{ __('Remover este item?', 'propostas')|e('js') }}');">
-                              <i class="ti ti-trash"></i>
-                           </button>
-                        </form>
+                     <td class="text-end text-nowrap">
+                        <button type="button" class="btn btn-sm btn-ghost-secondary" title="{{ __('Editar', 'propostas') }}"
+                                aria-label="{{ __('Editar', 'propostas') }} {{ linha.name }}"
+                                onclick="this.closest('tr').classList.add('d-none'); document.getElementById('propostas-editar-{{ linha.id }}').classList.remove('d-none');">
+                           <i class="ti ti-pencil"></i>
+                        </button>
+                        {% if linha.pode_remover %}
+                           <form method="post" action="{{ form_url }}" class="d-inline">
+                              <input type="hidden" name="_glpi_csrf_token" value="{{ csrf_token() }}">
+                              <input type="hidden" name="id" value="{{ linha.id }}">
+                              <button type="submit" name="purge" value="1" class="btn btn-sm btn-ghost-danger"
+                                      title="{{ __('Remover', 'propostas') }}"
+                                      onclick="return confirm('{{ __('Remover este item?', 'propostas')|e('js') }}');">
+                                 <i class="ti ti-trash"></i>
+                              </button>
+                           </form>
+                        {% endif %}
                      </td>
                   {% endif %}
                </tr>
+               {% if canedit %}
+                  {# Edição na linha: os campos usam form="…" porque um <form> não pode envolver células. #}
+                  {% set form_id = 'propostas-form-' ~ linha.id %}
+                  <tr id="propostas-editar-{{ linha.id }}" class="d-none table-active">
+                     <td>
+                        {{ linha.tipo }}
+                        {% if regras is defined %}
+                           <select class="form-select form-select-sm mt-1" name="regra_preco" form="{{ form_id }}"
+                                   aria-label="{{ __('Preço', 'propostas') }}">
+                              {% for valor, rotulo in regras %}
+                                 <option value="{{ valor }}" {{ valor == linha.regra ? 'selected' : '' }}>{{ rotulo }}</option>
+                              {% endfor %}
+                           </select>
+                        {% endif %}
+                     </td>
+                     <td>{{ linha.name }}</td>
+                     <td>
+                        <input class="form-control form-control-sm text-end" type="text" inputmode="decimal" required
+                               name="quantidade" form="{{ form_id }}" value="{{ linha.campos.quantidade }}"
+                               aria-label="{{ __('Qtd.', 'propostas') }}">
+                     </td>
+                     <td>
+                        <div class="input-group input-group-sm">
+                           <span class="input-group-text">{% if travado %}<i class="ti ti-lock"></i>{% else %}R${% endif %}</span>
+                           <input class="form-control text-end" type="text" inputmode="decimal" required
+                                  name="valor_unitario" form="{{ form_id }}" value="{{ linha.campos.valor_unitario }}"
+                                  aria-label="{{ __('Valor unitário (R$)', 'propostas') }}" {{ travado ? 'disabled' : '' }}>
+                        </div>
+                        {% if linha.regra == 'minimo' and linha.piso is not null %}
+                           <div class="small text-muted text-end">{{ __('mín. R$ %s', 'propostas')|format(linha.piso) }}</div>
+                        {% endif %}
+                     </td>
+                     <td>
+                        <div class="input-group input-group-sm">
+                           <input class="form-control text-end" type="text" inputmode="decimal"
+                                  name="desconto_pct" form="{{ form_id }}" value="{{ linha.campos.desconto_pct }}"
+                                  aria-label="{{ __('Desconto %', 'propostas') }}">
+                           <span class="input-group-text">%</span>
+                        </div>
+                     </td>
+                     <td></td>
+                     <td class="text-end text-nowrap">
+                        <form method="post" action="{{ form_url }}" id="{{ form_id }}" class="d-inline">
+                           <input type="hidden" name="_glpi_csrf_token" value="{{ csrf_token() }}">
+                           <input type="hidden" name="id" value="{{ linha.id }}">
+                           <button type="submit" name="update" value="1" class="btn btn-sm btn-primary">
+                              <i class="ti ti-device-floppy"></i> {{ _x('button', 'Save') }}
+                           </button>
+                        </form>
+                        <button type="button" class="btn btn-sm btn-ghost-secondary"
+                                onclick="const tr = this.closest('tr'); document.getElementById('{{ form_id }}').reset(); tr.classList.add('d-none'); tr.previousElementSibling.classList.remove('d-none');">
+                           {{ _x('button', 'Cancel') }}
+                        </button>
+                     </td>
+                  </tr>
+               {% endif %}
             {% else %}
                <tr>
                   <td colspan="{{ canedit ? 7 : 6 }}" class="text-center text-muted">

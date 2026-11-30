@@ -50,4 +50,10 @@ trait LinhaDoRascunho
     {
         return $this->isPropostaEditavel((int) $this->fields[self::$items_id]) && parent::canPurgeItem();
     }
+
+    /** Sem lixeira (a tabela não tem is_deleted): excluir é remover, com as mesmas condições. */
+    public function canDeleteItem(): bool
+    {
+        return $this->canPurgeItem();
+    }
 }

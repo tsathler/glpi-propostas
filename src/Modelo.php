@@ -153,9 +153,15 @@ class Modelo extends CommonDBTM
      */
     public function copiarParaProposta(int $propostas_id, array $valores = [], array $descontos = []): void
     {
+        $itens = Calculo::itensDaCopia(ModeloItem::getItensDoModelo($this->getID()), $valores, $descontos);
+        if (array_filter(array_column($itens, '_ajustado')) !== []) {
+            Session::addMessageAfterRedirect(htmlescape(
+                __('Algum valor ficou abaixo do mínimo do modelo e foi ajustado para o mínimo.', 'propostas')
+            ), false, WARNING);
+        }
         Proposta::copiarLinhas(
             $propostas_id,
-            Calculo::itensDaCopia(ModeloItem::getItensDoModelo($this->getID()), $valores, $descontos),
+            $itens,
             // Bloco desativado na biblioteca não vai mais para propostas novas.
             array_filter(ModeloBloco::getBlocosDoModelo($this->getID()), static fn (array $b): bool => !empty($b['is_active']))
         );

@@ -4,7 +4,8 @@
  * Propostas - itens de um modelo, para os campos mostrados ao escolher o modelo na criação da
  * proposta.
  *
- * Resposta JSON: {ok: true, itens: [{id, tipo, nome, valor, quantidade, desconto}]} ou {ok: false, erro}.
+ * Resposta JSON: {ok: true, itens: [{id, tipo, nome, valor, quantidade, desconto, regra}]} ou {ok: false, erro}.
+ * regra: 'livre', 'travado' ou 'minimo' (o valor é o piso).
  *
  * @license GPL-3.0-or-later https://www.gnu.org/licenses/gpl-3.0.html
  */
@@ -44,6 +45,7 @@ $itens = array_map(
         'valor' => (float) $item['valor_unitario'],
         'quantidade' => (float) $item['quantidade'],
         'desconto' => round((float) $item['desconto_pct'], 2),
+        'regra'    => Calculo::normalizarRegra($item['regra_preco'] ?? null),
     ],
     ModeloItem::getItensDoModelo($modelo->getID())
 );
