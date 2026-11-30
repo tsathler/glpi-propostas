@@ -310,11 +310,11 @@ function plugin_propostas_install(): bool
         ) ENGINE=InnoDB DEFAULT CHARSET={$charset} COLLATE={$collation} ROW_FORMAT=DYNAMIC");
     }
 
-    // 1.4.0: desconto especial do modelo (caixa na criação da proposta) e exibição dos valores ao
-    // cliente: 'total' (quantidade, subtotal e totais, o padrão) ou 'unidade' (preço por unidade, de/por).
+    // 1.4.0: exibição dos valores ao cliente: 'total' (quantidade, subtotal e totais, o padrão) ou
+    // 'unidade' (preço por unidade, de/por). Depois da 1.11.0: sai o desconto sugerido do modelo.
     $table = 'glpi_plugin_propostas_modelos';
-    $migration->addField($table, 'desconto_especial_pct', 'decimal(5,2) NOT NULL DEFAULT 0.00', ['after' => 'aviso_previo_dias']);
-    $migration->addField($table, 'exibicao', "varchar(20) NOT NULL DEFAULT 'total'", ['after' => 'desconto_especial_pct']);
+    $migration->addField($table, 'exibicao', "varchar(20) NOT NULL DEFAULT 'total'", ['after' => 'aviso_previo_dias']);
+    $migration->dropField($table, 'desconto_especial_pct');
     $migration->migrationOneTable($table);
 
     $table = 'glpi_plugin_propostas_propostas';
