@@ -191,6 +191,32 @@ final class Calculo
     }
 
     /**
+     * Casas para mostrar um preço: 2, ou até 4 quando o preço tem mais (R$ 0,0125), como no banco.
+     */
+    public static function casasDecimais(mixed $valor): int
+    {
+        $texto = rtrim(sprintf('%.4F', round((float) $valor, 4)), '0');
+        $casas = strlen((string) strrchr($texto, '.')) - 1;
+
+        return max(2, min(4, $casas));
+    }
+
+    /**
+     * Preço de uma unidade já com o desconto, com as casas do preço original: R$ 210,73 com 10%
+     * é R$ 189,66; R$ 0,0125 com 10% é R$ 0,0113.
+     */
+    public static function precoUnitarioFinal(mixed $valor_unitario, mixed $desconto_pct): float
+    {
+        return round((float) $valor_unitario * (1 - (float) $desconto_pct / 100), self::casasDecimais($valor_unitario));
+    }
+
+    /** "R$ 1.234,50" ou "R$ 0,0125": formato brasileiro, com as casas do próprio preço. */
+    public static function moeda(float|int|string $valor): string
+    {
+        return 'R$ ' . number_format((float) $valor, self::casasDecimais($valor), ',', '.');
+    }
+
+    /**
      * Item com regra de preço (e o preço do modelo gravado): não sai da proposta.
      *
      * @param array<string, mixed> $item

@@ -1558,13 +1558,14 @@ class Proposta extends CommonDBTM
             $grupos[$item['tipo']][] = [
                 'nome'        => (string) $item['name'],
                 'quantidade'  => $numero((float) $item['quantidade']),
-                'unitario'    => $moeda((float) $item['valor_unitario']),
+                // Preço de uma unidade com as casas do próprio preço (R$ 0,0125), como fica no aceite.
+                'unitario'    => Calculo::moeda($item['valor_unitario']),
                 'desconto'    => (float) $item['desconto_pct'] > 0 ? $numero((float) $item['desconto_pct']) . '%' : null,
                 'subtotal'    => $moeda($subtotal),
                 // Exibição por unidade: com quantidade diferente de 1, o cartão mostra a conta.
                 'quantidade_um' => abs((float) $item['quantidade'] - 1.0) < 0.00001,
                 // Exibição por unidade: o preço de uma unidade já com o desconto (de/por).
-                'final'       => $moeda(Calculo::subtotal(1, $item['valor_unitario'], $item['desconto_pct'])),
+                'final'       => Calculo::moeda(Calculo::precoUnitarioFinal($item['valor_unitario'], $item['desconto_pct'])),
                 'percentual'  => $total_tipo > 0 ? round($subtotal / $total_tipo * 100, 2) : 0,
                 'cor'         => $cores[$i % count($cores)],
             ];

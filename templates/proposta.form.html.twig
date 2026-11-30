@@ -127,16 +127,26 @@
                return v > 0 ? v : 0;
             }
 
+            // Casas do preço, de 2 a 4, como Calculo::casasDecimais (R$ 0,0125 tem 4).
+            function casas(v) {
+               const decimais = (String(Math.round(v * 10000) / 10000).split('.')[1] || '');
+               return Math.min(4, Math.max(2, decimais.length));
+            }
+
             // Valor final de cada item com o seu desconto, como o cliente vai ver, e a diferença total.
             function atualizar() {
                let diferenca = 0;
                lista.querySelectorAll('tr').forEach(function (tr) {
                   const valor = numero(tr.querySelector('.propostas-campo-valor'));
                   const p = Math.min(numero(tr.querySelector('.propostas-campo-desconto')), 100);
-                  const final = arredondar2(valor * (1 - p / 100));
-                  diferenca += (valor - final) * (Number(tr.dataset.quantidade) || 1);
+                  const qtd = Number(tr.dataset.quantidade) || 1;
+                  // Como Calculo::subtotal: multiplica pela quantidade e só então arredonda o total.
+                  diferenca += arredondar2(qtd * valor) - arredondar2(qtd * valor * (1 - p / 100));
+                  // Uma unidade com o desconto, nas casas do preço (Calculo::precoUnitarioFinal).
+                  const c = casas(valor);
+                  const final = Math.round(valor * (1 - p / 100) * 10 ** c) / 10 ** c;
                   const celula = tr.querySelector('.col-final');
-                  celula.textContent = moeda.format(final);
+                  celula.textContent = 'R$ ' + final.toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: c});
                   celula.classList.toggle('text-success', p > 0);
                   celula.classList.toggle('text-secondary', p === 0);
                });
@@ -362,7 +372,13 @@
       helper: __('Preenchida com a data do envio ao gerar o link; a validade conta a partir dela.', 'propostas')
    }) }}
 
-   {{ fields.numberField('validade_dias', item.fields['validade_dias'], __('Validade (dias)', 'propostas'), travado|merge({min: 1})) }}
+   {# Na criação, validade e condições vêm sempre do modelo (Modelo::aplicarNoInput); campos
+      editáveis aqui seriam descartados ao salvar. Depois, podem ser ajustadas enquanto rascunho. #}
+   {% if item.isNewItem() %}
+      {{ fields.htmlField('', __('Vêm do modelo escolhido. Depois de criar a proposta, dá para ajustar as duas enquanto ela é rascunho.', 'propostas'), __('Validade e condições', 'propostas')) }}
+   {% else %}
+      {{ fields.numberField('validade_dias', item.fields['validade_dias'], __('Validade (dias)', 'propostas'), travado|merge({min: 1})) }}
+   {% endif %}
 
    {# Na criação, vem do modelo. Depois, pode ser ajustada enquanto a proposta é rascunho. #}
    {% if not item.isNewItem() %}
@@ -375,7 +391,7 @@
    {% endif %}
 
    {# Sem o campo na configuração, o texto do modelo (se houver) aparece só para leitura. #}
-   {% if editavel and pede_condicoes %}
+   {% if editavel and pede_condicoes and not item.isNewItem() %}
       {{ fields.textareaField('condicoes', item.fields['condicoes'], __('Condições comerciais', 'propostas'), {
          enable_richtext: true,
          full_width: true

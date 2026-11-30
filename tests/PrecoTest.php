@@ -78,6 +78,33 @@ final class PrecoTest extends TestCase
         self::assertSame('210.73', Calculo::normalizarNumero(Calculo::numeroParaCampo('210.7300')));
     }
 
+    public function testCasasDecimais(): void
+    {
+        self::assertSame(4, Calculo::casasDecimais('0.0125'));
+        self::assertSame(3, Calculo::casasDecimais('0.1250'));
+        self::assertSame(2, Calculo::casasDecimais('210.7300'));
+        self::assertSame(2, Calculo::casasDecimais(250));
+        self::assertSame(2, Calculo::casasDecimais(0.1));
+        self::assertSame(4, Calculo::casasDecimais(6.66666));   // mais de 4 casas: corta em 4
+    }
+
+    public function testPrecoUnitarioFinal(): void
+    {
+        // Com as casas do preço original: R$ 210,73 com 10% é R$ 189,66, não 189,657.
+        self::assertSame(0.0125, Calculo::precoUnitarioFinal('0.0125', '0'));
+        self::assertSame(0.0113, Calculo::precoUnitarioFinal('0.0125', '10'));
+        self::assertSame(6.67, Calculo::precoUnitarioFinal(10, 33.33));
+        self::assertSame(189.66, Calculo::precoUnitarioFinal('210.7300', '10.00'));
+    }
+
+    public function testMoeda(): void
+    {
+        self::assertSame('R$ 0,0125', Calculo::moeda(0.0125));
+        self::assertSame('R$ 1.234,50', Calculo::moeda(1234.5));
+        self::assertSame('R$ 250,00', Calculo::moeda(250));
+        self::assertSame('R$ 6,667', Calculo::moeda(6.667));
+    }
+
     public function testCopiaDeModeloAntigoSemRegra(): void
     {
         $copia = Calculo::itensDaCopia([['id' => 1, 'valor_unitario' => '10.0000', 'desconto_pct' => '0.00']], [1 => '5']);
