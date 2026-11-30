@@ -5,6 +5,16 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Unreleased]
 
+## [1.11.0] - 2026-11-30
+
+### Added
+
+- **Relatório de propostas:** novo menu **Ferramentas > Relatório de propostas**, com conversão (pela data de envio) e fechamento com valor mensal e pontual (pela data do aceite), por consultor e por equipe, filtro de período e equipe e exportação em Excel (XLSX), LibreOffice (ODS), PDF e CSV. Segue a mesma visibilidade da lista de propostas.
+
+### Fixed
+
+- **Cancelar rascunho não fecha o chamado vinculado:** cancelar uma proposta que nunca foi enviada deixava solucionado e fechado o chamado vinculado à mão (por exemplo, o pedido do próprio cliente). Agora só a proposta já enviada fecha o chamado ao ser cancelada.
+
 ## [1.10.1] - 2026-11-27
 
 ### Changed
@@ -365,7 +375,7 @@ Primeira versão publicada. Reúne o que foi desenvolvido nas versões 0.x (abai
 - Depois de criar uma proposta, o GLPI volta para ela, independentemente da preferência "voltar ao item criado".
 - Reinstalar (`plugin:install --force`) falhava com "Duplicate entry" em `glpi_profilerights`. Agora o direito só é criado na primeira instalação e os ajustes feitos nos perfis são mantidos.
 
-[Unreleased]: https://github.com/tsathler/glpi-propostas/compare/v1.9.3...HEAD
+[Unreleased]: https://github.com/tsathler/glpi-propostas/compare/v1.11.0...HEAD
 [1.9.3]: https://github.com/tsathler/glpi-propostas/compare/v1.9.2...v1.9.3
 [1.9.2]: https://github.com/tsathler/glpi-propostas/compare/v1.9.1...v1.9.2
 [1.9.1]: https://github.com/tsathler/glpi-propostas/compare/v1.9.0...v1.9.1
