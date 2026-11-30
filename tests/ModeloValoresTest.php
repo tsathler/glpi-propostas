@@ -96,7 +96,9 @@ final class ModeloValoresTest extends TestCase
 
     public function testCopiaSemValoresNemDescontoMantemOModelo(): void
     {
-        self::assertSame(self::itensModelo(), Calculo::itensDaCopia(self::itensModelo(), [], []));
+        // Item de modelo antigo (sem regra) sai livre, sem preço do modelo gravado.
+        $esperado = array_map(static fn (array $i): array => $i + ['regra_preco' => 'livre', 'valor_modelo' => null], self::itensModelo());
+        self::assertSame($esperado, Calculo::itensDaCopia(self::itensModelo(), [], []));
     }
 
     public function testValorDigitadoSubstituiOModelo(): void

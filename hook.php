@@ -321,6 +321,17 @@ function plugin_propostas_install(): bool
     $migration->addField($table, 'exibicao', "varchar(20) NOT NULL DEFAULT 'total'", ['after' => 'aviso_previo_dias']);
     $migration->migrationOneTable($table);
 
+    // 1.13.0: regra de preço do item (livre, travado, mínimo) e, na proposta, o preço do modelo copiado
+    // (o valor travado ou o piso), que não muda se o modelo mudar depois.
+    $table = 'glpi_plugin_propostas_modeloitems';
+    $migration->addField($table, 'regra_preco', "varchar(10) NOT NULL DEFAULT 'livre'", ['after' => 'desconto_pct']);
+    $migration->migrationOneTable($table);
+
+    $table = 'glpi_plugin_propostas_propostaitems';
+    $migration->addField($table, 'regra_preco', "varchar(10) NOT NULL DEFAULT 'livre'", ['after' => 'desconto_pct']);
+    $migration->addField($table, 'valor_modelo', 'decimal(20,4) DEFAULT NULL', ['after' => 'regra_preco']);
+    $migration->migrationOneTable($table);
+
     // 1.4.0: bloco de texto mostrado depois dos valores e das condições (ex.: agradecimento, assinatura).
     foreach (['glpi_plugin_propostas_blocos', 'glpi_plugin_propostas_propostablocos'] as $table) {
         $migration->addField($table, 'depois_dos_valores', 'tinyint NOT NULL DEFAULT 0', ['after' => 'conteudo']);

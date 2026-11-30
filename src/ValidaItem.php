@@ -8,6 +8,7 @@
 
 namespace GlpiPlugin\Propostas;
 
+use Html;
 use Session;
 
 trait ValidaItem
@@ -20,6 +21,32 @@ trait ValidaItem
         return [
             Calculo::TIPO_RECORRENTE => __('Recorrente (mensal)', 'propostas'),
             Calculo::TIPO_PONTUAL    => __('Pontual (pagamento único)', 'propostas'),
+        ];
+    }
+
+    /**
+     * Linha da aba Itens: valores formatados para ler e, em 'campos', os mesmos números para os
+     * campos da edição na linha.
+     *
+     * @param array<string, mixed> $row
+     * @return array<string, mixed>
+     */
+    private static function linhaDaTabela(array $row): array
+    {
+        return [
+            'id'             => $row['id'],
+            'tipo'           => self::getTipos()[$row['tipo']] ?? $row['tipo'],
+            'name'           => $row['name'],
+            'quantidade'     => Html::formatNumber($row['quantidade']),
+            'valor_unitario' => Html::formatNumber($row['valor_unitario']),
+            'desconto_pct'   => Html::formatNumber($row['desconto_pct']),
+            'subtotal'       => Html::formatNumber(Calculo::subtotal($row['quantidade'], $row['valor_unitario'], $row['desconto_pct'])),
+            'regra'          => Calculo::normalizarRegra($row['regra_preco'] ?? null),
+            'campos'         => [
+                'quantidade'     => Calculo::numeroParaCampo($row['quantidade']),
+                'valor_unitario' => Calculo::numeroParaCampo($row['valor_unitario']),
+                'desconto_pct'   => Calculo::numeroParaCampo($row['desconto_pct']),
+            ],
         ];
     }
 
@@ -44,6 +71,9 @@ trait ValidaItem
         }
         if (isset($input['tipo']) && !array_key_exists($input['tipo'], self::getTipos())) {
             $erros[] = __('Tipo de item inválido.', 'propostas');
+        }
+        if (isset($input['regra_preco']) && !array_key_exists($input['regra_preco'], Calculo::getRegras())) {
+            $erros[] = __('Regra de preço inválida.', 'propostas');
         }
         if (isset($input['quantidade']) && (!is_numeric($input['quantidade']) || round((float) $input['quantidade'], 2) <= 0)) {
             $erros[] = __('A quantidade deve ser maior que zero.', 'propostas');

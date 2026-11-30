@@ -59,8 +59,13 @@
          @media (min-width: 1400px) { .propostas-rotulo-valores { margin-top: 28px; } }
          .propostas-valores th { font-size: 12px; font-weight: 600; color: var(--tblr-secondary, #667382);
             text-align: left; padding: 0 0 6px; border-bottom: 1px solid var(--tblr-border-color, #dce1e7); background: none; }
-         .propostas-valores td { height: 48px; padding: 4px 0; vertical-align: middle;
+         /* Campos alinhados pelo topo: o "mín. R$ X" embaixo de um valor não desce o desconto da linha. */
+         .propostas-valores td { height: 48px; padding: 4px 0; vertical-align: top;
             border-bottom: 1px solid var(--tblr-border-color-translucent, rgba(4, 32, 69, .1)); }
+         /* Textos (item e valor final) no meio da altura dos campos (40 px). */
+         @media (min-width: 768px) {
+            .propostas-valores tbody td:first-child, .propostas-valores tbody .col-final { padding-top: 14px; }
+         }
          .propostas-valores tfoot td { border-bottom: 0; padding-top: 8px; }
          .propostas-valores .col-valor { width: 180px; padding-left: 16px; }
          .propostas-valores .col-desconto { width: 130px; padding-left: 12px; }
@@ -95,7 +100,9 @@
                final: {{ __('Valor final:', 'propostas')|json_encode|raw }},
                desconto: {{ __('Desconto (%) de', 'propostas')|json_encode|raw }},
                vazio: {{ __('Este modelo não tem itens com valor.', 'propostas')|json_encode|raw }},
-               erro: {{ __('Não foi possível carregar os itens do modelo.', 'propostas')|json_encode|raw }}
+               erro: {{ __('Não foi possível carregar os itens do modelo.', 'propostas')|json_encode|raw }},
+               travado: {{ __('Valor travado pelo modelo', 'propostas')|json_encode|raw }},
+               minimo: {{ __('mín.', 'propostas')|json_encode|raw }}
             };
 
             // Mesmo arredondamento do servidor (round do PHP 8.4, Calculo::subtotal): pela forma decimal
@@ -169,6 +176,13 @@
                return grupo;
             }
 
+            // Valor com 2 casas ("250.00" aparece "250,00"); o preço do modelo pode ter até 4 (0,0125).
+            function valorDoCampo(v) {
+               const n = Number(v);
+               const casas = (String(n).split('.')[1] || '').length;
+               return n.toFixed(Math.min(4, Math.max(2, casas)));
+            }
+
             function linha(item) {
                const tr = document.createElement('tr');
                tr.dataset.quantidade = String(item.quantidade);
@@ -184,7 +198,25 @@
                const valor = document.createElement('td');
                valor.className = 'col-valor';
                valor.append(campoNumero('propostas-campo-valor', '_modelo_valores[' + item.id + ']',
-                  String(Number(item.valor)), item.nome, 'R$', ''));
+                  valorDoCampo(item.valor), item.nome, 'R$', ''));
+               // Regra de preço do modelo (o servidor confere de novo): travado não muda; mínimo só sobe.
+               const campoValor = valor.querySelector('input');
+               const nota = document.createElement('div');
+               nota.className = 'small text-muted';
+               if (item.regra === 'travado') {
+                  // Cadeado no lugar do "R$" e campo desativado (o servidor usa o preço do modelo).
+                  campoValor.disabled = true;
+                  campoValor.title = textos.travado;
+                  const cadeado = document.createElement('i');
+                  cadeado.className = 'ti ti-lock';
+                  cadeado.title = textos.travado;
+                  valor.querySelector('.input-group-text').replaceChildren(cadeado);
+               } else if (item.regra === 'minimo') {
+                  campoValor.min = String(Number(item.valor));
+                  // Com todas as casas do piso (até 4): o valor mostrado é sempre aceito.
+                  nota.textContent = textos.minimo + ' R$ ' + Number(item.valor).toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 4});
+                  valor.append(nota);
+               }
 
                const desconto = document.createElement('td');
                desconto.className = 'col-desconto';

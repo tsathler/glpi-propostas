@@ -81,15 +81,7 @@ class ModeloItem extends CommonDBChild
         $itens = self::getItensDoModelo($item->getID());
         $totais = Calculo::totais($itens);
         foreach ($itens as $row) {
-            $linhas[] = [
-                'id'             => $row['id'],
-                'tipo'           => self::getTipos()[$row['tipo']] ?? $row['tipo'],
-                'name'           => $row['name'],
-                'quantidade'     => Html::formatNumber($row['quantidade']),
-                'valor_unitario' => Html::formatNumber($row['valor_unitario']),
-                'desconto_pct'   => Html::formatNumber($row['desconto_pct']),
-                'subtotal'       => Html::formatNumber(Calculo::subtotal($row['quantidade'], $row['valor_unitario'], $row['desconto_pct'])),
-            ];
+            $linhas[] = self::linhaDaTabela($row) + ['piso' => null, 'pode_remover' => true];
         }
 
         TemplateRenderer::getInstance()->display('@propostas/propostaitem.list.html.twig', [
@@ -99,7 +91,8 @@ class ModeloItem extends CommonDBChild
             'tipos'    => self::getTipos(),
             'canedit'  => $item->can($item->getID(), UPDATE),
             'travada'  => false,
-            'aviso'    => __('Preços do modelo: copiados para cada proposta nova, onde o consultor ainda pode ajustar quantidade, valor e desconto.', 'propostas'),
+            'regras'   => Calculo::getRegras(),
+            'aviso'    => __('Preços do modelo: copiados para cada proposta nova, onde o consultor ainda pode ajustar quantidade, valor e desconto. Com a regra Travado, o valor não muda na proposta; com Mínimo, só pode subir.', 'propostas'),
             'form_url' => self::getFormURL(),
             'items_id' => self::$items_id,
         ]);

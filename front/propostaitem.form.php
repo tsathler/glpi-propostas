@@ -12,6 +12,8 @@ use GlpiPlugin\Propostas\PropostaItem;
 Session::checkRightsOr(PropostaItem::$rightname, \GlpiPlugin\Propostas\Visibilidade::LEITURA);
 
 $item = new PropostaItem();
+// Regra e preço do modelo só vêm da cópia do modelo (ou da duplicação), nunca do formulário.
+unset($_POST['regra_preco'], $_POST['valor_modelo']);
 
 if (isset($_POST['add'])) {
     $item->check(-1, CREATE, $_POST);

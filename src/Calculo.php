@@ -133,6 +133,90 @@ final class Calculo
         return $valor === self::EXIBICAO_UNIDADE ? self::EXIBICAO_UNIDADE : self::EXIBICAO_TOTAL;
     }
 
+    /** Regra de preço do item: o consultor muda o valor à vontade (o padrão). */
+    public const REGRA_LIVRE = 'livre';
+
+    /** Regra de preço do item: a proposta usa exatamente o preço do modelo. */
+    public const REGRA_TRAVADO = 'travado';
+
+    /** Regra de preço do item: o preço do modelo é o piso; o consultor só pode cobrar mais. */
+    public const REGRA_MINIMO = 'minimo';
+
+    /**
+     * @return array<string, string>
+     */
+    public static function getRegras(): array
+    {
+        return [
+            self::REGRA_LIVRE   => __('Livre', 'propostas'),
+            self::REGRA_TRAVADO => __('Travado', 'propostas'),
+            self::REGRA_MINIMO  => __('Mínimo (só pode subir)', 'propostas'),
+        ];
+    }
+
+    public static function normalizarRegra(mixed $regra): string
+    {
+        return in_array($regra, [self::REGRA_TRAVADO, self::REGRA_MINIMO], true) ? $regra : self::REGRA_LIVRE;
+    }
+
+    /**
+     * O valor respeita a regra do item? Sem preço do modelo gravado (dado antigo ou incompleto), vale
+     * como livre. Compara em 4 casas, a precisão da coluna (210.7300 é igual a 210.73).
+     */
+    public static function precoPermitido(string $regra, mixed $valor_modelo, float $valor): bool
+    {
+        if (!is_numeric($valor_modelo)) {
+            return true;
+        }
+        $valor = round($valor, 4);
+        $piso  = round((float) $valor_modelo, 4);
+
+        return match (self::normalizarRegra($regra)) {
+            self::REGRA_TRAVADO => $valor == $piso,
+            self::REGRA_MINIMO  => $valor >= $piso,
+            default             => true,
+        };
+    }
+
+    /**
+     * Número do banco ("210.7300") para um campo de edição, em formato brasileiro, com 2 casas ou
+     * mais quando o número tiver ("250,00", "0,0125"); sem ponto de milhar, para voltar igual por
+     * normalizarNumero().
+     */
+    public static function numeroParaCampo(mixed $valor): string
+    {
+        $texto = preg_replace('/(\.\d\d\d*?)0+$/', '$1', sprintf('%.4F', (float) $valor));
+
+        return str_replace('.', ',', $texto);
+    }
+
+    /**
+     * Item com regra de preço (e o preço do modelo gravado): não sai da proposta.
+     *
+     * @param array<string, mixed> $item
+     */
+    public static function temRegra(array $item): bool
+    {
+        return self::normalizarRegra($item['regra_preco'] ?? null) !== self::REGRA_LIVRE
+            && is_numeric($item['valor_modelo'] ?? null);
+    }
+
+    /**
+     * Proposta com algum item de regra: não recebe itens novos.
+     *
+     * @param iterable<array<string, mixed>> $itens
+     */
+    public static function listaFechada(iterable $itens): bool
+    {
+        foreach ($itens as $item) {
+            if (self::temRegra($item)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /**
      * Percentual entre 0 e 100, com 2 casas. Aceita "5", "5.5" e "5,5"; o resto vira 0.
      */
@@ -187,7 +271,9 @@ final class Calculo
 
     /**
      * Itens do modelo como vão para a proposta: o valor e o desconto (%) digitados para cada item
-     * (quando válidos) substituem os do modelo; vazio ou inválido mantém o do modelo.
+     * (quando válidos) substituem os do modelo; vazio ou inválido mantém o do modelo. Cada item sai
+     * com a regra de preço e o preço do modelo (valor_modelo, o valor travado ou o piso); '_ajustado'
+     * marca o valor digitado abaixo do piso, que ficou no piso.
      *
      * @param list<array<string, mixed>> $itens_modelo linhas de ModeloItem (com id)
      * @param array<int|string, mixed> $valores valor digitado por id do item do modelo
@@ -202,8 +288,14 @@ final class Calculo
         $copia = [];
         foreach ($itens_modelo as $item) {
             $id = (int) ($item['id'] ?? 0);
-            $digitado = $ler($valores[$id] ?? null);
-            if ($digitado !== null) {
+            $regra = self::normalizarRegra($item['regra_preco'] ?? null);
+            $item['regra_preco']  = $regra;
+            $item['valor_modelo'] = $regra === self::REGRA_LIVRE ? null : $item['valor_unitario'];
+            // Travado ignora o digitado; mínimo abaixo do piso fica no preço do modelo (o piso).
+            $digitado = $regra === self::REGRA_TRAVADO ? null : $ler($valores[$id] ?? null);
+            if ($digitado !== null && !self::precoPermitido($regra, $item['valor_modelo'], $digitado)) {
+                $item['_ajustado'] = true;
+            } elseif ($digitado !== null) {
                 $item['valor_unitario'] = $digitado;
             }
             $desconto = $ler($descontos[$id] ?? null);
