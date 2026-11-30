@@ -37,10 +37,7 @@
             <tbody id="propostas-modelo-itens"></tbody>
             <tfoot>
                <tr>
-                  <td colspan="3">
-                     <span class="propostas-dica" id="propostas-desconto-dica"></span>
-                     <button type="button" class="btn btn-sm btn-outline-secondary ms-2 d-none" id="propostas-usar-sugerido"></button>
-                  </td>
+                  <td colspan="3"></td>
                   <td class="col-final" id="propostas-economia" data-rotulo="{{ __('Diferença:', 'propostas') }}"></td>
                </tr>
             </tfoot>
@@ -70,7 +67,6 @@
          .propostas-valores .col-final { width: 140px; padding-left: 16px; text-align: right; font-weight: 600; white-space: nowrap; }
          .propostas-valores th.col-final { text-align: right; }
          .propostas-valores .badge { margin-left: 8px; vertical-align: middle; }
-         .propostas-valores .propostas-dica { font-size: 12px; color: var(--tblr-secondary, #667382); }
          @media (max-width: 767.98px) {
             .propostas-valores thead { display: none; }
             /* Nome em cima; valor e desconto lado a lado; valor final embaixo, com rótulo. */
@@ -90,22 +86,17 @@
             const url = {{ modelo_url|json_encode|raw }};
             const caixa = document.getElementById('propostas-modelo-campos');
             const lista = document.getElementById('propostas-modelo-itens');
-            const dica = document.getElementById('propostas-desconto-dica');
-            const usar = document.getElementById('propostas-usar-sugerido');
             const economia = document.getElementById('propostas-economia');
             const msg = document.getElementById('propostas-modelo-msg');
             const moeda = new Intl.NumberFormat('pt-BR', {style: 'currency', currency: 'BRL'});
             const textos = {
                mensal: {{ __('Mensal', 'propostas')|json_encode|raw }},
                unico: {{ __('Pagamento único', 'propostas')|json_encode|raw }},
-               sugerido: {{ __('Desconto sugerido pelo modelo: {pct}%', 'propostas')|json_encode|raw }},
-               usar: {{ __('Usar {pct}% em todos', 'propostas')|json_encode|raw }},
                final: {{ __('Valor final:', 'propostas')|json_encode|raw }},
                desconto: {{ __('Desconto (%) de', 'propostas')|json_encode|raw }},
                vazio: {{ __('Este modelo não tem itens com valor.', 'propostas')|json_encode|raw }},
                erro: {{ __('Não foi possível carregar os itens do modelo.', 'propostas')|json_encode|raw }}
             };
-            let sugerido = 0;
 
             // Mesmo arredondamento do servidor (round do PHP 8.4, Calculo::subtotal): pela forma decimal
             // mais curta do número, metade para cima. Ex.: 1,15 × 50% = 0,575 → 0,58; 8,45 × 90% → 7,60.
@@ -144,9 +135,6 @@
 
             function limpar() {
                lista.replaceChildren();
-               sugerido = 0;
-               dica.textContent = '';
-               usar.classList.add('d-none');
                msg.textContent = '';
                atualizar();
             }
@@ -226,24 +214,11 @@
                   if (!dados.ok) { msg.textContent = dados.erro || textos.erro; return; }
                   dados.itens.forEach(function (item) { lista.append(linha(item)); });
                   if (dados.itens.length === 0) { msg.textContent = textos.vazio; }
-                  // O desconto sugerido só preenche os campos quando o consultor pede.
-                  sugerido = Number(dados.desconto_especial) || 0;
-                  if (sugerido > 0 && dados.itens.length > 0) {
-                     const pct = String(sugerido).replace('.', ',');
-                     dica.textContent = textos.sugerido.replace('{pct}', pct);
-                     usar.textContent = textos.usar.replace('{pct}', pct);
-                     usar.classList.remove('d-none');
-                  }
                   atualizar();
                } catch (e) {
                   msg.textContent = textos.erro;
                }
             }
-
-            usar.addEventListener('click', function () {
-               lista.querySelectorAll('.propostas-campo-desconto').forEach(function (campo) { campo.value = sugerido; });
-               atualizar();
-            });
 
             // O campo do modelo é um select2: a troca chega como evento "change" do jQuery.
             $(document).on('change', 'select[name="plugin_propostas_modelos_id"]', function () {

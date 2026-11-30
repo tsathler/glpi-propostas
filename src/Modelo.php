@@ -50,7 +50,6 @@ class Modelo extends CommonDBTM
         $this->fields['validade_dias']     = 15;
         $this->fields['aviso_previo_dias'] = 60;
         $this->fields['ordem']             = 0;
-        $this->fields['desconto_especial_pct'] = 0;
         $this->fields['exibicao']          = Calculo::EXIBICAO_TOTAL;
     }
 
@@ -73,20 +72,11 @@ class Modelo extends CommonDBTM
         if (!Proposta::conferirValidade($input)) {
             return false;
         }
-        if (array_key_exists('desconto_especial_pct', $input)) {
-            $input['desconto_especial_pct'] = Calculo::percentual($input['desconto_especial_pct']);
-        }
         if (array_key_exists('exibicao', $input)) {
             $input['exibicao'] = Calculo::exibicaoValida($input['exibicao']);
         }
 
         return $input;
-    }
-
-    /** Desconto especial oferecido na criação da proposta (0 = sem a caixa). */
-    public function getDescontoEspecial(): float
-    {
-        return Calculo::percentual($this->fields['desconto_especial_pct'] ?? 0);
     }
 
     /**
@@ -180,7 +170,6 @@ class Modelo extends CommonDBTM
             ['id' => 3, 'table' => self::getTable(), 'field' => 'is_active', 'name' => __('Active'), 'datatype' => 'bool'],
             ['id' => 4, 'table' => self::getTable(), 'field' => 'ordem', 'name' => __('Ordem', 'propostas'), 'datatype' => 'integer'],
             ['id' => 5, 'table' => self::getTable(), 'field' => 'validade_dias', 'name' => __('Validade (dias)', 'propostas'), 'datatype' => 'integer'],
-            ['id' => 6, 'table' => self::getTable(), 'field' => 'desconto_especial_pct', 'name' => __('Desconto sugerido (%)', 'propostas'), 'datatype' => 'decimal'],
             ['id' => 16, 'table' => self::getTable(), 'field' => 'comment', 'name' => __('Comments'), 'datatype' => 'text'],
             ['id' => 19, 'table' => self::getTable(), 'field' => 'date_mod', 'name' => __('Last update'), 'datatype' => 'datetime', 'massiveaction' => false],
             ['id' => 121, 'table' => self::getTable(), 'field' => 'date_creation', 'name' => __('Creation date'), 'datatype' => 'datetime', 'massiveaction' => false],

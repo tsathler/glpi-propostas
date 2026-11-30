@@ -1,10 +1,10 @@
 <?php
 
 /**
- * Propostas - itens e desconto especial de um modelo, para os campos mostrados ao escolher o
- * modelo na criação da proposta.
+ * Propostas - itens de um modelo, para os campos mostrados ao escolher o modelo na criação da
+ * proposta.
  *
- * Resposta JSON: {ok: true, desconto_especial, itens: [{id, tipo, nome, valor}]} ou {ok: false, erro}.
+ * Resposta JSON: {ok: true, itens: [{id, tipo, nome, valor, quantidade, desconto}]} ou {ok: false, erro}.
  *
  * @license GPL-3.0-or-later https://www.gnu.org/licenses/gpl-3.0.html
  */
@@ -49,7 +49,6 @@ $itens = array_map(
 );
 
 $responder([
-    'ok'                => true,
-    'desconto_especial' => $modelo->getDescontoEspecial(),
-    'itens'             => $itens,
+    'ok'    => true,
+    'itens' => $itens,
 ]);
