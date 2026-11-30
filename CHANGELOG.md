@@ -5,6 +5,8 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Unreleased]
 
+## [1.13.1] - 2026-11-30
+
 ### Fixed
 
 - **Preço com mais de 2 casas na página do cliente e na aba Itens:** um preço como R$ 0,0125 aparecia como R$ 0,01 (o cliente via um valor diferente do registrado no aceite). O preço unitário passa a mostrar as casas que tiver, até 4; o valor por unidade com desconto usa as casas do preço original.
@@ -405,7 +407,8 @@ Primeira versão publicada. Reúne o que foi desenvolvido nas versões 0.x (abai
 - Depois de criar uma proposta, o GLPI volta para ela, independentemente da preferência "voltar ao item criado".
 - Reinstalar (`plugin:install --force`) falhava com "Duplicate entry" em `glpi_profilerights`. Agora o direito só é criado na primeira instalação e os ajustes feitos nos perfis são mantidos.
 
-[Unreleased]: https://github.com/tsathler/glpi-propostas/compare/v1.13.0...HEAD
+[Unreleased]: https://github.com/tsathler/glpi-propostas/compare/v1.13.1...HEAD
+[1.13.1]: https://github.com/tsathler/glpi-propostas/compare/v1.13.0...v1.13.1
 [1.13.0]: https://github.com/tsathler/glpi-propostas/compare/v1.12.1...v1.13.0
 [1.12.1]: https://github.com/tsathler/glpi-propostas/compare/v1.12.0...v1.12.1
 [1.12.0]: https://github.com/tsathler/glpi-propostas/compare/v1.11.0...v1.12.0
