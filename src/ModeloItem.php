@@ -1,7 +1,7 @@
 <?php
 
 /**
- * Propostas - itens de um modelo de proposta (valores de exemplo, copiados para a proposta).
+ * Propostas - itens de um modelo de proposta (preços copiados para cada proposta nova).
  *
  * @license GPL-3.0-or-later https://www.gnu.org/licenses/gpl-3.0.html
  */
@@ -99,7 +99,7 @@ class ModeloItem extends CommonDBChild
             'tipos'    => self::getTipos(),
             'canedit'  => $item->can($item->getID(), UPDATE),
             'travada'  => false,
-            'aviso'    => __('Valores de exemplo: na proposta, o consultor ajusta quantidade e preço.', 'propostas'),
+            'aviso'    => __('Preços do modelo: copiados para cada proposta nova, onde o consultor ainda pode ajustar quantidade, valor e desconto.', 'propostas'),
             'form_url' => self::getFormURL(),
             'items_id' => self::$items_id,
         ]);

@@ -5,6 +5,10 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Unreleased]
 
+### Changed
+
+- **Itens do modelo:** o aviso da aba Itens não chama mais os preços de "valores de exemplo". Os modelos guardam os preços de verdade, copiados para cada proposta nova, onde o consultor ainda pode ajustar quantidade, valor e desconto.
+
 ## [1.12.0] - 2026-11-30
 
 ### Removed
