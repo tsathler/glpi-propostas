@@ -311,7 +311,7 @@ function plugin_propostas_install(): bool
     }
 
     // 1.4.0: exibição dos valores ao cliente: 'total' (quantidade, subtotal e totais, o padrão) ou
-    // 'unidade' (preço por unidade, de/por). Depois da 1.11.0: sai o desconto sugerido do modelo.
+    // 'unidade' (preço por unidade, de/por). 1.12.0: sai o desconto sugerido do modelo.
     $table = 'glpi_plugin_propostas_modelos';
     $migration->addField($table, 'exibicao', "varchar(20) NOT NULL DEFAULT 'total'", ['after' => 'aviso_previo_dias']);
     $migration->dropField($table, 'desconto_especial_pct');
