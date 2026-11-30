@@ -9,6 +9,7 @@
 namespace GlpiPlugin\Propostas;
 
 use CommonDBChild;
+use CommonDBTM;
 use CommonGLPI;
 use Glpi\Application\View\TemplateRenderer;
 use Session;
@@ -19,6 +20,8 @@ class ModeloBloco extends CommonDBChild
     public static $items_id = 'plugin_propostas_modelos_id';
 
     public static $rightname = 'plugin_propostas_modelo';
+
+    public $dohistory = true;
 
     public static function getTable($classname = null)
     {
@@ -71,6 +74,19 @@ class ModeloBloco extends CommonDBChild
             'WHERE'      => [self::getTable() . '.plugin_propostas_blocos_id' => $blocos_id],
             'ORDER'      => [Modelo::getTable() . '.name ASC'],
         ]), false);
+    }
+
+    /**
+     * A tabela não tem coluna name; o histórico do modelo ($item, o pai) mostra o nome do bloco ligado.
+     */
+    public function getHistoryNameForItem(CommonDBTM $item, $case)
+    {
+        $bloco = new Bloco();
+        if ($bloco->getFromDB((int) ($this->fields['plugin_propostas_blocos_id'] ?? 0))) {
+            return (string) $bloco->fields['name'];
+        }
+
+        return parent::getHistoryNameForItem($item, $case);
     }
 
     public function prepareInputForAdd($input)

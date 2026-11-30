@@ -595,6 +595,7 @@ class Proposta extends CommonDBTM
             'item'          => $this,
             'params'        => $options,
             'numero'        => $this->getNumero(),
+            'ultima'        => $this->isNewItem() ? null : Historico::ultimaModificacao($this),
             'status_label'  => self::getStatusList()[$this->fields['status']] ?? $this->fields['status'],
             'editavel'      => $this->isEditavel(),
             'totais'        => $this->isNewItem() ? null : $this->getTotaisFormatados(),
@@ -1839,6 +1840,10 @@ class Proposta extends CommonDBTM
             'name'     => \Entity::getTypeName(1),
             'datatype' => 'dropdown',
         ];
+
+        $tab[] = ['id' => 30, 'table' => self::getTable(), 'field' => 'aviso_previo_dias', 'name' => __('Aviso prévio (dias)', 'propostas'), 'datatype' => 'integer', 'nosearch' => true, 'massiveaction' => false];
+        $tab[] = ['id' => 31, 'table' => self::getTable(), 'field' => 'condicoes', 'name' => __('Condições comerciais', 'propostas'), 'datatype' => 'text', 'nosearch' => true, 'massiveaction' => false];
+        $tab[] = ['id' => 32, 'table' => self::getTable(), 'field' => 'exibicao', 'name' => __('Valores na página do cliente', 'propostas'), 'datatype' => 'string', 'nosearch' => true, 'massiveaction' => false];
 
         return $tab;
     }

@@ -53,6 +53,7 @@ class Bloco extends CommonDBTM
             'item'    => $this,
             'params'  => $options,
             'modelos' => $this->isNewItem() ? [] : ModeloBloco::getModelosDoBloco($this->getID()),
+            'ultima'  => $this->isNewItem() ? null : Historico::ultimaModificacao($this),
         ]);
 
         return true;
@@ -78,6 +79,8 @@ class Bloco extends CommonDBTM
             ['id' => 121, 'table' => self::getTable(), 'field' => 'date_creation', 'name' => __('Creation date'), 'datatype' => 'datetime', 'massiveaction' => false],
             ['id' => 80, 'table' => 'glpi_entities', 'field' => 'completename', 'name' => \Entity::getTypeName(1), 'datatype' => 'dropdown'],
             ['id' => 86, 'table' => self::getTable(), 'field' => 'is_recursive', 'name' => __('Child entities'), 'datatype' => 'bool'],
+            ['id' => 30, 'table' => self::getTable(), 'field' => 'conteudo', 'name' => __('Texto', 'propostas'), 'datatype' => 'text', 'nosearch' => true, 'massiveaction' => false],
+            ['id' => 31, 'table' => self::getTable(), 'field' => 'depois_dos_valores', 'name' => __('Mostrar depois dos valores', 'propostas'), 'datatype' => 'bool', 'nosearch' => true, 'massiveaction' => false],
         ];
     }
 }

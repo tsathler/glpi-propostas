@@ -97,6 +97,7 @@ class Modelo extends CommonDBTM
             'item'      => $this,
             'params'    => $options,
             'exibicoes' => self::getOpcoesExibicao(),
+            'ultima'    => $this->isNewItem() ? null : Historico::ultimaModificacao($this),
         ]);
 
         return true;
@@ -181,6 +182,9 @@ class Modelo extends CommonDBTM
             ['id' => 121, 'table' => self::getTable(), 'field' => 'date_creation', 'name' => __('Creation date'), 'datatype' => 'datetime', 'massiveaction' => false],
             ['id' => 80, 'table' => 'glpi_entities', 'field' => 'completename', 'name' => \Entity::getTypeName(1), 'datatype' => 'dropdown'],
             ['id' => 86, 'table' => self::getTable(), 'field' => 'is_recursive', 'name' => __('Child entities'), 'datatype' => 'bool'],
+            ['id' => 30, 'table' => self::getTable(), 'field' => 'aviso_previo_dias', 'name' => __('Aviso prévio (dias)', 'propostas'), 'datatype' => 'integer', 'nosearch' => true, 'massiveaction' => false],
+            ['id' => 31, 'table' => self::getTable(), 'field' => 'condicoes', 'name' => __('Condições comerciais', 'propostas'), 'datatype' => 'text', 'nosearch' => true, 'massiveaction' => false],
+            ['id' => 32, 'table' => self::getTable(), 'field' => 'exibicao', 'name' => __('Valores na página do cliente', 'propostas'), 'datatype' => 'string', 'nosearch' => true, 'massiveaction' => false],
         ];
     }
 }
