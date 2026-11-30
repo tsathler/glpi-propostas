@@ -5,6 +5,8 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Unreleased]
 
+## [1.12.0] - 2026-11-30
+
 ### Removed
 
 - **Desconto sugerido do modelo:** saem o campo "Desconto sugerido (%)" do modelo e, na proposta nova, a dica com o botão "Usar X% em todos". O desconto de cada item continua vindo do item do modelo. A atualização apaga a coluna `desconto_especial_pct` dos modelos.
@@ -383,7 +385,11 @@ Primeira versão publicada. Reúne o que foi desenvolvido nas versões 0.x (abai
 - Depois de criar uma proposta, o GLPI volta para ela, independentemente da preferência "voltar ao item criado".
 - Reinstalar (`plugin:install --force`) falhava com "Duplicate entry" em `glpi_profilerights`. Agora o direito só é criado na primeira instalação e os ajustes feitos nos perfis são mantidos.
 
-[Unreleased]: https://github.com/tsathler/glpi-propostas/compare/v1.11.0...HEAD
+[Unreleased]: https://github.com/tsathler/glpi-propostas/compare/v1.12.0...HEAD
+[1.12.0]: https://github.com/tsathler/glpi-propostas/compare/v1.11.0...v1.12.0
+[1.11.0]: https://github.com/tsathler/glpi-propostas/compare/v1.10.1...v1.11.0
+[1.10.1]: https://github.com/tsathler/glpi-propostas/compare/v1.10.0...v1.10.1
+[1.10.0]: https://github.com/tsathler/glpi-propostas/compare/v1.9.4...v1.10.0
 [1.9.3]: https://github.com/tsathler/glpi-propostas/compare/v1.9.2...v1.9.3
 [1.9.2]: https://github.com/tsathler/glpi-propostas/compare/v1.9.1...v1.9.2
 [1.9.1]: https://github.com/tsathler/glpi-propostas/compare/v1.9.0...v1.9.1
