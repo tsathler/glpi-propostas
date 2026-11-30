@@ -5,6 +5,12 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Unreleased]
 
+### Fixed
+
+- **Preço com mais de 2 casas na página do cliente e na aba Itens:** um preço como R$ 0,0125 aparecia como R$ 0,01 (o cliente via um valor diferente do registrado no aceite). O preço unitário passa a mostrar as casas que tiver, até 4; o valor por unidade com desconto usa as casas do preço original.
+- **Diferença no quadro "Valores desta proposta":** a economia mostrada era calculada por unidade e depois multiplicada pela quantidade, e não batia com a proposta gravada (ex.: −R$ 9,99 em vez de −R$ 10,00). Agora a conta é a mesma do servidor.
+- **Validade e condições na proposta nova:** os campos apareciam para editar, mas o valor digitado era trocado pelo do modelo ao salvar, sem aviso. Na criação, os campos saem do formulário com o aviso de que vêm do modelo; depois de criada, a proposta continua permitindo ajustar os dois.
+
 ## [1.13.0] - 2026-11-30
 
 ### Added
