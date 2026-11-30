@@ -5,9 +5,11 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Unreleased]
 
+## [1.13.0] - 2026-11-30
+
 ### Added
 
-- **Regra de preço nos itens do modelo:** cada item do modelo tem o campo "Preço": **Livre** (o padrão, como antes), **Travado** (a proposta usa exatamente o preço do modelo) ou **Mínimo** (o preço do modelo é o piso; o consultor só pode cobrar igual ou mais). O desconto continua livre. A proposta guarda a regra e o preço do modelo no momento da criação; mudar o modelo depois não muda as propostas já criadas. Proposta com item travado ou mínimo fica só com os itens do modelo: não recebe itens novos, e os itens com regra não podem ser removidos. O servidor confere a regra na criação, na edição e na duplicação.
+- **Regra de preço nos itens do modelo:** cada item do modelo tem o campo "Preço": **Livre** (o padrão, como antes), **Travado** (a proposta usa exatamente o preço do modelo) ou **Mínimo** (o preço do modelo é o piso; o consultor só pode cobrar igual ou mais). O desconto continua livre. A proposta guarda a regra e o preço do modelo no momento da criação; mudar o modelo depois não muda as propostas já criadas. Proposta com item travado ou mínimo fica só com os itens do modelo: não recebe itens novos, e os itens com regra não podem ser removidos. O servidor confere a regra na criação, na edição e na duplicação. No quadro "Valores" da proposta nova, o item travado aparece com um cadeado no lugar do "R$" e o mínimo mostra o piso embaixo do valor. A atualização cria as colunas `regra_preco` (itens do modelo e da proposta) e `valor_modelo` (itens da proposta); os itens que já existem ficam **Livre**.
 - **Última modificação na ficha e histórico completo:** os formulários de modelos, blocos de texto e propostas mostram quem fez a última mudança e quando. A aba Histórico passa a registrar também as condições comerciais, o aviso prévio e a exibição dos valores de modelos e propostas, o texto e o "Mostrar depois dos valores" dos blocos, e a inclusão e remoção de blocos de texto em um modelo. Quem vê a aba Histórico é definido pelo direito "Histórico" do GLPI em cada perfil (Administração > Perfis).
 - **Editar itens na linha:** a aba Itens da proposta e do modelo ganha um lápis em cada linha para mudar quantidade, valor e desconto sem remover e incluir de novo. Na proposta, o valor segue a regra de preço do item.
 
@@ -397,7 +399,8 @@ Primeira versão publicada. Reúne o que foi desenvolvido nas versões 0.x (abai
 - Depois de criar uma proposta, o GLPI volta para ela, independentemente da preferência "voltar ao item criado".
 - Reinstalar (`plugin:install --force`) falhava com "Duplicate entry" em `glpi_profilerights`. Agora o direito só é criado na primeira instalação e os ajustes feitos nos perfis são mantidos.
 
-[Unreleased]: https://github.com/tsathler/glpi-propostas/compare/v1.12.1...HEAD
+[Unreleased]: https://github.com/tsathler/glpi-propostas/compare/v1.13.0...HEAD
+[1.13.0]: https://github.com/tsathler/glpi-propostas/compare/v1.12.1...v1.13.0
 [1.12.1]: https://github.com/tsathler/glpi-propostas/compare/v1.12.0...v1.12.1
 [1.12.0]: https://github.com/tsathler/glpi-propostas/compare/v1.11.0...v1.12.0
 [1.11.0]: https://github.com/tsathler/glpi-propostas/compare/v1.10.1...v1.11.0
