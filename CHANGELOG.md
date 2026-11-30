@@ -5,6 +5,10 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Unreleased]
 
+### Removed
+
+- **Desconto sugerido do modelo:** saem o campo "Desconto sugerido (%)" do modelo e, na proposta nova, a dica com o botão "Usar X% em todos". O desconto de cada item continua vindo do item do modelo. A coluna fica no banco, sem uso, para não apagar dados.
+
 ## [1.11.0] - 2026-11-30
 
 ### Added
