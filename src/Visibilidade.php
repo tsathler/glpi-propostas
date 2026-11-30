@@ -149,4 +149,24 @@ final class Visibilidade
 
         return array_values(array_unique(array_filter(array_map('intval', $ids), static fn (int $id): bool => $id > 0)));
     }
+
+    /**
+     * Equipes que aparecem no relatório: todas com o nível Todas, só as que gere com o nível da
+     * equipe, nenhuma com as equipes desligadas ou só "as próprias".
+     *
+     * @param list<int> $todas
+     * @param list<int> $geridas equipes em que o usuário é Responsável
+     * @return list<int>
+     */
+    public static function equipesVisiveis(int $direitos, bool $equipes_ativas, array $todas, array $geridas): array
+    {
+        if (!$equipes_ativas) {
+            return [];
+        }
+        if (($direitos & self::TODAS) !== 0) {
+            return $todas;
+        }
+
+        return ($direitos & self::EQUIPE) !== 0 ? $geridas : [];
+    }
 }

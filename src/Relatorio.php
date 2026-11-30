@@ -58,17 +58,14 @@ final class Relatorio extends CommonGLPI
         foreach ($DB->request([
             'SELECT' => ['id', 'users_id_consultor', 'status', 'versao', 'tickets_id', 'data_emissao', 'exibicao'],
             'FROM'   => $tabela,
-            // Chaves numéricas: a restrição de entidades também pode vir com 'OR', e o + manteria só a primeira.
-            'WHERE'  => Proposta::criteriosVisibilidade() + [
+            'WHERE'  => Eficiencia::criteriosPeriodo(
+                Proposta::criteriosVisibilidade(),
                 getEntitiesRestrictCriteria($tabela, '', '', true),
-                ['OR' => [
-                    ['AND' => [
-                        [$tabela . '.data_emissao' => ['>=', $inicio]],
-                        [$tabela . '.data_emissao' => ['<=', $fim]],
-                    ]],
-                    [$tabela . '.id' => $aceites_no_periodo],
-                ]],
-            ],
+                $tabela,
+                $inicio,
+                $fim,
+                $aceites_no_periodo
+            ),
         ]) as $row) {
             $propostas[(int) $row['id']] = [
                 'consultor'    => (int) $row['users_id_consultor'],
@@ -126,17 +123,13 @@ final class Relatorio extends CommonGLPI
      */
     public static function equipesVisiveis(): array
     {
-        if (!Equipe::ativas()) {
-            return [];
-        }
         $direitos = Equipe::direitosAtuais();
-        if (($direitos & Visibilidade::TODAS) !== 0) {
-            return Equipe::equipes();
-        }
-        if (($direitos & Visibilidade::EQUIPE) !== 0) {
-            return Equipe::equipesGeridas(Equipe::usuarioAtual());
-        }
 
-        return [];
+        return Visibilidade::equipesVisiveis(
+            $direitos,
+            Equipe::ativas(),
+            Equipe::equipes(),
+            ($direitos & Visibilidade::EQUIPE) !== 0 ? Equipe::equipesGeridas(Equipe::usuarioAtual()) : []
+        );
     }
 }

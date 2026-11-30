@@ -9,6 +9,10 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 - **Relatório de propostas:** novo menu **Ferramentas > Relatório de propostas**, com conversão (pela data de envio) e fechamento com valor mensal e pontual (pela data do aceite), por consultor e por equipe, filtro de período e equipe e exportação em Excel (XLSX), LibreOffice (ODS), PDF e CSV. Segue a mesma visibilidade da lista de propostas.
 
+### Fixed
+
+- **Cancelar rascunho não fecha o chamado vinculado:** cancelar uma proposta que nunca foi enviada deixava solucionado e fechado o chamado vinculado à mão (por exemplo, o pedido do próprio cliente). Agora só a proposta já enviada fecha o chamado ao ser cancelada.
+
 ## [1.10.1] - 2026-11-27
 
 ### Changed

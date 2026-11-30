@@ -171,4 +171,17 @@ final class VisibilidadeTest extends TestCase
             }
         }
     }
+
+    public function testEquipesVisiveisNoRelatorio(): void
+    {
+        $todas = [1, 2, 3];
+        $geridas = [2];
+        // Equipes desligadas: nenhuma tabela de equipe, qualquer nível.
+        $this->assertSame([], V::equipesVisiveis(V::TODAS, false, $todas, $geridas));
+        $this->assertSame($todas, V::equipesVisiveis(V::MINHAS | V::TODAS, true, $todas, $geridas));
+        // "Da equipe": só as que gere, nunca as outras.
+        $this->assertSame($geridas, V::equipesVisiveis(V::MINHAS | V::EQUIPE, true, $todas, $geridas));
+        $this->assertSame([], V::equipesVisiveis(V::MINHAS, true, $todas, $geridas));
+        $this->assertSame([], V::equipesVisiveis(0, true, $todas, $geridas));
+    }
 }

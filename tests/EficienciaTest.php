@@ -39,6 +39,8 @@ final class EficienciaTest extends TestCase
     {
         $this->assertFalse(E::enviada($this->p(['status' => 'rascunho', 'versao' => 1, 'data_emissao' => '2026-11-03'])));
         $this->assertTrue(E::enviada($this->p(['status' => 'rascunho', 'versao' => 2, 'data_emissao' => '2026-11-03'])));
+        // Rascunho com chamado vinculado à mão ainda não foi enviado (o cancelamento não fecha esse chamado).
+        $this->assertFalse(E::enviada($this->p(['status' => 'rascunho', 'versao' => 1, 'tickets_id' => 9, 'data_emissao' => '2026-11-03'])));
     }
 
     public function testCanceladaSemEnvioNaoContaComoEnviada(): void
@@ -105,5 +107,20 @@ final class EficienciaTest extends TestCase
         $this->assertSame(['Ana', 10, 6, 1, 0.6, 5, 18400.0, 2000.5, 1], $linhas[0]);
         $this->assertSame(['Bruno', 0, 0, 0, null, 0, 0.0, 0.0, 0], $linhas[1]);
         $this->assertSame(E::COLUNA_TAXA, array_search(0.6, $linhas[0], true));
+    }
+
+    public function testCriteriosDoPeriodoNaoPerdemFiltroComOrDasEntidades(): void
+    {
+        $visibilidade = ['t.users_id_consultor' => [10, 11]];
+        // Formato da restrição de entidades do GLPI quando a entidade ativa tem entidades acima.
+        $entidades = ['OR' => [['t.entities_id' => [5]], ['t.is_recursive' => 1, 't.entities_id' => [1]]]];
+        $where = E::criteriosPeriodo($visibilidade, $entidades, 't', '2026-11-01', '2026-11-30', 'SUBCONSULTA');
+
+        $this->assertSame([10, 11], $where['t.users_id_consultor']);
+        $this->assertContains($entidades, $where);
+        $this->assertContains(['OR' => [
+            ['AND' => [['t.data_emissao' => ['>=', '2026-11-01']], ['t.data_emissao' => ['<=', '2026-11-30']]]],
+            ['t.id' => 'SUBCONSULTA'],
+        ]], $where);
     }
 }

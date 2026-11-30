@@ -166,6 +166,30 @@ final class Eficiencia
         ], $linhas);
     }
 
+    /**
+     * WHERE das propostas do relatório: visibilidade, entidades e "enviada ou aceita no período".
+     * Entidades e período vão com chaves numéricas: os dois podem vir com 'OR', e a união de arrays
+     * com + manteria só o primeiro.
+     *
+     * @param array<string, mixed> $visibilidade
+     * @param array<int|string, mixed> $entidades
+     * @param mixed $aceites_no_periodo subconsulta com os ids aceitos no período
+     * @return array<int|string, mixed>
+     */
+    public static function criteriosPeriodo(array $visibilidade, array $entidades, string $tabela, string $inicio, string $fim, mixed $aceites_no_periodo): array
+    {
+        return $visibilidade + [
+            $entidades,
+            ['OR' => [
+                ['AND' => [
+                    [$tabela . '.data_emissao' => ['>=', $inicio]],
+                    [$tabela . '.data_emissao' => ['<=', $fim]],
+                ]],
+                [$tabela . '.id' => $aceites_no_periodo],
+            ]],
+        ];
+    }
+
     private static function dataValida(?string $data): bool
     {
         if ($data === null) {

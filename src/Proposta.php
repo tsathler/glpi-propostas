@@ -1071,6 +1071,8 @@ class Proposta extends CommonDBTM
         if (!$this->podeCancelar()) {
             return false;
         }
+        // Rascunho nunca enviado com chamado vinculado à mão (ex.: o pedido do cliente): o chamado fica aberto.
+        $foi_enviada = Eficiencia::enviada($this->fields);
 
         $ok = $this->atualizarInterno([
             'id'            => $this->getID(),
@@ -1085,6 +1087,8 @@ class Proposta extends CommonDBTM
                 htmlescape($this->getNumero()),
                 (int) $this->fields['versao']
             ));
+        }
+        if ($ok && $foi_enviada) {
             $this->fecharChamado(sprintf(
                 '<p>Proposta nº %s (versão %d) cancelada.</p>',
                 htmlescape($this->getNumero()),
