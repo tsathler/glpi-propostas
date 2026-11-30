@@ -48,7 +48,7 @@ $nomear = static function (array $linhas, callable $nome): array {
 
     return $saida;
 };
-$consultores = $nomear($por_consultor, static fn (int $id): string => getUserName($id));
+$consultores = $nomear($por_consultor, static fn (int $id): string => $id > 0 ? getUserName($id) : __('(sem consultor)', 'propostas'));
 $equipes = $nomear($por_equipe, static fn (int $id): string => Dropdown::getDropdownName('glpi_groups', $id));
 
 // Exportação: os quatro formatos partem das mesmas linhas (Eficiencia::linhasExportacao).
