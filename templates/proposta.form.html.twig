@@ -362,7 +362,7 @@
    {% if item.isNewItem() %}
       {{ fields.htmlField('', '<span class="text-secondary"><i class="ti ti-lock"></i> ' ~ __('Aberto automaticamente ao gerar o link', 'propostas')|e ~ '</span>', __('Chamado vinculado', 'propostas')) }}
    {% else %}
-      {{ fields.dropdownField('Ticket', 'tickets_id', item.fields['tickets_id'], __('Chamado vinculado', 'propostas'), travado|merge({
+      {{ fields.dropdownField('Ticket', 'tickets_id', item.fields['tickets_id'], __('Chamado vinculado', 'propostas'), {disabled: not chamado_editavel}|merge({
          entity: item.fields['entities_id'],
          helper: __('Em branco, o plugin abre um chamado ao gerar o link.', 'propostas')
       })) }}

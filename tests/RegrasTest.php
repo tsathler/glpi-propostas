@@ -45,6 +45,15 @@ final class RegrasTest extends TestCase
         self::assertSame($aberto, Regras::emAberto($status), 'em aberto');
     }
 
+    public function testChamadoLivreSoComPropostaEmAberto(): void
+    {
+        self::assertContains('tickets_id', Regras::camposLivresTravada(Regras::STATUS_ENVIADA));
+        foreach ([Regras::STATUS_ACEITA, Regras::STATUS_EXPIRADA, Regras::STATUS_CANCELADA] as $status) {
+            self::assertNotContains('tickets_id', Regras::camposLivresTravada($status), $status);
+            self::assertSame(['id', 'comment', 'users_id_consultor'], Regras::camposLivresTravada($status));
+        }
+    }
+
     public function testLinkVencidoNaoRecebeResposta(): void
     {
         self::assertFalse(Regras::podeResponder('enviada', true));

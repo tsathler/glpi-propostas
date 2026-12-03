@@ -261,13 +261,6 @@ class Proposta extends CommonDBTM
         'data_emissao', // data do envio: posta ao gerar o link
     ];
 
-    /**
-     * Com a proposta travada (já enviada), o formulário só pode mudar estes campos. O consultor não
-     * entra no código de verificação do aceite: trocá-lo (ex.: alguém saiu da equipe) não muda o que
-     * o cliente vê nem invalida o link.
-     */
-    private const CAMPOS_LIVRES_TRAVADA = ['id', 'comment', 'users_id_consultor'];
-
     public function prepareInputForAdd($input)
     {
         foreach (self::CAMPOS_INTERNOS as $campo) {
@@ -493,10 +486,10 @@ class Proposta extends CommonDBTM
         }
 
         if (!$this->isEditavel()) {
-            [$input, $ignorados] = Calculo::filtrarTravada($input, $this->fields, self::CAMPOS_LIVRES_TRAVADA);
+            [$input, $ignorados] = Calculo::filtrarTravada($input, $this->fields, Regras::camposLivresTravada((string) $this->fields['status']));
             if ($ignorados !== []) {
                 Session::addMessageAfterRedirect(
-                    htmlescape(__('A proposta já foi enviada: só os comentários e o consultor podem mudar. Para alterar valores ou condições, use "Reabrir para edição".', 'propostas')),
+                    htmlescape(__('A proposta já foi enviada: só os comentários, o consultor e o chamado podem mudar. Para alterar valores ou condições, use "Reabrir para edição".', 'propostas')),
                     false,
                     WARNING
                 );
@@ -650,8 +643,9 @@ class Proposta extends CommonDBTM
             // Aberturas do link e visualizações confirmadas da versão atual (a aba Acessos tem o detalhe).
             'acessos'       => !$this->isNewItem() && !empty($this->fields['token_hash'])
                 ? Acesso::resumo($this->getID(), (int) $this->fields['versao']) : null,
-            // O consultor muda também com a proposta enviada (CAMPOS_LIVRES_TRAVADA).
+            // O consultor muda também com a proposta enviada; o chamado, enquanto ela está em aberto (Regras::camposLivresTravada).
             'consultor_editavel' => $this->isEditavel() || $pode_editar,
+            'chamado_editavel'   => $this->isEditavel() || ($pode_editar && Regras::emAberto((string) $this->fields['status'])),
             'pode_gerar'    => $pode_editar && $this->podeGerarLink(),
             'pode_reabrir'  => $pode_editar && $this->podeReabrir(),
             'pode_cancelar' => $pode_editar && $this->podeCancelar(),
@@ -1491,13 +1485,16 @@ class Proposta extends CommonDBTM
         }
 
         try {
-            (new \ITILFollowup())->add([
+            $gravado = (new \ITILFollowup())->add([
                 'itemtype'      => \Ticket::class,
                 'items_id'      => $tickets_id,
                 'content'       => $html,
                 'is_private'    => 1,
                 '_disablenotif' => true,
             ]);
+            if ($gravado === false) {
+                \Toolbox::logInFile('propostas', sprintf("Acompanhamento no chamado %d não foi gravado.\n", $tickets_id));
+            }
         } catch (\Throwable $e) {
             \Toolbox::logInFile('propostas', sprintf("Acompanhamento no chamado %d falhou: %s\n", $tickets_id, $e->getMessage()));
         }

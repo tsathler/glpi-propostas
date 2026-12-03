@@ -55,6 +55,22 @@ final class Regras
         return in_array($status, self::STATUS_EM_ABERTO, true);
     }
 
+    /**
+     * Com a proposta travada (já enviada), o formulário só pode mudar estes campos. Consultor e chamado
+     * não entram no código de verificação do aceite: trocá-los não muda o que o cliente vê nem invalida
+     * o link. O chamado só muda enquanto o cliente ainda tem o link (em aberto).
+     *
+     * @return list<string>
+     */
+    public static function camposLivresTravada(string $status): array
+    {
+        $campos = ['id', 'comment', 'users_id_consultor'];
+        if (self::emAberto($status)) {
+            $campos[] = 'tickets_id';
+        }
+        return $campos;
+    }
+
     /** O cliente pode aceitar ou mandar dúvida enquanto a proposta está em aberto e no prazo. */
     public static function podeResponder(string $status, bool $link_expirado): bool
     {
