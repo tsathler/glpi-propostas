@@ -488,7 +488,7 @@
                   {% endif %}
                   {% if pode_reabrir %}
                      <button type="submit" name="reabrir" value="1" class="btn btn-outline-warning"
-                             onclick="return confirm('{{ __('Reabrir cria uma nova versão e invalida o link atual. Continuar?', 'propostas')|e('js') }}');">
+                             onclick="return confirm('{{ (reabrir_nova_versao ? __('Reabrir cria uma nova versão e invalida o link atual. Continuar?', 'propostas') : __('Reabrir a proposta para edição?', 'propostas'))|e('js') }}');">
                         <i class="ti ti-lock-open"></i> {{ __('Reabrir para edição', 'propostas') }}
                      </button>
                   {% endif %}

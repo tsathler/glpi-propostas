@@ -648,6 +648,8 @@ class Proposta extends CommonDBTM
             'chamado_editavel'   => $this->isEditavel() || ($pode_editar && Regras::emAberto((string) $this->fields['status'])),
             'pode_gerar'    => $pode_editar && $this->podeGerarLink(),
             'pode_reabrir'  => $pode_editar && $this->podeReabrir(),
+            // Mesma regra de reabrirTravado(): só cria versão nova se a proposta já teve link.
+            'reabrir_nova_versao' => !$this->isNewItem() && Regras::teveLink((string) $this->fields['status'], $this->fields['link_gerado_em'] ?? null, (int) $this->fields['tickets_id']),
             'pode_cancelar' => $pode_editar && $this->podeCancelar(),
             'pode_duplicar' => !$this->isNewItem() && Session::haveRight(self::$rightname, CREATE) && self::podeCriarAgora(),
             'modelo'        => $this->getModelo(),
