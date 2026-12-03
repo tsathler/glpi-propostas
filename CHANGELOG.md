@@ -5,13 +5,29 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Unreleased]
 
+## [1.14.0] - 2026-12-03
+
 ### Added
 
+- **Chamado vinculado depois do envio:** com a proposta em aberto (Enviada, Visualizada ou Com dúvida), o campo Chamado vinculado fica editável, com as mesmas conferências do rascunho. Se o acompanhamento no chamado falhar, o plugin registra no log.
 - **Trocar o consultor de uma proposta enviada:** o campo Consultor fica editável também depois do envio, para quem pode editar a proposta (o novo consultor passa pelas mesmas regras do rascunho). O consultor não entra no código de verificação: o link e o aceite não mudam.
 - **Código de verificação no formato 3:** os aceites novos incluem quem aceitou (nome, CPF e o momento do aceite) e são assinados com a chave secreta do GLPI; quem só tem acesso ao banco não consegue trocar esses dados nem recalcular o código. O formato 3 cobre também nome fantasia, solicitante, modo de exibição dos valores e a posição de cada bloco. Os aceites dos formatos 1 e 2 que já existiam são selados uma única vez na atualização, com a chave do GLPI, e só conferem se o selo bater (isso impede rebaixar um aceite novo para o formato antigo). Trocar a chave do GLPI faz os aceites de todos os formatos aparecerem como "não confere". A atualização cria as colunas `momento_aceite` e `selo` nas respostas.
-- **Verificação automática:** a CI analisa o plugin com o código do GLPI 11 (PHPStan) e confere a sintaxe dos templates Twig. Novos testes cobrem o que cada status permite e as regras do aceite e da dúvida.
+- **Verificação automática:** a CI analisa o plugin com o código do GLPI 11 (PHPStan) e confere a sintaxe dos templates Twig. Novos testes cobrem o que cada status permite, as regras do aceite e da dúvida, o formato 3 e o selo, a máscara do CPF, a validação dos itens e os lembretes.
+
+### Changed
+
+- **Instalação nova:** a busca de CNPJ no serviço externo vem desligada; para usar, ligue na configuração.
+
+### Security
+
+- **Página do cliente:** envia Content-Security-Policy e `X-Content-Type-Options: nosniff`; nome e cargo precisam ter letras e perdem os caracteres invisíveis; o IP é guardado com HMAC da chave do GLPI; a mensagem de erro não some quando a proposta deixa de aceitar respostas no meio do envio; o acompanhamento do chamado não leva mais o nome nem o CPF de quem aceitou.
+- **Excluir proposta com o cliente:** com o link valendo (Enviada, Visualizada ou Com dúvida), a exclusão é recusada e pede para cancelar antes; antes, um aceite feito no mesmo instante podia ser apagado junto.
 
 ### Fixed
+
+- **Reabrir rascunho nunca enviado:** volta a rascunho na mesma versão, sem a mensagem sobre o link e sem contar como enviada no relatório. A confirmação do botão só fala em nova versão quando a proposta já teve link.
+- **Quadro "Valores" na criação:** faz a mesma conta do servidor (campo vazio usa o preço do modelo, item travado e mínimo respeitados, desconto em 2 casas). Números como "1e3" e valores acima do limite são recusados na tela e no servidor.
+- **Momento do aceite:** a coluna `momento_aceite` passa a ser sem sinal e continua valendo depois de 2038.
 
 - **Duplicar:** a cópia leva o que está na tela, e a proposta original não é mais alterada.
 - **Aviso de "proposta vista":** a página busca um token novo antes de avisar, como os formulários; antes, quem abria o link numa aba de fundo e lia depois de 24 minutos não era registrado.
@@ -19,8 +35,9 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 - **Aceite e dúvida:** se a proposta for excluída no mesmo instante, nada é gravado; se o status não for gravado, o aceite ou a dúvida são desfeitos.
 - **Relatório em PDF:** a exportação dava erro 500 no GLPI 11.
 - **Ações em massa:** a validade vai de 1 a 365 dias (antes, 0 a 100); a emissão, que não muda por ali, saiu da lista.
-- **Desinstalação:** tira dos chamados os gestores que o plugin tinha posto como observadores.
-- **Itens menores da auditoria:** números só no formato decimal; URL pública sem aspas nem `<>`; permissão conferida antes do aceite na exclusão; consultor e chamado conferidos de novo ao mudar a entidade do rascunho; regra de preço não pode ser enviada pela API ao incluir item; tentativas de envio antigas apagadas na ação automática `limpar`; aviso falso de "proposta travada" com CNPJ pontuado; nome do item e do bloco no histórico do modelo, e nas alterações de item o campo com o antes e depois ("Mensalidade — Preço: livre → minimo"); colunas só de histórico fora das listas.
+- **Desinstalação:** tira dos chamados abertos os gestores que o plugin tinha posto como observadores, pelo GLPI (fica no histórico do chamado) e sem mandar e-mail; chamados fechados não mudam. A sincronização das equipes também deixou de mandar e-mail ao remover um observador. A pasta de arquivos do plugin só é removida se estiver vazia (o log fica como registro).
+- **Ajuda da configuração:** explica que cancelar fecha o chamado só quando a proposta já tinha sido enviada.
+- **Itens menores da auditoria:** números só no formato decimal; URL pública sem aspas nem `<>`; permissão conferida antes do aceite na exclusão; consultor e chamado conferidos de novo ao mudar a entidade do rascunho; regra de preço não pode ser enviada pela API ao incluir item; tentativas de envio antigas apagadas na ação automática `limpar`; aviso falso de "proposta travada" com CNPJ pontuado; nome do item e do bloco no histórico do modelo, e nas alterações de item o campo com o antes e depois ("Mensalidade — Preço: livre → minimo"); colunas só de histórico fora das listas; "Última modificação" só com o autor para quem tem o direito Histórico; nome da cópia cortado em 255 caracteres; URL pública sem `?` e `#`; marcas de instalação das notificações gravadas só depois de criá-las; ação `lembrar` com a trava da proposta; logotipo limitado a 4 milhões de pixels.
 
 ### Removed
 
@@ -428,7 +445,8 @@ Primeira versão publicada. Reúne o que foi desenvolvido nas versões 0.x (abai
 - Depois de criar uma proposta, o GLPI volta para ela, independentemente da preferência "voltar ao item criado".
 - Reinstalar (`plugin:install --force`) falhava com "Duplicate entry" em `glpi_profilerights`. Agora o direito só é criado na primeira instalação e os ajustes feitos nos perfis são mantidos.
 
-[Unreleased]: https://github.com/tsathler/glpi-propostas/compare/v1.13.1...HEAD
+[Unreleased]: https://github.com/tsathler/glpi-propostas/compare/v1.14.0...HEAD
+[1.14.0]: https://github.com/tsathler/glpi-propostas/compare/v1.13.1...v1.14.0
 [1.13.1]: https://github.com/tsathler/glpi-propostas/compare/v1.13.0...v1.13.1
 [1.13.0]: https://github.com/tsathler/glpi-propostas/compare/v1.12.1...v1.13.0
 [1.12.1]: https://github.com/tsathler/glpi-propostas/compare/v1.12.0...v1.12.1
