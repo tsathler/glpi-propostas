@@ -287,9 +287,9 @@ function plugin_propostas_install(): bool
         ) ENGINE=InnoDB DEFAULT CHARSET={$charset} COLLATE={$collation} ROW_FORMAT=DYNAMIC");
     }
 
-    // 1.1.0: busca de CNPJ (ligada por padrão; a URL usa {cnpj} no lugar do número).
+    // 1.1.0: busca de CNPJ (desligada por padrão na instalação nova; a URL usa {cnpj} no lugar do número).
     Config::setConfigurationValues('plugin:propostas', array_diff_key(
-        ['cnpj_consulta_ativa' => '1', 'cnpj_consulta_url' => 'https://brasilapi.com.br/api/cnpj/v1/{cnpj}'],
+        ['cnpj_consulta_ativa' => '0', 'cnpj_consulta_url' => 'https://brasilapi.com.br/api/cnpj/v1/{cnpj}'],
         Config::getConfigurationValues('plugin:propostas', ['cnpj_consulta_ativa', 'cnpj_consulta_url'])
     ));
 
@@ -511,6 +511,8 @@ function plugin_propostas_uninstall(): bool
     // Logotipo da página do cliente (pasta de arquivos do plugin).
     GlpiPlugin\Propostas\Marca::removerLogo();
     GlpiPlugin\Propostas\Marca::removerDecoracoes();
+    // Só remove a pasta se estiver vazia: o arquivo de log fica como registro.
+    @rmdir(GLPI_PLUGIN_DOC_DIR . '/propostas');
 
     return true;
 }

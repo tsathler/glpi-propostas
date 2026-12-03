@@ -27,7 +27,7 @@ if (isset($_POST['update'])) {
     $url     = rtrim(trim((string) ($_POST['url_publica'] ?? '')), '/');
     // Sem aspas, sinais de menor/maior nem espaços: o endereço vai para os links e os e-mails.
     $url_ok  = $url === '' || preg_match('#^https?://[^/\s]+(/[^\s]*)?$#i', $url) === 1
-        && preg_match('#["\'<>\s]#', $url) !== 1
+        && preg_match('#["\'<>\s?\#]#', $url) !== 1
         && filter_var($url, FILTER_VALIDATE_URL) !== false;
     $cnpj    = trim((string) ($_POST['cnpj_consulta_url'] ?? '')) ?: PROPOSTAS_CNPJ_URL_PADRAO;
     $cnpj_ok = preg_match('#^https://[^/\s]+/\S*\{cnpj\}\S*$#i', $cnpj) === 1;

@@ -45,6 +45,11 @@ final class Historico
     {
         global $DB;
 
+        // O histórico é protegido pelo direito 'logs': sem ele, nem a data nem o autor da última alteração aparecem.
+        if (!\Session::haveRight('logs', READ)) {
+            return null;
+        }
+
         $linhas = $DB->request([
             'FROM'   => 'glpi_logs',
             'WHERE'  => ['itemtype' => $item->getType(), 'items_id' => $item->getID()],

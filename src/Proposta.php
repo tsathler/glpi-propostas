@@ -856,11 +856,19 @@ class Proposta extends CommonDBTM
                 continue;
             }
             foreach ($devidos as $evento) {
-                // Direto no banco: é só a marca de "já avisei", sem histórico nem ganchos.
-                $DB->update(self::getTable(), [$campos[$evento] => $agora->format('Y-m-d H:i:s')], ['id' => $proposta->getID()]);
-                $proposta->notificar($evento);
-                $task->log(sprintf('Proposta %s (versão %d): lembrete "%s"', $proposta->getNumero(), (int) $proposta->fields['versao'], $evento));
-                $enviados++;
+                // Sob a trava: se a proposta foi aceita, recusada ou já avisada nesse meio tempo, não avisa.
+                $enviados += $proposta->comTrava(function () use ($proposta, $evento, $campos, $agora, $task): int {
+                    if (!Regras::emAberto((string) $proposta->fields['status']) || !empty($proposta->fields[$campos[$evento]])) {
+                        return 0;
+                    }
+                    global $DB;
+                    // Direto no banco: é só a marca de "já avisei", sem histórico nem ganchos.
+                    $DB->update(self::getTable(), [$campos[$evento] => $agora->format('Y-m-d H:i:s')], ['id' => $proposta->getID()]);
+                    $proposta->notificar($evento);
+                    $task->log(sprintf('Proposta %s (versão %d): lembrete "%s"', $proposta->getNumero(), (int) $proposta->fields['versao'], $evento));
+
+                    return 1;
+                }, 0);
             }
         }
         $task->addVolume($enviados);
@@ -888,7 +896,7 @@ class Proposta extends CommonDBTM
         $id = $nova->add([
             'entities_id'        => $entidade,
             'is_recursive'       => $entidade === (int) $this->fields['entities_id'] ? $this->fields['is_recursive'] : 0,
-            'name'               => sprintf(__('%s (cópia)', 'propostas'), $campos['name']),
+            'name'               => sprintf(__('%s (cópia)', 'propostas'), mb_substr((string) $campos['name'], 0, 255 - mb_strlen(sprintf(__('%s (cópia)', 'propostas'), '')))),
             'solicitante'        => $campos['solicitante'],
             'empresa_razao_social'        => $campos['empresa_razao_social'],
             'empresa_nome_fantasia'       => $campos['empresa_nome_fantasia'],

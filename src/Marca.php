@@ -29,7 +29,7 @@ final class Marca
     public const ALTURA_MAXIMA = 160;
 
     /** Pixels máximos de uma imagem enviada (largura × altura), antes de abrir com o GD: evita esgotar a memória. */
-    public const PIXELS_MAXIMOS = 25_000_000;
+    public const PIXELS_MAXIMOS = 4_000_000;
 
     /** Imagem com dimensões aceitáveis? (getimagesize: [0] largura, [1] altura) */
     public static function dimensoesAceitas(mixed $info): bool

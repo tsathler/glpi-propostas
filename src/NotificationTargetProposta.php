@@ -257,7 +257,6 @@ class NotificationTargetProposta extends NotificationTarget
     {
         global $DB;
 
-        \Config::setConfigurationValues('plugin:propostas', ['instalado_notificacoes_equipes' => '1']);
         $itemtype = Proposta::class;
 
         self::criarNotificacao('expirada', self::NOMES['expirada'], self::modeloExistente());
@@ -276,6 +275,7 @@ class NotificationTargetProposta extends NotificationTarget
                 ]);
             }
         }
+        \Config::setConfigurationValues('plugin:propostas', ['instalado_notificacoes_equipes' => '1']);
     }
 
     /**
@@ -284,10 +284,10 @@ class NotificationTargetProposta extends NotificationTarget
      */
     private static function instalarLembretes(): void
     {
-        \Config::setConfigurationValues('plugin:propostas', ['instalado_notificacoes_lembretes' => '1']);
         foreach (['nao_vista', 'vencendo'] as $evento) {
             self::criarNotificacao($evento, self::NOMES[$evento], self::modeloExistente());
         }
+        \Config::setConfigurationValues('plugin:propostas', ['instalado_notificacoes_lembretes' => '1']);
     }
 
     /** Primeiro modelo de notificação do plugin (o administrador pode tê-lo renomeado). */
