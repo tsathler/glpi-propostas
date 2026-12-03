@@ -122,6 +122,14 @@
                return (x < 0 ? -centavos : centavos) / 100;
             }
 
+            // Mesmo limite de Calculo::VALOR_MAXIMO.
+            const VALOR_MAXIMO = 1e15;
+
+            // Só decimal simples, como Calculo::decimalSimples: sem expoente, sinal, ".5" nem "5.".
+            function decimal(texto) {
+               return /^\d+(\.\d+)?$/.test(texto) ? parseFloat(texto) : NaN;
+            }
+
             // Casas do preço, de 2 a 4, como Calculo::casasDecimais (R$ 0,0125 tem 4).
             function casas(v) {
                const decimais = (String(Math.round(v * 10000) / 10000).split('.')[1] || '');
@@ -135,11 +143,11 @@
                   // Valor e desconto como o servidor grava (Calculo::itensDaCopia): vazio, inválido ou negativo
                   // fica no do modelo; travado ignora o digitado; mínimo abaixo do piso fica no piso.
                   const modelo = Number(tr.dataset.modelo);
-                  const digitado = parseFloat(tr.querySelector('.propostas-campo-valor').value);
-                  let valor = digitado >= 0 && digitado < 1e15 ? digitado : modelo;
+                  const digitado = decimal(tr.querySelector('.propostas-campo-valor').value);
+                  let valor = digitado >= 0 && digitado < VALOR_MAXIMO ? digitado : modelo;
                   if (tr.dataset.regra === 'travado' || (tr.dataset.regra === 'minimo' && valor < modelo)) { valor = modelo; }
-                  const pDigitado = parseFloat(tr.querySelector('.propostas-campo-desconto').value);
-                  const p = arredondar2(Math.min(pDigitado >= 0 && pDigitado < 1e15 ? pDigitado : Number(tr.dataset.desconto), 100));
+                  const pDigitado = decimal(tr.querySelector('.propostas-campo-desconto').value);
+                  const p = arredondar2(Math.min(pDigitado >= 0 && pDigitado < VALOR_MAXIMO ? pDigitado : Number(tr.dataset.desconto), 100));
                   const qtd = Number(tr.dataset.quantidade) || 1;
                   // Como Calculo::subtotal: multiplica pela quantidade e só então arredonda o total.
                   diferenca += arredondar2(qtd * valor) - arredondar2(qtd * valor * (1 - p / 100));
