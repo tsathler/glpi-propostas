@@ -58,6 +58,16 @@ final class RegrasTest extends TestCase
         self::assertFalse(Regras::mesmaVersaoRespondivel('aceita', false, 'abc', 'abc', 2, 2), 'já aceita');
     }
 
+    public function testPodeExcluirSoForaDoCliente(): void
+    {
+        foreach (['rascunho', 'expirada', 'cancelada'] as $status) {
+            self::assertTrue(Regras::podeExcluir($status), $status);
+        }
+        foreach (['enviada', 'visualizada', 'duvida', 'aceita'] as $status) {
+            self::assertFalse(Regras::podeExcluir($status), $status);
+        }
+    }
+
     public function testErrosDoAceite(): void
     {
         self::assertSame([], Regras::errosDoAceite('Maria Silva', '529.982.247-25', 'Diretora', true));

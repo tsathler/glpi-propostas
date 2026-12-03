@@ -1719,7 +1719,7 @@ class Proposta extends CommonDBTM
         if (!parent::canPurgeItem() || !$this->visivelParaUsuario()) {
             return false;
         }
-        return !$this->temAceite();
+        return !$this->temAceite() && Regras::podeExcluir((string) $this->fields['status']);
     }
 
     public function temAceite(): bool

@@ -44,6 +44,12 @@ final class Regras
         return !in_array($status, [self::STATUS_ACEITA, self::STATUS_CANCELADA], true);
     }
 
+    /** Com o cliente (link válido) a proposta não pode sumir: só rascunho, expirada e cancelada podem ser excluídas. */
+    public static function podeExcluir(string $status): bool
+    {
+        return in_array($status, [self::STATUS_RASCUNHO, self::STATUS_EXPIRADA, self::STATUS_CANCELADA], true);
+    }
+
     public static function emAberto(string $status): bool
     {
         return in_array($status, self::STATUS_EM_ABERTO, true);
