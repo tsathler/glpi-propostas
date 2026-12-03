@@ -1390,6 +1390,7 @@ class Proposta extends CommonDBTM
                 'momento_aceite'                => $momento,
                 'ip'                            => mb_substr($ip, 0, 45),
                 'user_agent'                    => mb_substr(mb_scrub($user_agent, 'UTF-8'), 0, 255),
+                'users_id_logado'               => (int) (Session::getLoginUserID() ?: 0),
             ]);
             // Sem o status gravado, o aceite ficaria registrado e a proposta continuaria respondível:
             // a exceção desfaz tudo (comTrava).
@@ -1463,6 +1464,7 @@ class Proposta extends CommonDBTM
                 'mensagem'                      => $mensagem,
                 'ip'                            => mb_substr($ip, 0, 45),
                 'user_agent'                    => mb_substr(mb_scrub($user_agent, 'UTF-8'), 0, 255),
+                'users_id_logado'               => (int) (Session::getLoginUserID() ?: 0),
             ]);
             $this->atualizarInterno([
                 'id'            => $this->getID(),

@@ -158,6 +158,8 @@ class Resposta extends CommonGLPI
                 'hash'     => $row['hash_valores'],
                 'ip'       => $row['ip'],
                 'agente'   => $row['user_agent'],
+                // Alguém logado no GLPI respondeu pela página pública (decisão do comercial: aceitar, mas mostrar quem).
+                'logado'   => (int) ($row['users_id_logado'] ?? 0) > 0 ? getUserName((int) $row['users_id_logado']) : '',
             ];
         }
 

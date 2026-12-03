@@ -5,6 +5,14 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Unreleased]
 
+### Added
+
+- **Quem estava logado ao responder:** quando alguém logado no GLPI aceita ou manda dúvida pela página pública, a resposta é gravada normalmente e a aba Respostas mostra o usuário logado. A atualização cria a coluna `users_id_logado` nas respostas.
+
+### Changed
+
+- **Consultor de proposta aceita:** depois do aceite, o consultor não pode mais ser trocado (na tela, no formulário e nas ações em massa), para a venda não mudar de dono no relatório. Antes do aceite, a troca continua liberada.
+
 ## [1.14.0] - 2026-12-03
 
 ### Added
