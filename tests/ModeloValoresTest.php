@@ -133,6 +133,29 @@ final class ModeloValoresTest extends TestCase
         self::assertSame('0.0125', Calculo::itensDaCopia($modelo, [1 => '-1'])[0]['valor_unitario'], 'negativo mantém o modelo');
     }
 
+    public function testCopiaIgnoraNotacaoCientifica(): void
+    {
+        $modelo = [['id' => 1, 'tipo' => 'recorrente', 'name' => 'Item', 'quantidade' => '1.00', 'valor_unitario' => '50.0000', 'desconto_pct' => '0.00']];
+
+        self::assertSame('50.0000', Calculo::itensDaCopia($modelo, [1 => '1e3'])[0]['valor_unitario']);
+        self::assertSame('0.00', Calculo::itensDaCopia($modelo, [], [1 => '1e1'])[0]['desconto_pct']);
+    }
+
+    public function testCopiaIgnoraNegativo(): void
+    {
+        $modelo = [['id' => 1, 'tipo' => 'recorrente', 'name' => 'Item', 'quantidade' => '1.00', 'valor_unitario' => '50.0000', 'desconto_pct' => '0.00']];
+
+        self::assertSame('50.0000', Calculo::itensDaCopia($modelo, [1 => '-5'])[0]['valor_unitario']);
+    }
+
+    public function testCopiaIgnoraValorGigante(): void
+    {
+        $modelo = [['id' => 1, 'tipo' => 'recorrente', 'name' => 'Item', 'quantidade' => '1.00', 'valor_unitario' => '50.0000', 'desconto_pct' => '0.00']];
+
+        self::assertSame('50.0000', Calculo::itensDaCopia($modelo, [1 => '1e16'])[0]['valor_unitario']);
+        self::assertSame('50.0000', Calculo::itensDaCopia($modelo, [1 => '9999999999999999'])[0]['valor_unitario']);
+    }
+
     public function testNomeAutomatico(): void
     {
         self::assertSame('Plano B – Empresa Exemplo Ltda', Calculo::nomeAutomatico('Plano B', 'Empresa Exemplo Ltda'));

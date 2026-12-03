@@ -117,7 +117,7 @@ trait ValidaItem
         if (isset($input['quantidade']) && (!Calculo::decimalSimples($input['quantidade']) || round((float) $input['quantidade'], 2) <= 0)) {
             $erros[] = __('A quantidade deve ser maior que zero.', 'propostas');
         }
-        if (isset($input['valor_unitario']) && (!Calculo::decimalSimples($input['valor_unitario']) || $input['valor_unitario'] < 0)) {
+        if (isset($input['valor_unitario']) && (!Calculo::decimalSimples($input['valor_unitario']) || $input['valor_unitario'] < 0 || (float) $input['valor_unitario'] >= Calculo::VALOR_MAXIMO)) {
             $erros[] = __('O valor unitário não pode ser negativo.', 'propostas');
         }
         if (

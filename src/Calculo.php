@@ -13,6 +13,9 @@ namespace GlpiPlugin\Propostas;
 
 final class Calculo
 {
+    /** Limite do valor digitado: cabe em DECIMAL(20,4) com folga. */
+    public const VALOR_MAXIMO = 1e15;
+
     public const TIPO_RECORRENTE = 'recorrente';
     public const TIPO_PONTUAL    = 'pontual';
 
@@ -332,7 +335,11 @@ final class Calculo
     {
         // Os campos do quadro são numéricos: o navegador manda ponto decimal ("1.125" é 1,125). Só
         // texto com vírgula passa pela leitura brasileira (ponto de milhar).
-        $ler = static fn (mixed $v): ?float => is_numeric($v) ? ((float) $v >= 0 ? (float) $v : null) : self::lerValor($v);
+        $ler = static function (mixed $v): ?float {
+            $n = is_string($v) && self::decimalSimples($v) ? (float) $v : self::lerValor($v);
+
+            return $n !== null && $n >= 0 && $n < self::VALOR_MAXIMO ? $n : null;
+        };
         $copia = [];
         foreach ($itens_modelo as $item) {
             $id = (int) ($item['id'] ?? 0);

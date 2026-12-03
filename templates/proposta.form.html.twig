@@ -122,11 +122,6 @@
                return (x < 0 ? -centavos : centavos) / 100;
             }
 
-            function numero(campo) {
-               const v = parseFloat(campo.value);
-               return v > 0 ? v : 0;
-            }
-
             // Casas do preço, de 2 a 4, como Calculo::casasDecimais (R$ 0,0125 tem 4).
             function casas(v) {
                const decimais = (String(Math.round(v * 10000) / 10000).split('.')[1] || '');
@@ -137,8 +132,14 @@
             function atualizar() {
                let diferenca = 0;
                lista.querySelectorAll('tr').forEach(function (tr) {
-                  const valor = numero(tr.querySelector('.propostas-campo-valor'));
-                  const p = Math.min(numero(tr.querySelector('.propostas-campo-desconto')), 100);
+                  // Valor e desconto como o servidor grava (Calculo::itensDaCopia): vazio, inválido ou negativo
+                  // fica no do modelo; travado ignora o digitado; mínimo abaixo do piso fica no piso.
+                  const modelo = Number(tr.dataset.modelo);
+                  const digitado = parseFloat(tr.querySelector('.propostas-campo-valor').value);
+                  let valor = digitado >= 0 && digitado < 1e15 ? digitado : modelo;
+                  if (tr.dataset.regra === 'travado' || (tr.dataset.regra === 'minimo' && valor < modelo)) { valor = modelo; }
+                  const pDigitado = parseFloat(tr.querySelector('.propostas-campo-desconto').value);
+                  const p = arredondar2(Math.min(pDigitado >= 0 && pDigitado < 1e15 ? pDigitado : Number(tr.dataset.desconto), 100));
                   const qtd = Number(tr.dataset.quantidade) || 1;
                   // Como Calculo::subtotal: multiplica pela quantidade e só então arredonda o total.
                   diferenca += arredondar2(qtd * valor) - arredondar2(qtd * valor * (1 - p / 100));
@@ -201,6 +202,9 @@
             function linha(item) {
                const tr = document.createElement('tr');
                tr.dataset.quantidade = String(item.quantidade);
+               tr.dataset.modelo = String(Number(item.valor));
+               tr.dataset.regra = item.regra;
+               tr.dataset.desconto = String(Number(item.desconto) || 0);
 
                const nome = document.createElement('td');
                const rotulo = document.createElement('span');
