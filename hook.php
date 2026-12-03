@@ -457,14 +457,10 @@ function plugin_propostas_uninstall(): bool
             if (!$ticket->getFromDB($row['tickets_id'])) {
                 continue;
             }
-            if (in_array((int) $ticket->fields['status'], $encerrado, false)) {
+            if (in_array((int) $ticket->fields['status'], $encerrado, true)) {
                 continue;
             }
-            (new Ticket_User())->deleteByCriteria([
-                'tickets_id' => $row['tickets_id'],
-                'users_id'   => $row['users_id'],
-                'type'       => CommonITILActor::OBSERVER,
-            ], true);
+            GlpiPlugin\Propostas\Equipe::removerObservador((int) $row['tickets_id'], (int) $row['users_id']);
         }
     }
 
