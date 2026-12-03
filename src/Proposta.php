@@ -1084,15 +1084,20 @@ class Proposta extends CommonDBTM
             return false;
         }
 
+        // Antes do update: ele muda o status para rascunho.
+        $teve = Regras::teveLink((string) $this->fields['status'], $this->fields['link_gerado_em'] ?? null, (int) $this->fields['tickets_id']);
+
         $ok = $this->atualizarInterno([
             'id'            => $this->getID(),
             'status'        => self::STATUS_RASCUNHO,
-            'versao'        => (int) $this->fields['versao'] + 1,
+            'versao'        => (int) $this->fields['versao'] + ($teve ? 1 : 0),
             'token_hash'    => 'NULL',
             'token_cifrado' => 'NULL',
             'token_expira'  => 'NULL',
         ]);
-        if ($ok) {
+        if ($ok && !$teve) {
+            Session::addMessageAfterRedirect(htmlescape(__('Proposta reaberta para edição.', 'propostas')));
+        } elseif ($ok) {
             Session::addMessageAfterRedirect(htmlescape(sprintf(
                 __('Proposta reaberta como versão %d. O link anterior não funciona mais.', 'propostas'),
                 (int) $this->fields['versao']

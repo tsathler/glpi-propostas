@@ -77,6 +77,23 @@ final class RegrasTest extends TestCase
         }
     }
 
+    public function testCanceladaSemLinkNemChamadoNaoTeveLink(): void
+    {
+        self::assertFalse(Regras::teveLink('cancelada', null, 0));
+        self::assertFalse(Regras::teveLink('cancelada', '', 0));
+    }
+
+    public function testExpiradaSemDataDeLinkTeveLink(): void
+    {
+        self::assertTrue(Regras::teveLink('expirada', null, 0));
+    }
+
+    public function testCanceladaComDataDeLinkTeveLink(): void
+    {
+        self::assertTrue(Regras::teveLink('cancelada', '2026-11-01 10:00:00', 0));
+        self::assertTrue(Regras::teveLink('cancelada', null, 7), 'chamado aberto junto com o link');
+    }
+
     public function testErrosDoAceite(): void
     {
         self::assertSame([], Regras::errosDoAceite('Maria Silva', '529.982.247-25', 'Diretora', true));
