@@ -352,5 +352,27 @@ final class CalculoTest extends TestCase
         self::assertSame([], $lembretes(false, false, '2026-11-10 08:00:00', '2026-11-21 23:59:59'));
         // Link de antes da 1.10 (sem data de geração): só o "vencendo".
         self::assertSame(['vencendo'], $lembretes(true, true, null, '2026-11-21 23:59:59'));
+        // Enviada exatamente há 2 dias: já é devido; um segundo antes ainda não.
+        self::assertSame(['nao_vista'], $lembretes(true, true, '2026-11-18 09:00:00', '2026-11-30 23:59:59'));
+        self::assertSame([], $lembretes(true, true, '2026-11-18 09:00:01', '2026-11-30 23:59:59'));
+        // "Vencendo" já avisado: não repete.
+        self::assertSame([], $lembretes(false, true, '2026-11-10 08:00:00', '2026-11-21 23:59:59', false, true));
+    }
+
+    public function testErrosDoItem(): void
+    {
+        self::assertSame([], Calculo::errosDoItem(['quantidade' => '2', 'valor_unitario' => '10.5', 'desconto_pct' => '0'], true));
+        self::assertSame([], Calculo::errosDoItem([], false), 'campo ausente não é validado');
+        self::assertSame(['quantidade'], Calculo::errosDoItem(['quantidade' => '0'], true));
+        self::assertSame(['quantidade'], Calculo::errosDoItem(['quantidade' => '0.004'], true), 'arredonda para 0,00');
+        self::assertSame(['valor_unitario'], Calculo::errosDoItem(['valor_unitario' => '-1'], false));
+        self::assertSame(['valor_unitario'], Calculo::errosDoItem(['valor_unitario' => '1e3'], false));
+        self::assertSame(['quantidade'], Calculo::errosDoItem(['quantidade' => '1e3'], false));
+        self::assertSame([], Calculo::errosDoItem(['valor_unitario' => '0'], false));
+        self::assertSame([], Calculo::errosDoItem(['valor_unitario' => '999999999999999'], false));
+        self::assertSame(['valor_unitario'], Calculo::errosDoItem(['valor_unitario' => '1000000000000000'], false), 'o máximo é exclusivo');
+        self::assertSame(['desconto_pct'], Calculo::errosDoItem(['desconto_pct' => '100.01'], false));
+        self::assertSame([], Calculo::errosDoItem(['desconto_pct' => '100'], false));
+        self::assertSame(['quantidade', 'desconto_pct'], Calculo::errosDoItem(['quantidade' => '-2', 'desconto_pct' => '-1'], false));
     }
 }

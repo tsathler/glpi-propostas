@@ -84,6 +84,29 @@ final class Calculo
         return is_int($valor) || is_float($valor) || (is_string($valor) && preg_match('/^-?\d+(\.\d+)?$/', $valor) === 1);
     }
 
+    /**
+     * Confere quantidade, valor unitário e desconto (já normalizados). Só olha os campos presentes.
+     * Devolve os nomes dos campos com erro; a mensagem traduzida fica em ValidaItem.
+     *
+     * @param array<string, mixed> $input
+     * @return list<string>
+     */
+    public static function errosDoItem(array $input, bool $is_add): array
+    {
+        $erros = [];
+        if (isset($input['quantidade']) && (!self::decimalSimples($input['quantidade']) || round((float) $input['quantidade'], 2) <= 0)) {
+            $erros[] = 'quantidade';
+        }
+        if (isset($input['valor_unitario']) && (!self::decimalSimples($input['valor_unitario']) || $input['valor_unitario'] < 0 || (float) $input['valor_unitario'] >= self::VALOR_MAXIMO)) {
+            $erros[] = 'valor_unitario';
+        }
+        if (isset($input['desconto_pct']) && (!self::decimalSimples($input['desconto_pct']) || $input['desconto_pct'] < 0 || $input['desconto_pct'] > 100)) {
+            $erros[] = 'desconto_pct';
+        }
+
+        return $erros;
+    }
+
     /** Dias depois do envio sem o cliente ver a proposta até o lembrete "não vista". */
     public const LEMBRETE_SEM_VISTA_DIAS = 2;
 

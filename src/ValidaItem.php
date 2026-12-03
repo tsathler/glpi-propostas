@@ -114,17 +114,13 @@ trait ValidaItem
         if (isset($input['regra_preco']) && !array_key_exists($input['regra_preco'], Calculo::getRegras())) {
             $erros[] = __('Regra de preço inválida.', 'propostas');
         }
-        if (isset($input['quantidade']) && (!Calculo::decimalSimples($input['quantidade']) || round((float) $input['quantidade'], 2) <= 0)) {
-            $erros[] = __('A quantidade deve ser maior que zero.', 'propostas');
-        }
-        if (isset($input['valor_unitario']) && (!Calculo::decimalSimples($input['valor_unitario']) || $input['valor_unitario'] < 0 || (float) $input['valor_unitario'] >= Calculo::VALOR_MAXIMO)) {
-            $erros[] = __('O valor unitário não pode ser negativo.', 'propostas');
-        }
-        if (
-            isset($input['desconto_pct'])
-            && (!Calculo::decimalSimples($input['desconto_pct']) || $input['desconto_pct'] < 0 || $input['desconto_pct'] > 100)
-        ) {
-            $erros[] = __('O desconto deve ficar entre 0 e 100%.', 'propostas');
+        $mensagens = [
+            'quantidade'     => __('A quantidade deve ser maior que zero.', 'propostas'),
+            'valor_unitario' => __('O valor unitário não pode ser negativo.', 'propostas'),
+            'desconto_pct'   => __('O desconto deve ficar entre 0 e 100%.', 'propostas'),
+        ];
+        foreach (Calculo::errosDoItem($input, $is_add) as $campo) {
+            $erros[] = $mensagens[$campo];
         }
 
         foreach ($erros as $erro) {
