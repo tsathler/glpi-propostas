@@ -192,17 +192,17 @@
       </section>
    {% endfor %}
 
+   {% if erros %}
+      <div class="faixa erro" role="alert">
+         {% for erro in erros %}<div>{{ erro }}</div>{% endfor %}
+      </div>
+   {% endif %}
+
    {% if p.pode_responder %}
       <section class="decisao" id="responder">
          {% if decos %}{{ ui.deco('d1', 4, decos, semente) }}{% endif %}
          <h2>Vamos avançar?</h2>
          <p>Aceite a proposta para o seu consultor dar andamento, ou envie suas dúvidas antes.</p>
-
-         {% if erros %}
-            <div class="faixa erro" role="alert">
-               {% for erro in erros %}<div>{{ erro }}</div>{% endfor %}
-            </div>
-         {% endif %}
 
          <details class="painel" id="painel-aceite" {{ form_aberto == 'aceite' ? 'open' }}>
             <summary class="botao primario">Aceitar proposta</summary>

@@ -1338,8 +1338,8 @@ class Proposta extends CommonDBTM
      */
     public function aceitar(string $nome, string $cpf, string $cargo, bool $declaracao, string $ip, string $user_agent): array
     {
-        $nome  = self::normalizarNome($nome);
-        $cargo = self::normalizarNome($cargo);
+        $nome  = Regras::normalizarNome($nome);
+        $cargo = Regras::normalizarNome($cargo);
         $erros = [];
         if (!$this->podeResponder()) {
             $erros[] = 'Esta proposta não pode mais ser aceita.';
@@ -1395,14 +1395,11 @@ class Proposta extends CommonDBTM
 
         $codigo = Calculo::codigo($hash);
         $this->adicionarAcompanhamento(sprintf(
-            '<p><strong>Proposta nº %s (versão %d) aceita pelo cliente.</strong></p><p>Empresa: %s (CNPJ %s)<br>Nome: %s<br>Cargo: %s<br>CPF: %s<br>Código de verificação: %s</p>',
+            '<p><strong>Proposta nº %s (versão %d) aceita pelo cliente.</strong></p><p>Empresa: %s (CNPJ %s)<br>Código de verificação: %s</p>',
             htmlescape($this->getNumero()),
             (int) $this->fields['versao'],
             htmlescape((string) $this->fields['empresa_razao_social']),
             htmlescape((string) $this->fields['empresa_cnpj']),
-            htmlescape($nome),
-            htmlescape($cargo),
-            htmlescape(Cpf::mascarar($digitos)),
             htmlescape($codigo)
         ));
         $this->fecharChamado(sprintf(
@@ -1421,7 +1418,7 @@ class Proposta extends CommonDBTM
      */
     public function registrarDuvida(string $nome, string $mensagem, string $ip, string $user_agent): array
     {
-        $nome     = self::normalizarNome($nome);
+        $nome     = Regras::normalizarNome($nome);
         // Troca bytes que não são UTF-8 válido: senão o MySQL recusa o INSERT e a página dá erro 500.
         $mensagem = trim(str_replace("\r\n", "\n", mb_scrub($mensagem, 'UTF-8')));
         $erros = [];
@@ -1584,12 +1581,6 @@ class Proposta extends CommonDBTM
         } catch (\Throwable $e) {
             \Toolbox::logInFile('propostas', sprintf("Notificação '%s' da proposta %d falhou: %s\n", $evento, $this->getID(), $e->getMessage()));
         }
-    }
-
-    private static function normalizarNome(string $nome): string
-    {
-        // mb_scrub antes do preg_replace com /u, que devolve null para UTF-8 inválido.
-        return mb_substr(trim(preg_replace('/\s+/u', ' ', mb_scrub($nome, 'UTF-8')) ?? ''), 0, 255);
     }
 
     /**

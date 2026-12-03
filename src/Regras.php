@@ -115,7 +115,7 @@ final class Regras
         if (!Cpf::validar($cpf)) {
             $erros[] = 'CPF inválido.';
         }
-        if (mb_strlen($cargo) < 2) {
+        if (mb_strlen($cargo) < 2 || !preg_match('/\p{L}/u', $cargo)) {
             $erros[] = 'Informe o seu cargo na empresa.';
         }
         if (!$declaracao) {
@@ -148,8 +148,17 @@ final class Regras
     /** Nome e sobrenome, cada um com ao menos 2 letras. */
     public static function isNomeCompleto(string $nome): bool
     {
-        $partes = array_filter(explode(' ', $nome), static fn (string $p): bool => mb_strlen($p) >= 2);
+        $partes = array_filter(explode(' ', $nome), static fn (string $p): bool => preg_match_all('/\p{L}/u', $p) >= 2);
 
         return count($partes) >= 2;
+    }
+
+    /** Tira invisíveis (\p{Cf}) e controles (viram espaço), junta espaços e limita a 255 caracteres. */
+    public static function normalizarNome(string $nome): string
+    {
+        // mb_scrub antes dos preg_replace com /u, que devolvem null para UTF-8 inválido.
+        $nome = preg_replace(['/\p{Cf}/u', '/\p{Cc}/u', '/\s+/u'], ['', ' ', ' '], mb_scrub($nome, 'UTF-8')) ?? '';
+
+        return mb_substr(trim($nome), 0, 255);
     }
 }

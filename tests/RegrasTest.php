@@ -104,6 +104,24 @@ final class RegrasTest extends TestCase
         self::assertContains('Informe o nome completo.', Regras::errosDoAceite('M S', '529.982.247-25', 'Diretora', true));
     }
 
+    public function testNomeSemLetrasRecusado(): void
+    {
+        self::assertFalse(Regras::isNomeCompleto('12 34'));
+        self::assertFalse(Regras::isNomeCompleto('-- --'));
+        self::assertTrue(Regras::isNomeCompleto('José Ávila'));
+    }
+
+    public function testCargoSemLetrasRecusado(): void
+    {
+        self::assertCount(1, Regras::errosDoAceite('Maria Silva', '529.982.247-25', '--', true));
+    }
+
+    public function testNormalizarNomeTiraInvisiveis(): void
+    {
+        self::assertSame('Ana Souza', Regras::normalizarNome("Ana\u{200B} Souza\u{0007}"));
+        self::assertSame('Ana Souza', Regras::normalizarNome("Ana\nSouza"));
+    }
+
     public function testErrosDaDuvida(): void
     {
         self::assertSame([], Regras::errosDaDuvida('Ana', 'Qual o prazo?'));
