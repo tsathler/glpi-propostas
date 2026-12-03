@@ -448,14 +448,23 @@ function plugin_propostas_uninstall(): bool
 
     // Os gestores que o plugin pôs como observadores saem dos chamados antes de a lista sumir;
     // depois, ninguém saberia quais foram incluídos pelo plugin (observador posto à mão fica).
+    // Chamados solucionados ou fechados ficam como estão; a remoção pelo objeto grava no histórico.
     $table = GlpiPlugin\Propostas\Equipe::TABELA_OBSERVADORES;
     if ($DB->tableExists($table)) {
+        $encerrado = array_merge(Ticket::getSolvedStatusArray(), Ticket::getClosedStatusArray());
         foreach ($DB->request(['FROM' => $table]) as $row) {
-            $DB->delete(Ticket_User::getTable(), [
+            $ticket = new Ticket();
+            if (!$ticket->getFromDB($row['tickets_id'])) {
+                continue;
+            }
+            if (in_array((int) $ticket->fields['status'], $encerrado, false)) {
+                continue;
+            }
+            (new Ticket_User())->deleteByCriteria([
                 'tickets_id' => $row['tickets_id'],
                 'users_id'   => $row['users_id'],
                 'type'       => CommonITILActor::OBSERVER,
-            ]);
+            ], true);
         }
     }
 
