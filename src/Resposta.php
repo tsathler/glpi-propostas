@@ -130,6 +130,14 @@ class Resposta extends CommonGLPI
                         (string) $row['hash_valores'],
                         $item->calcularHashValores($formato, (string) ($row['cargo'] ?? ''), $quem)
                     );
+                    // Formatos 1 e 2 só valem com o selo da atualização; sem ele, um formato 3 rebaixado passaria.
+                    if ($confere && $formato < 3) {
+                        $chave = (string) (new GLPIKey())->get();
+                        $confere = $chave !== '' && hash_equals(
+                            (string) ($row['selo'] ?? ''),
+                            Calculo::seloLegado((int) $row['id'], $formato, (string) $row['hash_valores'], $chave)
+                        );
+                    }
                 } catch (\RuntimeException) {
                     // Sem a chave do GLPI não dá para conferir o formato 3: mostra "não confere" e
                     // mantém a aba (os aceites dos formatos 1 e 2 continuam conferidos).

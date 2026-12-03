@@ -207,13 +207,63 @@ final class CalculoTest extends TestCase
         return ['nome' => 'Maria Silva', 'cpf' => '52998224725', 'momento' => 1764512400];
     }
 
+    /** @return array<string, mixed> */
+    private static function cabecalhoFormato3(): array
+    {
+        return self::cabecalhoFormato2() + ['nome_fantasia' => 'Exemplo', 'solicitante' => 'João', 'exibicao' => 'total'];
+    }
+
+    /** @return list<array{titulo: string, conteudo: string, depois: bool}> */
+    private static function blocosFormato3(): array
+    {
+        return [['titulo' => 'Sobre o programa', 'conteudo' => '<p>Texto de exemplo.</p>', 'depois' => false]];
+    }
+
+    /** @return iterable<string, array{callable(array, array): array{0: array, 1: array}}> */
+    public static function camposMostradosFormato3(): iterable
+    {
+        yield 'nome fantasia' => [static function (array $c, array $b): array { $c['nome_fantasia'] = 'Outro'; return [$c, $b]; }];
+        yield 'solicitante' => [static function (array $c, array $b): array { $c['solicitante'] = 'Joana'; return [$c, $b]; }];
+        yield 'exibição' => [static function (array $c, array $b): array { $c['exibicao'] = 'unidade'; return [$c, $b]; }];
+        yield 'depois dos valores' => [static function (array $c, array $b): array { $b[0]['depois'] = true; return [$c, $b]; }];
+    }
+
+    #[DataProvider('camposMostradosFormato3')]
+    public function testFormato3MudaComNomeFantasiaSolicitanteExibicaoEDepois(callable $alterar): void
+    {
+        $original = Calculo::hashValoresFormato3(self::cabecalhoFormato3(), self::itens(), self::blocosFormato3(), 'Diretora', self::aceite(), 'k');
+        [$c, $b] = $alterar(self::cabecalhoFormato3(), self::blocosFormato3());
+
+        self::assertNotSame($original, Calculo::hashValoresFormato3($c, self::itens(), $b, 'Diretora', self::aceite(), 'k'));
+    }
+
+    /** Trava o formato 3. Só mude de propósito: os aceites gravados deixam de conferir. */
+    public function testFormato3ValorDeReferencia(): void
+    {
+        self::assertSame(
+            'eafd09388ebfe5eb3732b4c83ebd71747dafe2e6654bc75b18f8dcfb40cb9d48',
+            Calculo::hashValoresFormato3(self::cabecalhoFormato3(), self::itens(), self::blocosFormato3(), 'Diretora', self::aceite(), 'k')
+        );
+    }
+
+    public function testSeloLegadoDependeDaChaveEDoFormato(): void
+    {
+        $base = Calculo::seloLegado(7, 2, 'abc', 'k');
+        self::assertMatchesRegularExpression('/^[0-9a-f]{64}$/', $base);
+        self::assertSame($base, Calculo::seloLegado(7, 2, 'abc', 'k'));
+        self::assertNotSame($base, Calculo::seloLegado(8, 2, 'abc', 'k'));
+        self::assertNotSame($base, Calculo::seloLegado(7, 1, 'abc', 'k'));
+        self::assertNotSame($base, Calculo::seloLegado(7, 2, 'abd', 'k'));
+        self::assertNotSame($base, Calculo::seloLegado(7, 2, 'abc', 'k2'));
+    }
+
     public function testFormato3UsaAChaveSecreta(): void
     {
-        $com_a = Calculo::hashValoresFormato3(self::cabecalhoFormato2(), self::itens(), self::blocos(), 'Diretora', self::aceite(), 'chave-a');
+        $com_a = Calculo::hashValoresFormato3(self::cabecalhoFormato3(), self::itens(), self::blocosFormato3(), 'Diretora', self::aceite(), 'chave-a');
         self::assertMatchesRegularExpression('/^[0-9a-f]{64}$/', $com_a);
-        self::assertSame($com_a, Calculo::hashValoresFormato3(self::cabecalhoFormato2(), self::itens(), self::blocos(), 'Diretora', self::aceite(), 'chave-a'));
+        self::assertSame($com_a, Calculo::hashValoresFormato3(self::cabecalhoFormato3(), self::itens(), self::blocosFormato3(), 'Diretora', self::aceite(), 'chave-a'));
         // Sem a chave, quem edita o banco não consegue recalcular o código.
-        self::assertNotSame($com_a, Calculo::hashValoresFormato3(self::cabecalhoFormato2(), self::itens(), self::blocos(), 'Diretora', self::aceite(), 'chave-b'));
+        self::assertNotSame($com_a, Calculo::hashValoresFormato3(self::cabecalhoFormato3(), self::itens(), self::blocosFormato3(), 'Diretora', self::aceite(), 'chave-b'));
         self::assertNotSame($com_a, Calculo::hashValoresFormato2(self::cabecalhoFormato2(), self::itens(), self::blocos(), 'Diretora'));
     }
 
@@ -228,16 +278,16 @@ final class CalculoTest extends TestCase
     #[DataProvider('alteracoesDoAceite')]
     public function testFormato3MudaQuandoQuemAceitouMuda(callable $alterar): void
     {
-        $original = Calculo::hashValoresFormato3(self::cabecalhoFormato2(), self::itens(), self::blocos(), 'Diretora', self::aceite(), 'k');
-        self::assertNotSame($original, Calculo::hashValoresFormato3(self::cabecalhoFormato2(), self::itens(), self::blocos(), 'Diretora', $alterar(self::aceite()), 'k'));
+        $original = Calculo::hashValoresFormato3(self::cabecalhoFormato3(), self::itens(), self::blocosFormato3(), 'Diretora', self::aceite(), 'k');
+        self::assertNotSame($original, Calculo::hashValoresFormato3(self::cabecalhoFormato3(), self::itens(), self::blocosFormato3(), 'Diretora', $alterar(self::aceite()), 'k'));
     }
 
     public function testFormato3IgnoraPontuacaoDoCpf(): void
     {
         $com_pontos = ['cpf' => '529.982.247-25'] + self::aceite();
         self::assertSame(
-            Calculo::hashValoresFormato3(self::cabecalhoFormato2(), self::itens(), self::blocos(), 'Diretora', self::aceite(), 'k'),
-            Calculo::hashValoresFormato3(self::cabecalhoFormato2(), self::itens(), self::blocos(), 'Diretora', $com_pontos, 'k')
+            Calculo::hashValoresFormato3(self::cabecalhoFormato3(), self::itens(), self::blocosFormato3(), 'Diretora', self::aceite(), 'k'),
+            Calculo::hashValoresFormato3(self::cabecalhoFormato3(), self::itens(), self::blocosFormato3(), 'Diretora', $com_pontos, 'k')
         );
     }
 

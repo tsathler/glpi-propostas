@@ -172,7 +172,25 @@ function plugin_propostas_install(): bool
     $migration->addField($table, 'momento_aceite', 'int unsigned NOT NULL DEFAULT 0', ['after' => 'hash_formato']);
     // Instalações com a coluna já criada como int (com sinal) são corrigidas aqui; em instalação nova, só o addField vale.
     $migration->changeField($table, 'momento_aceite', 'momento_aceite', 'int unsigned NOT NULL DEFAULT 0');
+    // 1.14.0: selo dos códigos dos formatos 1 e 2 (HMAC com a chave do GLPI), para que o formato 3 não possa ser rebaixado.
+    $migration->addField($table, 'selo', 'varchar(64) DEFAULT NULL', ['after' => 'momento_aceite']);
     $migration->migrationOneTable($table);
+
+    // shortcut: a marca fica no banco, então quem o edita apaga selo_legado_feito e espera uma reinstalação para selar um aceite rebaixado; corrigir exige guardar a marca fora do banco.
+    if (empty(Config::getConfigurationValues('plugin:propostas', ['selo_legado_feito']))) {
+        $chave = (new GLPIKey())->get();
+        if ($chave === null || $chave === '') {
+            Toolbox::logInFile('propostas', "Sem a chave do GLPI: aceites antigos não foram selados.
+");
+        } else {
+            foreach ($DB->request(['FROM' => $table, 'WHERE' => ['tipo' => 'aceite', 'hash_formato' => ['<', 3]]]) as $r) {
+                $DB->update($table, [
+                    'selo' => GlpiPlugin\Propostas\Calculo::seloLegado((int) $r['id'], (int) $r['hash_formato'], (string) $r['hash_valores'], $chave),
+                ], ['id' => $r['id']]);
+            }
+            Config::setConfigurationValues('plugin:propostas', ['selo_legado_feito' => 1]);
+        }
+    }
 
     // 1.1.0: modelos de proposta (dados, condições, itens e blocos copiados na criação da proposta).
     $table = 'glpi_plugin_propostas_modelos';

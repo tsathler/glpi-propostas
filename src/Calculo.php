@@ -395,19 +395,28 @@ final class Calculo
     }
 
     /**
-     * Código do aceite no formato 3: o conteúdo do formato 2 mais quem aceitou (nome, CPF e o momento,
-     * em segundos desde 1970, que não muda com o fuso de quem confere), assinado com a chave secreta
-     * do GLPI (HMAC-SHA256). Sem a chave, quem edita o banco não recalcula o código.
+     * Código do aceite no formato 3: o conteúdo do formato 2 mais o que o cliente vê (nome fantasia,
+     * solicitante, modo de exibição dos valores e a posição de cada bloco) e quem aceitou (nome, CPF e o
+     * momento, em segundos desde 1970, que não muda com o fuso de quem confere), assinado com a chave
+     * secreta do GLPI (HMAC-SHA256). Sem a chave, quem edita o banco não recalcula o código.
      *
-     * @param array{numero: string, versao: int, titulo: string, emissao: string, validade_dias: int, aviso_previo: int, condicoes: string, razao_social: string, cnpj: string} $cabecalho
+     * @param array{numero: string, versao: int, titulo: string, emissao: string, validade_dias: int, aviso_previo: int, condicoes: string, razao_social: string, cnpj: string, nome_fantasia: string, solicitante: string, exibicao: string} $cabecalho
      * @param list<array{tipo: string, name: string, quantidade: mixed, valor_unitario: mixed, desconto_pct: mixed}> $itens na ordem exibida
-     * @param list<array{titulo: string, conteudo: string}> $blocos na ordem exibida
+     * @param list<array{titulo: string, conteudo: string, depois: bool}> $blocos na ordem exibida
      * @param array{nome: string, cpf: string, momento: int} $aceite
      */
     public static function hashValoresFormato3(array $cabecalho, array $itens, array $blocos, string $cargo, array $aceite, string $chave): string
     {
-        $conteudo = ['formato' => 3] + self::conteudoFormato2($cabecalho, $itens, $blocos, $cargo) + [
-            'aceite' => [
+        $base = self::conteudoFormato2($cabecalho, $itens, $blocos, $cargo);
+        $base['empresa']['nome_fantasia'] = (string) $cabecalho['nome_fantasia'];
+        $base['blocos'] = array_map(
+            static fn (array $b): array => ['titulo' => (string) $b['titulo'], 'conteudo' => (string) $b['conteudo'], 'depois' => (bool) $b['depois']],
+            array_values($blocos)
+        );
+        $conteudo = ['formato' => 3] + $base + [
+            'solicitante' => (string) $cabecalho['solicitante'],
+            'exibicao'    => self::exibicaoValida($cabecalho['exibicao']),
+            'aceite'      => [
                 'nome'    => (string) $aceite['nome'],
                 'cpf'     => Cpf::somenteDigitos((string) $aceite['cpf']),
                 'momento' => (int) $aceite['momento'],
@@ -415,6 +424,15 @@ final class Calculo
         ];
 
         return hash_hmac('sha256', json_encode($conteudo, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR), $chave);
+    }
+
+    /**
+     * Selo dos códigos dos formatos 1 e 2, calculado na atualização com a chave do GLPI. Sem ele, quem
+     * só tem o banco rebaixaria um aceite do formato 3 para o 2 e recalcularia o código.
+     */
+    public static function seloLegado(int $id, int $formato, string $hash, string $chave): string
+    {
+        return hash_hmac('sha256', "legado|$id|$formato|$hash", $chave);
     }
 
     /**

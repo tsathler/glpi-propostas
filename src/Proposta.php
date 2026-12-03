@@ -1293,7 +1293,7 @@ class Proposta extends CommonDBTM
             'cnpj'         => (string) $this->fields['empresa_cnpj'],
         ];
         $blocos = array_map(
-            static fn (array $b): array => ['titulo' => (string) $b['name'], 'conteudo' => (string) $b['conteudo']],
+            static fn (array $b): array => ['titulo' => (string) $b['name'], 'conteudo' => (string) $b['conteudo'], 'depois' => !empty($b['depois_dos_valores'])],
             PropostaBloco::getBlocosDaProposta($this->getID())
         );
 
@@ -1305,6 +1305,13 @@ class Proposta extends CommonDBTM
         if ($chave === null || $chave === '' || $aceite === []) {
             throw new \RuntimeException('Proposta: código do aceite sem a chave do GLPI ou sem quem aceitou.');
         }
+
+        // Campos que o cliente vê e o formato 2 não cobria (valores crus, como gravados).
+        $cabecalho += [
+            'nome_fantasia' => (string) $this->fields['empresa_nome_fantasia'],
+            'solicitante'   => (string) $this->fields['solicitante'],
+            'exibicao'      => (string) $this->fields['exibicao'],
+        ];
 
         return Calculo::hashValoresFormato3($cabecalho, $itens, $blocos, $cargo, $aceite, $chave);
     }
