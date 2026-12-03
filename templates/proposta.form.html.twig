@@ -376,7 +376,9 @@
    {% else %}
       {{ fields.dropdownField('Ticket', 'tickets_id', item.fields['tickets_id'], __('Chamado vinculado', 'propostas'), {disabled: not chamado_editavel}|merge({
          entity: item.fields['entities_id'],
-         helper: __('Em branco, o plugin abre um chamado ao gerar o link.', 'propostas')
+         helper: editavel
+            ? __('Em branco, o plugin abre um chamado ao gerar o link.', 'propostas')
+            : __('Sem chamado, o aceite e as dúvidas não ficam registrados em nenhum chamado.', 'propostas')
       })) }}
    {% endif %}
 

@@ -116,7 +116,7 @@ trait ValidaItem
         }
         $mensagens = [
             'quantidade'     => __('A quantidade deve ser maior que zero.', 'propostas'),
-            'valor_unitario' => __('O valor unitário não pode ser negativo.', 'propostas'),
+            'valor_unitario' => __('Valor unitário inválido.', 'propostas'),
             'desconto_pct'   => __('O desconto deve ficar entre 0 e 100%.', 'propostas'),
         ];
         foreach (Calculo::errosDoItem($input, $is_add) as $campo) {

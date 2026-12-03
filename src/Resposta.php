@@ -140,7 +140,7 @@ class Resposta extends CommonGLPI
                     }
                 } catch (\RuntimeException) {
                     // Sem a chave do GLPI não dá para conferir o formato 3: mostra "não confere" e
-                    // mantém a aba (os aceites dos formatos 1 e 2 continuam conferidos).
+                    // mantém a aba (sem a chave, nenhum formato confere).
                     $confere = false;
                 }
             }

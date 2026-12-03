@@ -180,8 +180,7 @@ function plugin_propostas_install(): bool
     if (empty(Config::getConfigurationValues('plugin:propostas', ['selo_legado_feito']))) {
         $chave = (new GLPIKey())->get();
         if ($chave === null || $chave === '') {
-            Toolbox::logInFile('propostas', "Sem a chave do GLPI: aceites antigos não foram selados.
-");
+            Toolbox::logInFile('propostas', "Sem a chave do GLPI: aceites antigos não foram selados.\n");
         } else {
             foreach ($DB->request(['FROM' => $table, 'WHERE' => ['tipo' => 'aceite', 'hash_formato' => ['<', 3]]]) as $r) {
                 $DB->update($table, [
@@ -512,6 +511,7 @@ function plugin_propostas_uninstall(): bool
         'instalado_notificacoes', 'instalado_colunas_1_1',
         'equipes_groups_id', 'propostas_entities_id', 'instalado_niveis_leitura', 'instalado_notificacoes_equipes', 'instalado_notificacoes_lembretes',
         'marca_cor_principal', 'marca_cor_destaque', 'marca_rodape', 'campo_nome_ativo', 'campo_condicoes_ativo', 'aviso_privacidade', 'retencao_dias',
+        'selo_legado_feito',
     ]);
     // Logotipo da página do cliente (pasta de arquivos do plugin).
     GlpiPlugin\Propostas\Marca::removerLogo();

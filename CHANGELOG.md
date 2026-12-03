@@ -8,14 +8,14 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 ### Added
 
 - **Trocar o consultor de uma proposta enviada:** o campo Consultor fica editável também depois do envio, para quem pode editar a proposta (o novo consultor passa pelas mesmas regras do rascunho). O consultor não entra no código de verificação: o link e o aceite não mudam.
-- **Código de verificação no formato 3:** os aceites novos incluem quem aceitou (nome, CPF e o momento do aceite) e são assinados com a chave secreta do GLPI; quem só tem acesso ao banco não consegue trocar esses dados nem recalcular o código. Os aceites antigos continuam conferidos no formato em que foram gravados. Trocar a chave do GLPI faz os aceites do formato 3 anteriores aparecerem como "não confere". A atualização cria a coluna `momento_aceite` nas respostas.
+- **Código de verificação no formato 3:** os aceites novos incluem quem aceitou (nome, CPF e o momento do aceite) e são assinados com a chave secreta do GLPI; quem só tem acesso ao banco não consegue trocar esses dados nem recalcular o código. O formato 3 cobre também nome fantasia, solicitante, modo de exibição dos valores e a posição de cada bloco. Os aceites dos formatos 1 e 2 que já existiam são selados uma única vez na atualização, com a chave do GLPI, e só conferem se o selo bater (isso impede rebaixar um aceite novo para o formato antigo). Trocar a chave do GLPI faz os aceites de todos os formatos aparecerem como "não confere". A atualização cria as colunas `momento_aceite` e `selo` nas respostas.
 - **Verificação automática:** a CI analisa o plugin com o código do GLPI 11 (PHPStan) e confere a sintaxe dos templates Twig. Novos testes cobrem o que cada status permite e as regras do aceite e da dúvida.
 
 ### Fixed
 
 - **Duplicar:** a cópia leva o que está na tela, e a proposta original não é mais alterada.
 - **Aviso de "proposta vista":** a página busca um token novo antes de avisar, como os formulários; antes, quem abria o link numa aba de fundo e lia depois de 24 minutos não era registrado.
-- **Bloco de texto sem título:** passa a ser recusado; e a criação da proposta avisa quando alguma linha do modelo não foi copiada.
+- **Bloco de texto sem título:** o título passa a ser exigido ao incluir e ao editar; e a criação da proposta avisa quando alguma linha do modelo não foi copiada.
 - **Aceite e dúvida:** se a proposta for excluída no mesmo instante, nada é gravado; se o status não for gravado, o aceite ou a dúvida são desfeitos.
 - **Desinstalação:** tira dos chamados os gestores que o plugin tinha posto como observadores.
 - **Itens menores da auditoria:** números só no formato decimal; URL pública sem aspas nem `<>`; permissão conferida antes do aceite na exclusão; consultor e chamado conferidos de novo ao mudar a entidade do rascunho; regra de preço não pode ser enviada pela API ao incluir item; tentativas de envio antigas apagadas na ação automática `limpar`; aviso falso de "proposta travada" com CNPJ pontuado; nome do item e do bloco no histórico do modelo, e nas alterações de item o campo com o antes e depois ("Mensalidade — Preço: livre → minimo"); colunas só de histórico fora das listas.
