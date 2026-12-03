@@ -192,17 +192,23 @@
       </section>
    {% endfor %}
 
-   {% if erros %}
-      <div class="faixa erro" role="alert">
-         {% for erro in erros %}<div>{{ erro }}</div>{% endfor %}
-      </div>
-   {% endif %}
+   {% set faixa_erros %}
+      {% if erros %}
+         <div class="faixa erro" role="alert">
+            {% for erro in erros %}<div>{{ erro }}</div>{% endfor %}
+         </div>
+      {% endif %}
+   {% endset %}
+   {# Sem formulário aberto o aviso fica fora da seção; com ele, dentro, onde a âncora #responder o mostra. #}
+   {% if not p.pode_responder %}{{ faixa_erros }}{% endif %}
 
    {% if p.pode_responder %}
       <section class="decisao" id="responder">
          {% if decos %}{{ ui.deco('d1', 4, decos, semente) }}{% endif %}
          <h2>Vamos avançar?</h2>
          <p>Aceite a proposta para o seu consultor dar andamento, ou envie suas dúvidas antes.</p>
+
+         {{ faixa_erros }}
 
          <details class="painel" id="painel-aceite" {{ form_aberto == 'aceite' ? 'open' }}>
             <summary class="botao primario">Aceitar proposta</summary>
