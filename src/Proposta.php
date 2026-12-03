@@ -489,7 +489,9 @@ class Proposta extends CommonDBTM
             [$input, $ignorados] = Calculo::filtrarTravada($input, $this->fields, Regras::camposLivresTravada((string) $this->fields['status']));
             if ($ignorados !== []) {
                 Session::addMessageAfterRedirect(
-                    htmlescape(__('A proposta já foi enviada: só os comentários, o consultor e o chamado podem mudar. Para alterar valores ou condições, use "Reabrir para edição".', 'propostas')),
+                    htmlescape($this->fields['status'] === self::STATUS_ACEITA
+                        ? __('A proposta já foi aceita: só os comentários podem mudar.', 'propostas')
+                        : __('A proposta já foi enviada: só os comentários, o consultor e o chamado podem mudar. Para alterar valores ou condições, use "Reabrir para edição".', 'propostas')),
                     false,
                     WARNING
                 );
@@ -643,8 +645,8 @@ class Proposta extends CommonDBTM
             // Aberturas do link e visualizações confirmadas da versão atual (a aba Acessos tem o detalhe).
             'acessos'       => !$this->isNewItem() && !empty($this->fields['token_hash'])
                 ? Acesso::resumo($this->getID(), (int) $this->fields['versao']) : null,
-            // O consultor muda também com a proposta enviada; o chamado, enquanto ela está em aberto (Regras::camposLivresTravada).
-            'consultor_editavel' => $this->isEditavel() || $pode_editar,
+            // Consultor e chamado seguem Regras::camposLivresTravada (consultor travado depois do aceite; chamado só em aberto).
+            'consultor_editavel' => $this->isEditavel() || ($pode_editar && in_array('users_id_consultor', Regras::camposLivresTravada((string) $this->fields['status']), true)),
             'chamado_editavel'   => $this->isEditavel() || ($pode_editar && Regras::emAberto((string) $this->fields['status'])),
             'pode_gerar'    => $pode_editar && $this->podeGerarLink(),
             'pode_reabrir'  => $pode_editar && $this->podeReabrir(),

@@ -48,9 +48,18 @@ final class RegrasTest extends TestCase
     public function testChamadoLivreSoComPropostaEmAberto(): void
     {
         self::assertContains('tickets_id', Regras::camposLivresTravada(Regras::STATUS_ENVIADA));
-        foreach ([Regras::STATUS_ACEITA, Regras::STATUS_EXPIRADA, Regras::STATUS_CANCELADA] as $status) {
+        foreach ([Regras::STATUS_EXPIRADA, Regras::STATUS_CANCELADA] as $status) {
             self::assertNotContains('tickets_id', Regras::camposLivresTravada($status), $status);
             self::assertSame(['id', 'comment', 'users_id_consultor'], Regras::camposLivresTravada($status));
+        }
+    }
+
+    /** Decisão do comercial (03/12/2026): depois do aceite, a venda não muda de consultor. */
+    public function testConsultorTravadoDepoisDoAceite(): void
+    {
+        self::assertSame(['id', 'comment'], Regras::camposLivresTravada(Regras::STATUS_ACEITA));
+        foreach ([Regras::STATUS_ENVIADA, Regras::STATUS_VISUALIZADA, Regras::STATUS_DUVIDA] as $status) {
+            self::assertContains('users_id_consultor', Regras::camposLivresTravada($status), $status);
         }
     }
 

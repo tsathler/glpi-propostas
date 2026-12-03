@@ -74,7 +74,11 @@ final class Regras
      */
     public static function camposLivresTravada(string $status): array
     {
-        $campos = ['id', 'comment', 'users_id_consultor'];
+        $campos = ['id', 'comment'];
+        // Depois do aceite, a venda não muda de consultor (decisão do comercial, 03/12/2026).
+        if ($status !== self::STATUS_ACEITA) {
+            $campos[] = 'users_id_consultor';
+        }
         if (self::emAberto($status)) {
             $campos[] = 'tickets_id';
         }
