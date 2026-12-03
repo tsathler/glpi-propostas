@@ -7,6 +7,7 @@
  */
 
 use GlpiPlugin\Propostas\Proposta;
+use GlpiPlugin\Propostas\Regras;
 
 Session::checkRightsOr(Proposta::$rightname, \GlpiPlugin\Propostas\Visibilidade::LEITURA);
 
@@ -22,11 +23,8 @@ if (isset($_POST['add'])) {
 } elseif (isset($_POST['duplicar'])) {
     $proposta->check($_POST['id'], READ);
     Session::checkRight(Proposta::$rightname, CREATE);
-    // O botão fica no formulário: duplica o que está na tela, não só o que foi salvo.
-    if ($proposta->can($_POST['id'], UPDATE) && $proposta->update($_POST) === false) {
-        Html::back();
-    }
-    $id = $proposta->duplicar();
+    // O botão fica no formulário: a cópia leva o que está na tela; a original não muda.
+    $id = $proposta->duplicar($_POST);
     if ($id !== false) {
         Html::redirect(Proposta::getFormURLWithID($id));
     }
@@ -48,8 +46,16 @@ if (isset($_POST['add'])) {
     $proposta->update($_POST);
     Html::back();
 } elseif (isset($_POST['purge'])) {
-    if ($proposta->getFromDB((int) $_POST['id']) && $proposta->temAceite()) {
+    // Direitos antes de dizer se há aceite (quem lê a proposta já vê o aceite na aba Respostas);
+    // o check(PURGE) completo vem depois, porque canPurgeItem já recusa a que tem aceite.
+    $proposta->check($_POST['id'], READ);
+    Session::checkRight(Proposta::$rightname, PURGE);
+    if ($proposta->temAceite()) {
         Session::addMessageAfterRedirect(htmlescape(__('Proposta com aceite registrado não pode ser excluída. Use "Cancelar" se ela não vale mais.', 'propostas')), false, ERROR);
+        Html::back();
+    }
+    if (!Regras::podeExcluir((string) $proposta->fields['status'])) {
+        Session::addMessageAfterRedirect(htmlescape(__('A proposta está com o cliente. Cancele antes de excluir.', 'propostas')), false, ERROR);
         Html::back();
     }
     $proposta->check($_POST['id'], PURGE);

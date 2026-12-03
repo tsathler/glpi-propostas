@@ -354,11 +354,7 @@ final class Equipe
         ]), false), 'users_id'));
 
         foreach (array_diff($postos_pelo_plugin, $desejados) as $users_id) {
-            (new \Ticket_User())->deleteByCriteria([
-                'tickets_id' => $tickets_id,
-                'users_id'   => $users_id,
-                'type'       => CommonITILActor::OBSERVER,
-            ], true);
+            self::removerObservador($tickets_id, $users_id);
             $DB->delete(self::TABELA_OBSERVADORES, ['tickets_id' => $tickets_id, 'users_id' => $users_id]);
         }
 
@@ -379,6 +375,23 @@ final class Equipe
                     'date_creation' => $_SESSION['glpi_currenttime'] ?? date('Y-m-d H:i:s'),
                 ]);
             }
+        }
+    }
+
+    /**
+     * Tira o observador do chamado sem notificar e gravando no histórico do chamado.
+     */
+    public static function removerObservador(int $tickets_id, int $users_id): void
+    {
+        global $DB;
+
+        $ids = iterator_to_array($DB->request([
+            'SELECT' => ['id'],
+            'FROM'   => \Ticket_User::getTable(),
+            'WHERE'  => ['tickets_id' => $tickets_id, 'users_id' => $users_id, 'type' => CommonITILActor::OBSERVER],
+        ]), false);
+        foreach ($ids as $row) {
+            (new \Ticket_User())->delete(['id' => (int) $row['id'], '_disablenotif' => true], true);
         }
     }
 

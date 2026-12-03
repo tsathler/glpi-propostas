@@ -71,5 +71,8 @@ final class CpfTest extends TestCase
         self::assertStringNotContainsString('529', Cpf::mascarar('52998224725'));
         self::assertStringNotContainsString('25', Cpf::mascarar('52998224725'));
         self::assertSame('', Cpf::mascarar('123'));
+        self::assertSame('', Cpf::mascarar(''));
+        self::assertSame('', Cpf::mascarar('529.982.247-250'), 'longo demais não vira máscara');
+        self::assertSame('***.982.247-**', Cpf::mascarar(' 529 982 247 25 '));
     }
 }

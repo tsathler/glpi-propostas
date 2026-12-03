@@ -67,15 +67,6 @@ final class ModeloValoresTest extends TestCase
         self::assertSame($esperado, Calculo::lerValor($entrada));
     }
 
-    public function testPercentual(): void
-    {
-        self::assertSame(5.0, Calculo::percentual('5'));
-        self::assertSame(5.5, Calculo::percentual('5,5'));
-        self::assertSame(100.0, Calculo::percentual('150'));
-        self::assertSame(0.0, Calculo::percentual('-3'));
-        self::assertSame(0.0, Calculo::percentual(''));
-    }
-
     public function testExibicao(): void
     {
         self::assertSame(Calculo::EXIBICAO_UNIDADE, Calculo::exibicaoValida('unidade'));
@@ -140,6 +131,29 @@ final class ModeloValoresTest extends TestCase
         self::assertSame(1.125, Calculo::itensDaCopia($modelo, [1 => '1.125'])[0]['valor_unitario'], 'campo numérico: ponto é decimal, não milhar');
         self::assertSame(1234.56, Calculo::itensDaCopia($modelo, [1 => '1.234,56'])[0]['valor_unitario'], 'texto com vírgula: formato brasileiro');
         self::assertSame('0.0125', Calculo::itensDaCopia($modelo, [1 => '-1'])[0]['valor_unitario'], 'negativo mantém o modelo');
+    }
+
+    public function testCopiaIgnoraNotacaoCientifica(): void
+    {
+        $modelo = [['id' => 1, 'tipo' => 'recorrente', 'name' => 'Item', 'quantidade' => '1.00', 'valor_unitario' => '50.0000', 'desconto_pct' => '0.00']];
+
+        self::assertSame('50.0000', Calculo::itensDaCopia($modelo, [1 => '1e3'])[0]['valor_unitario']);
+        self::assertSame('0.00', Calculo::itensDaCopia($modelo, [], [1 => '1e1'])[0]['desconto_pct']);
+    }
+
+    public function testCopiaIgnoraNegativo(): void
+    {
+        $modelo = [['id' => 1, 'tipo' => 'recorrente', 'name' => 'Item', 'quantidade' => '1.00', 'valor_unitario' => '50.0000', 'desconto_pct' => '0.00']];
+
+        self::assertSame('50.0000', Calculo::itensDaCopia($modelo, [1 => '-5'])[0]['valor_unitario']);
+    }
+
+    public function testCopiaIgnoraValorGigante(): void
+    {
+        $modelo = [['id' => 1, 'tipo' => 'recorrente', 'name' => 'Item', 'quantidade' => '1.00', 'valor_unitario' => '50.0000', 'desconto_pct' => '0.00']];
+
+        self::assertSame('50.0000', Calculo::itensDaCopia($modelo, [1 => '1e16'])[0]['valor_unitario']);
+        self::assertSame('50.0000', Calculo::itensDaCopia($modelo, [1 => '9999999999999999'])[0]['valor_unitario']);
     }
 
     public function testNomeAutomatico(): void

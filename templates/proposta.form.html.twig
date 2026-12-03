@@ -110,7 +110,7 @@
                minimo: {{ __('mín.', 'propostas')|json_encode|raw }}
             };
 
-            // Mesmo arredondamento do servidor (round do PHP 8.4, Calculo::subtotal): pela forma decimal
+            // Mesmo arredondamento do servidor (round do PHP, metade longe do zero, Calculo::subtotal): pela forma decimal
             // mais curta do número, metade para cima. Ex.: 1,15 × 50% = 0,575 → 0,58; 8,45 × 90% → 7,60.
             function arredondar2(x) {
                const texto = Math.abs(x).toString();
@@ -122,9 +122,12 @@
                return (x < 0 ? -centavos : centavos) / 100;
             }
 
-            function numero(campo) {
-               const v = parseFloat(campo.value);
-               return v > 0 ? v : 0;
+            // Mesmo limite de Calculo::VALOR_MAXIMO.
+            const VALOR_MAXIMO = 1e15;
+
+            // Só decimal simples, como Calculo::decimalSimples: sem expoente, sinal, ".5" nem "5.".
+            function decimal(texto) {
+               return /^\d+(\.\d+)?$/.test(texto) ? parseFloat(texto) : NaN;
             }
 
             // Casas do preço, de 2 a 4, como Calculo::casasDecimais (R$ 0,0125 tem 4).
@@ -137,8 +140,14 @@
             function atualizar() {
                let diferenca = 0;
                lista.querySelectorAll('tr').forEach(function (tr) {
-                  const valor = numero(tr.querySelector('.propostas-campo-valor'));
-                  const p = Math.min(numero(tr.querySelector('.propostas-campo-desconto')), 100);
+                  // Valor e desconto como o servidor grava (Calculo::itensDaCopia): vazio, inválido ou negativo
+                  // fica no do modelo; travado ignora o digitado; mínimo abaixo do piso fica no piso.
+                  const modelo = Number(tr.dataset.modelo);
+                  const digitado = decimal(tr.querySelector('.propostas-campo-valor').value);
+                  let valor = digitado >= 0 && digitado < VALOR_MAXIMO ? digitado : modelo;
+                  if (tr.dataset.regra === 'travado' || (tr.dataset.regra === 'minimo' && valor < modelo)) { valor = modelo; }
+                  const pDigitado = decimal(tr.querySelector('.propostas-campo-desconto').value);
+                  const p = arredondar2(Math.min(pDigitado >= 0 && pDigitado < VALOR_MAXIMO ? pDigitado : Number(tr.dataset.desconto), 100));
                   const qtd = Number(tr.dataset.quantidade) || 1;
                   // Como Calculo::subtotal: multiplica pela quantidade e só então arredonda o total.
                   diferenca += arredondar2(qtd * valor) - arredondar2(qtd * valor * (1 - p / 100));
@@ -201,6 +210,9 @@
             function linha(item) {
                const tr = document.createElement('tr');
                tr.dataset.quantidade = String(item.quantidade);
+               tr.dataset.modelo = String(Number(item.valor));
+               tr.dataset.regra = item.regra;
+               tr.dataset.desconto = String(Number(item.desconto) || 0);
 
                const nome = document.createElement('td');
                const rotulo = document.createElement('span');
@@ -346,13 +358,13 @@
       }) }}
       <input type="hidden" name="users_id_consultor" value="{{ consultor_id }}">
    {% elseif consultores is null %}
-      {{ fields.dropdownField('User', 'users_id_consultor', item.fields['users_id_consultor'], __('Consultor', 'propostas'), travado|merge({
+      {{ fields.dropdownField('User', 'users_id_consultor', item.fields['users_id_consultor'], __('Consultor', 'propostas'), {disabled: not consultor_editavel}|merge({
          right: 'all',
          entity: item.fields['entities_id']
       })) }}
    {% else %}
       {# Equipes ligadas: só quem este usuário pode pôr como consultor (em branco = ele mesmo, ao criar). #}
-      {{ fields.dropdownArrayField('users_id_consultor', item.fields['users_id_consultor'], consultores, __('Consultor', 'propostas'), travado|merge({
+      {{ fields.dropdownArrayField('users_id_consultor', item.fields['users_id_consultor'], consultores, __('Consultor', 'propostas'), {disabled: not consultor_editavel}|merge({
          display_emptychoice: true,
          helper: __('Só aparecem os consultores que você pode escolher, pelas equipes.', 'propostas')
       })) }}
@@ -362,9 +374,11 @@
    {% if item.isNewItem() %}
       {{ fields.htmlField('', '<span class="text-secondary"><i class="ti ti-lock"></i> ' ~ __('Aberto automaticamente ao gerar o link', 'propostas')|e ~ '</span>', __('Chamado vinculado', 'propostas')) }}
    {% else %}
-      {{ fields.dropdownField('Ticket', 'tickets_id', item.fields['tickets_id'], __('Chamado vinculado', 'propostas'), travado|merge({
+      {{ fields.dropdownField('Ticket', 'tickets_id', item.fields['tickets_id'], __('Chamado vinculado', 'propostas'), {disabled: not chamado_editavel}|merge({
          entity: item.fields['entities_id'],
-         helper: __('Em branco, o plugin abre um chamado ao gerar o link.', 'propostas')
+         helper: editavel
+            ? __('Em branco, o plugin abre um chamado ao gerar o link.', 'propostas')
+            : __('Sem chamado, o aceite e as dúvidas não ficam registrados em nenhum chamado.', 'propostas')
       })) }}
    {% endif %}
 
@@ -474,7 +488,7 @@
                   {% endif %}
                   {% if pode_reabrir %}
                      <button type="submit" name="reabrir" value="1" class="btn btn-outline-warning"
-                             onclick="return confirm('{{ __('Reabrir cria uma nova versão e invalida o link atual. Continuar?', 'propostas')|e('js') }}');">
+                             onclick="return confirm('{{ (reabrir_nova_versao ? __('Reabrir cria uma nova versão e invalida o link atual. Continuar?', 'propostas') : __('Reabrir a proposta para edição?', 'propostas'))|e('js') }}');">
                         <i class="ti ti-lock-open"></i> {{ __('Reabrir para edição', 'propostas') }}
                      </button>
                   {% endif %}

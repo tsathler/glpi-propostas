@@ -91,7 +91,8 @@ if (in_array($formato, ['csv', 'xlsx', 'ods', 'pdf'], true)) {
             }
             $html .= '</table>';
         }
-        $pdf = new GLPIPDF(['orientation' => 'L'], null, Relatorio::getTypeName());
+        // Com contagem null, o GLPIPDF do GLPI 11 não inicializa $total_count e o rodapé dá erro 500.
+        $pdf = new GLPIPDF(['orientation' => 'L'], count($consultores), Relatorio::getTypeName());
         $pdf->writeHTML($html, true, false, true, false, '');
         $pdf->Output($arquivo, 'D');
 

@@ -60,8 +60,14 @@ class PropostaItem extends CommonDBChild
         return $itens;
     }
 
+    /** Ligado só em Proposta::copiarLinhas: a regra de preço e o preço do modelo não vêm de fora. */
+    public static bool $copiando = false;
+
     public function prepareInputForAdd($input)
     {
+        if (!self::$copiando) {
+            unset($input['regra_preco'], $input['valor_modelo']);
+        }
         $input = $this->validarItem($input, true);
 
         return $input === false ? false : parent::prepareInputForAdd($input);

@@ -167,7 +167,29 @@ function plugin_propostas_install(): bool
     $migration->addField($table, 'cargo', 'string', ['after' => 'cpf_mascarado']);
     // Aceites antigos ficam com 1 (hash sem empresa, blocos e cargo); os novos gravam 2.
     $migration->addField($table, 'hash_formato', 'int NOT NULL DEFAULT 1', ['after' => 'hash_valores']);
+    // 1.14.0: momento do aceite (segundos desde 1970) que entra no código do formato 3. Fica numa coluna
+    // própria porque date_creation, ao ser lida, muda com o fuso do MySQL e do PHP.
+    $migration->addField($table, 'momento_aceite', 'int unsigned NOT NULL DEFAULT 0', ['after' => 'hash_formato']);
+    // Instalações com a coluna já criada como int (com sinal) são corrigidas aqui; em instalação nova, só o addField vale.
+    $migration->changeField($table, 'momento_aceite', 'momento_aceite', 'int unsigned NOT NULL DEFAULT 0');
+    // 1.14.0: selo dos códigos dos formatos 1 e 2 (HMAC com a chave do GLPI), para que o formato 3 não possa ser rebaixado.
+    $migration->addField($table, 'selo', 'varchar(64) DEFAULT NULL', ['after' => 'momento_aceite']);
     $migration->migrationOneTable($table);
+
+    // shortcut: a marca fica no banco, então quem o edita apaga selo_legado_feito e espera uma reinstalação para selar um aceite rebaixado; corrigir exige guardar a marca fora do banco.
+    if (empty(Config::getConfigurationValues('plugin:propostas', ['selo_legado_feito']))) {
+        $chave = (new GLPIKey())->get();
+        if ($chave === null || $chave === '') {
+            Toolbox::logInFile('propostas', "Sem a chave do GLPI: aceites antigos não foram selados.\n");
+        } else {
+            foreach ($DB->request(['FROM' => $table, 'WHERE' => ['tipo' => 'aceite', 'hash_formato' => ['<', 3]]]) as $r) {
+                $DB->update($table, [
+                    'selo' => GlpiPlugin\Propostas\Calculo::seloLegado((int) $r['id'], (int) $r['hash_formato'], (string) $r['hash_valores'], $chave),
+                ], ['id' => $r['id']]);
+            }
+            Config::setConfigurationValues('plugin:propostas', ['selo_legado_feito' => 1]);
+        }
+    }
 
     // 1.1.0: modelos de proposta (dados, condições, itens e blocos copiados na criação da proposta).
     $table = 'glpi_plugin_propostas_modelos';
@@ -264,9 +286,9 @@ function plugin_propostas_install(): bool
         ) ENGINE=InnoDB DEFAULT CHARSET={$charset} COLLATE={$collation} ROW_FORMAT=DYNAMIC");
     }
 
-    // 1.1.0: busca de CNPJ (ligada por padrão; a URL usa {cnpj} no lugar do número).
+    // 1.1.0: busca de CNPJ (desligada por padrão na instalação nova; a URL usa {cnpj} no lugar do número).
     Config::setConfigurationValues('plugin:propostas', array_diff_key(
-        ['cnpj_consulta_ativa' => '1', 'cnpj_consulta_url' => 'https://brasilapi.com.br/api/cnpj/v1/{cnpj}'],
+        ['cnpj_consulta_ativa' => '0', 'cnpj_consulta_url' => 'https://brasilapi.com.br/api/cnpj/v1/{cnpj}'],
         Config::getConfigurationValues('plugin:propostas', ['cnpj_consulta_ativa', 'cnpj_consulta_url'])
     ));
 
@@ -321,17 +343,6 @@ function plugin_propostas_install(): bool
     $migration->addField($table, 'exibicao', "varchar(20) NOT NULL DEFAULT 'total'", ['after' => 'aviso_previo_dias']);
     $migration->migrationOneTable($table);
 
-    // 1.13.0: regra de preço do item (livre, travado, mínimo) e, na proposta, o preço do modelo copiado
-    // (o valor travado ou o piso), que não muda se o modelo mudar depois.
-    $table = 'glpi_plugin_propostas_modeloitems';
-    $migration->addField($table, 'regra_preco', "varchar(10) NOT NULL DEFAULT 'livre'", ['after' => 'desconto_pct']);
-    $migration->migrationOneTable($table);
-
-    $table = 'glpi_plugin_propostas_propostaitems';
-    $migration->addField($table, 'regra_preco', "varchar(10) NOT NULL DEFAULT 'livre'", ['after' => 'desconto_pct']);
-    $migration->addField($table, 'valor_modelo', 'decimal(20,4) DEFAULT NULL', ['after' => 'regra_preco']);
-    $migration->migrationOneTable($table);
-
     // 1.4.0: bloco de texto mostrado depois dos valores e das condições (ex.: agradecimento, assinatura).
     foreach (['glpi_plugin_propostas_blocos', 'glpi_plugin_propostas_propostablocos'] as $table) {
         $migration->addField($table, 'depois_dos_valores', 'tinyint NOT NULL DEFAULT 0', ['after' => 'conteudo']);
@@ -346,6 +357,17 @@ function plugin_propostas_install(): bool
     $migration->addField($table, 'link_gerado_em', 'timestamp', ['after' => 'token_expira']);
     $migration->addField($table, 'lembrete_nao_vista', 'timestamp', ['after' => 'link_gerado_em']);
     $migration->addField($table, 'lembrete_vencendo', 'timestamp', ['after' => 'lembrete_nao_vista']);
+    $migration->migrationOneTable($table);
+
+    // 1.13.0: regra de preço do item (livre, travado, mínimo) e, na proposta, o preço do modelo copiado
+    // (o valor travado ou o piso), que não muda se o modelo mudar depois.
+    $table = 'glpi_plugin_propostas_modeloitems';
+    $migration->addField($table, 'regra_preco', "varchar(10) NOT NULL DEFAULT 'livre'", ['after' => 'desconto_pct']);
+    $migration->migrationOneTable($table);
+
+    $table = 'glpi_plugin_propostas_propostaitems';
+    $migration->addField($table, 'regra_preco', "varchar(10) NOT NULL DEFAULT 'livre'", ['after' => 'desconto_pct']);
+    $migration->addField($table, 'valor_modelo', 'decimal(20,4) DEFAULT NULL', ['after' => 'regra_preco']);
     $migration->migrationOneTable($table);
 
     // Colunas padrão das listas, só se a lista ainda não tiver nenhuma.
@@ -423,6 +445,24 @@ function plugin_propostas_uninstall(): bool
     GlpiPlugin\Propostas\NotificationTargetProposta::desinstalar();
     CronTask::unregister('propostas');
 
+    // Os gestores que o plugin pôs como observadores saem dos chamados antes de a lista sumir;
+    // depois, ninguém saberia quais foram incluídos pelo plugin (observador posto à mão fica).
+    // Chamados solucionados ou fechados ficam como estão; a remoção pelo objeto grava no histórico.
+    $table = GlpiPlugin\Propostas\Equipe::TABELA_OBSERVADORES;
+    if ($DB->tableExists($table)) {
+        $encerrado = array_merge(Ticket::getSolvedStatusArray(), Ticket::getClosedStatusArray());
+        foreach ($DB->request(['FROM' => $table]) as $row) {
+            $ticket = new Ticket();
+            if (!$ticket->getFromDB($row['tickets_id'])) {
+                continue;
+            }
+            if (in_array((int) $ticket->fields['status'], $encerrado, true)) {
+                continue;
+            }
+            GlpiPlugin\Propostas\Equipe::removerObservador((int) $row['tickets_id'], (int) $row['users_id']);
+        }
+    }
+
     $tabelas = [
         'glpi_plugin_propostas_observadores',
         'glpi_plugin_propostas_propostablocos',
@@ -471,10 +511,13 @@ function plugin_propostas_uninstall(): bool
         'instalado_notificacoes', 'instalado_colunas_1_1',
         'equipes_groups_id', 'propostas_entities_id', 'instalado_niveis_leitura', 'instalado_notificacoes_equipes', 'instalado_notificacoes_lembretes',
         'marca_cor_principal', 'marca_cor_destaque', 'marca_rodape', 'campo_nome_ativo', 'campo_condicoes_ativo', 'aviso_privacidade', 'retencao_dias',
+        'selo_legado_feito',
     ]);
     // Logotipo da página do cliente (pasta de arquivos do plugin).
     GlpiPlugin\Propostas\Marca::removerLogo();
     GlpiPlugin\Propostas\Marca::removerDecoracoes();
+    // Só remove a pasta se estiver vazia: o arquivo de log fica como registro.
+    @rmdir(GLPI_PLUGIN_DOC_DIR . '/propostas');
 
     return true;
 }

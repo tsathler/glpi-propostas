@@ -26,6 +26,17 @@ final class Historico
     }
 
     /**
+     * Texto de uma alteração de item no histórico do pai. O GLPI só mostra o valor novo ("Item (minimo)"),
+     * então o texto leva o nome do item, o campo e o antes e depois. Cabe nos 255 caracteres do log.
+     */
+    public static function mudancaDeItem(string $nome, string $campo, string $antes, string $depois): string
+    {
+        $texto = sprintf('%s: %s → %s', $campo, $antes, $depois);
+
+        return mb_substr($nome !== '' ? $nome . ' — ' . $texto : $texto, 0, 255);
+    }
+
+    /**
      * Entrada mais recente do log do item, ou null se não houver.
      *
      * @return array{usuario: string, data: string}|null
@@ -33,6 +44,11 @@ final class Historico
     public static function ultimaModificacao(CommonDBTM $item): ?array
     {
         global $DB;
+
+        // O histórico é protegido pelo direito 'logs': sem ele, nem a data nem o autor da última alteração aparecem.
+        if (!\Session::haveRight('logs', READ)) {
+            return null;
+        }
 
         $linhas = $DB->request([
             'FROM'   => 'glpi_logs',

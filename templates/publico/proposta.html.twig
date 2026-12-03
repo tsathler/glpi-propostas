@@ -192,17 +192,23 @@
       </section>
    {% endfor %}
 
+   {% set faixa_erros %}
+      {% if erros %}
+         <div class="faixa erro" role="alert">
+            {% for erro in erros %}<div>{{ erro }}</div>{% endfor %}
+         </div>
+      {% endif %}
+   {% endset %}
+   {# Sem formulário aberto o aviso fica fora da seção; com ele, dentro, onde a âncora #responder o mostra. #}
+   {% if not p.pode_responder %}{{ faixa_erros }}{% endif %}
+
    {% if p.pode_responder %}
       <section class="decisao" id="responder">
          {% if decos %}{{ ui.deco('d1', 4, decos, semente) }}{% endif %}
          <h2>Vamos avançar?</h2>
          <p>Aceite a proposta para o seu consultor dar andamento, ou envie suas dúvidas antes.</p>
 
-         {% if erros %}
-            <div class="faixa erro" role="alert">
-               {% for erro in erros %}<div>{{ erro }}</div>{% endfor %}
-            </div>
-         {% endif %}
+         {{ faixa_erros }}
 
          <details class="painel" id="painel-aceite" {{ form_aberto == 'aceite' ? 'open' }}>
             <summary class="botao primario">Aceitar proposta</summary>
@@ -364,12 +370,25 @@
                if (enviado) { return; }
                enviado = true;
                clearTimeout(espera);
-               fetch({{ acao_visto|json_encode|raw }}, {
-                  method: 'POST',
-                  credentials: 'same-origin',
-                  keepalive: true,
-                  headers: {'X-Requested-With': 'XMLHttpRequest', 'X-Glpi-Csrf-Token': {{ visto_csrf|json_encode|raw }}}
-               }).catch(function () {});
+               // Token novo, como nos formulários: o da página expira com a sessão (24 min parada), e o
+               // cliente pode abrir o link numa aba de fundo e só olhar depois. Sem resposta em 5 s,
+               // vai com o da página.
+               const limite = window.AbortSignal && AbortSignal.timeout ? AbortSignal.timeout(5000) : undefined;
+               fetch({{ acao_csrf|json_encode|raw }}, {credentials: 'same-origin', cache: 'no-store', signal: limite})
+                  .then(function (r) { return r.ok ? r.json() : null; })
+                  .catch(function () { return null; })
+                  .then(function (dados) {
+                     return fetch({{ acao_visto|json_encode|raw }}, {
+                        method: 'POST',
+                        credentials: 'same-origin',
+                        keepalive: true,
+                        headers: {
+                           'X-Requested-With': 'XMLHttpRequest',
+                           'X-Glpi-Csrf-Token': (dados && dados.token) || {{ visto_csrf|json_encode|raw }}
+                        }
+                     });
+                  })
+                  .catch(function () {});
             }
             function contar() {
                clearTimeout(espera);

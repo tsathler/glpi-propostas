@@ -25,7 +25,10 @@ if (isset($_POST['sincronizar'])) {
 if (isset($_POST['update'])) {
     $config_antes = Config::getConfigurationValues('plugin:propostas', ['equipes_groups_id']);
     $url     = rtrim(trim((string) ($_POST['url_publica'] ?? '')), '/');
-    $url_ok  = $url === '' || preg_match('#^https?://[^/\s]+(/[^\s]*)?$#i', $url) === 1;
+    // Sem aspas, sinais de menor/maior nem espaços: o endereço vai para os links e os e-mails.
+    $url_ok  = $url === '' || preg_match('#^https?://[^/\s]+(/[^\s]*)?$#i', $url) === 1
+        && preg_match('#["\'<>\s?\#]#', $url) !== 1
+        && filter_var($url, FILTER_VALIDATE_URL) !== false;
     $cnpj    = trim((string) ($_POST['cnpj_consulta_url'] ?? '')) ?: PROPOSTAS_CNPJ_URL_PADRAO;
     $cnpj_ok = preg_match('#^https://[^/\s]+/\S*\{cnpj\}\S*$#i', $cnpj) === 1;
     // Cores da página do cliente: em branco volta ao padrão; inválida não é gravada.

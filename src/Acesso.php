@@ -103,6 +103,8 @@ class Acesso extends CommonGLPI
             ]);
             $total += $DB->affectedRows();
         }
+        // Envios do limite por hora (PublicController::verificarLimite): fora da janela de 1 hora não servem.
+        $DB->delete('glpi_plugin_propostas_tentativas', ['date_creation' => ['<', date('Y-m-d H:i:s', time() - HOUR_TIMESTAMP)]]);
         $task->addVolume($total);
         $task->log(sprintf('IP e navegador apagados em %d registro(s) com mais de %d dias', $total, $dias));
 

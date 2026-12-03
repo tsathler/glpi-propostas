@@ -218,7 +218,7 @@ final class PublicController extends AbstractController
     {
         global $DB;
 
-        $ip_hash = hash('sha256', Origem::deIp((string) $request->getClientIp()));
+        $ip_hash = hash_hmac('sha256', Origem::deIp((string) $request->getClientIp()), (string) (new \GLPIKey())->get());
         $agora   = new \DateTimeImmutable();
         $limite  = $agora->modify('-1 hour')->format('Y-m-d H:i:s');
 
@@ -294,6 +294,8 @@ final class PublicController extends AbstractController
         $response->headers->set('Cache-Control', 'no-store, private');
         $response->headers->set('Referrer-Policy', 'no-referrer');
         $response->headers->set('X-Frame-Options', 'DENY');
+        $response->headers->set('X-Content-Type-Options', 'nosniff');
+        $response->headers->set('Content-Security-Policy', "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
 
         // Logotipo e cores da configuração, em todas as páginas públicas (proposta e avisos).
         return $this->render($template, $parametros + ['marca' => Marca::dadosPublicos()], $response);

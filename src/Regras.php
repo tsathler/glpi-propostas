@@ -1,0 +1,164 @@
+<?php
+
+/**
+ * Propostas - regras que protegem o aceite, sem depender do GLPI (testadas em tests/RegrasTest.php):
+ * o que cada status permite e o que o aceite e a dúvida do cliente exigem.
+ *
+ * @license GPL-3.0-or-later https://www.gnu.org/licenses/gpl-3.0.html
+ */
+
+namespace GlpiPlugin\Propostas;
+
+final class Regras
+{
+    public const STATUS_RASCUNHO    = 'rascunho';
+    public const STATUS_ENVIADA     = 'enviada';
+    public const STATUS_VISUALIZADA = 'visualizada';
+    public const STATUS_ACEITA      = 'aceita';
+    public const STATUS_DUVIDA      = 'duvida';
+    public const STATUS_EXPIRADA    = 'expirada';
+    public const STATUS_CANCELADA   = 'cancelada';
+
+    /** Status que ainda esperam resposta do cliente: podem ser respondidos e podem expirar. */
+    public const STATUS_EM_ABERTO = [self::STATUS_ENVIADA, self::STATUS_VISUALIZADA, self::STATUS_DUVIDA];
+
+    /** Só o rascunho pode ter dados e itens alterados. */
+    public static function editavel(string $status): bool
+    {
+        return $status === self::STATUS_RASCUNHO;
+    }
+
+    public static function podeGerarLink(string $status): bool
+    {
+        return $status === self::STATUS_RASCUNHO;
+    }
+
+    /** Proposta aceita nunca é reaberta: a versão aceita é a prova do contrato. */
+    public static function podeReabrir(string $status): bool
+    {
+        return in_array($status, [...self::STATUS_EM_ABERTO, self::STATUS_EXPIRADA, self::STATUS_CANCELADA], true);
+    }
+
+    /** Cancelada sem data de link nem chamado nunca foi enviada: reabri-la é edição, não nova versão. O chamado conta porque propostas antigas, sem a data, só ganharam chamado ao gerar o link. */
+    public static function teveLink(string $status, ?string $link_gerado_em, int $tickets_id): bool
+    {
+        if ($status !== self::STATUS_CANCELADA) {
+            return true;
+        }
+
+        return ($link_gerado_em !== null && $link_gerado_em !== '') || $tickets_id > 0;
+    }
+
+    public static function podeCancelar(string $status): bool
+    {
+        return !in_array($status, [self::STATUS_ACEITA, self::STATUS_CANCELADA], true);
+    }
+
+    /** Com o cliente (link válido) a proposta não pode sumir: só rascunho, expirada e cancelada podem ser excluídas. */
+    public static function podeExcluir(string $status): bool
+    {
+        return in_array($status, [self::STATUS_RASCUNHO, self::STATUS_EXPIRADA, self::STATUS_CANCELADA], true);
+    }
+
+    public static function emAberto(string $status): bool
+    {
+        return in_array($status, self::STATUS_EM_ABERTO, true);
+    }
+
+    /**
+     * Com a proposta travada (já enviada), o formulário só pode mudar estes campos. Consultor e chamado
+     * não entram no código de verificação do aceite: trocá-los não muda o que o cliente vê nem invalida
+     * o link. O chamado só muda enquanto o cliente ainda tem o link (em aberto).
+     *
+     * @return list<string>
+     */
+    public static function camposLivresTravada(string $status): array
+    {
+        $campos = ['id', 'comment', 'users_id_consultor'];
+        if (self::emAberto($status)) {
+            $campos[] = 'tickets_id';
+        }
+        return $campos;
+    }
+
+    /** O cliente pode aceitar ou mandar dúvida enquanto a proposta está em aberto e no prazo. */
+    public static function podeResponder(string $status, bool $link_expirado): bool
+    {
+        return self::emAberto($status) && !$link_expirado;
+    }
+
+    /** Ainda é o mesmo link e a mesma versão que o cliente abriu, e ela ainda aceita resposta. */
+    public static function mesmaVersaoRespondivel(
+        string $status,
+        bool $link_expirado,
+        string $token_gravado,
+        string $token_aberto,
+        int $versao_gravada,
+        int $versao_aberta
+    ): bool {
+        return self::podeResponder($status, $link_expirado)
+            && $token_gravado === $token_aberto
+            && $versao_gravada === $versao_aberta;
+    }
+
+    /**
+     * Erros do formulário de aceite (nome e cargo já normalizados).
+     *
+     * @return list<string>
+     */
+    public static function errosDoAceite(string $nome, string $cpf, string $cargo, bool $declaracao): array
+    {
+        $erros = [];
+        if (!self::isNomeCompleto($nome)) {
+            $erros[] = 'Informe o nome completo.';
+        }
+        if (!Cpf::validar($cpf)) {
+            $erros[] = 'CPF inválido.';
+        }
+        if (mb_strlen($cargo) < 2 || !preg_match('/\p{L}/u', $cargo)) {
+            $erros[] = 'Informe o seu cargo na empresa.';
+        }
+        if (!$declaracao) {
+            $erros[] = 'Marque a declaração para confirmar o aceite.';
+        }
+
+        return $erros;
+    }
+
+    /**
+     * Erros do formulário de dúvida (nome e mensagem já normalizados).
+     *
+     * @return list<string>
+     */
+    public static function errosDaDuvida(string $nome, string $mensagem): array
+    {
+        $erros = [];
+        if (mb_strlen($nome) < 3) {
+            $erros[] = 'Informe o seu nome.';
+        }
+        if (mb_strlen($mensagem) < 5) {
+            $erros[] = 'Escreva a sua dúvida.';
+        } elseif (mb_strlen($mensagem) > 3000) {
+            $erros[] = 'A dúvida pode ter até 3.000 caracteres.';
+        }
+
+        return $erros;
+    }
+
+    /** Nome e sobrenome, cada um com ao menos 2 letras. */
+    public static function isNomeCompleto(string $nome): bool
+    {
+        $partes = array_filter(explode(' ', $nome), static fn (string $p): bool => preg_match_all('/\p{L}/u', $p) >= 2);
+
+        return count($partes) >= 2;
+    }
+
+    /** Tira invisíveis (\p{Cf}) e controles (viram espaço), junta espaços e limita a 255 caracteres. */
+    public static function normalizarNome(string $nome): string
+    {
+        // mb_scrub antes dos preg_replace com /u, que devolvem null para UTF-8 inválido.
+        $nome = preg_replace(['/\p{Cf}/u', '/\p{Cc}/u', '/\s+/u'], ['', ' ', ' '], mb_scrub($nome, 'UTF-8')) ?? '';
+
+        return mb_substr(trim($nome), 0, 255);
+    }
+}

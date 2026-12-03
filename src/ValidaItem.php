@@ -8,6 +8,7 @@
 
 namespace GlpiPlugin\Propostas;
 
+use CommonDBTM;
 use Html;
 use Session;
 
@@ -22,6 +23,43 @@ trait ValidaItem
             Calculo::TIPO_RECORRENTE => __('Recorrente (mensal)', 'propostas'),
             Calculo::TIPO_PONTUAL    => __('Pontual (pagamento único)', 'propostas'),
         ];
+    }
+
+    /**
+     * O histórico do pai ($item) mostra a descrição do item, não "Item (id)".
+     */
+    public function getHistoryNameForItem(CommonDBTM $item, $case)
+    {
+        $nome = trim((string) ($this->fields['name'] ?? ''));
+
+        return $nome !== '' ? $nome : parent::getHistoryNameForItem($item, $case);
+    }
+
+    /**
+     * Alteração de um campo, no histórico do pai: "Mensalidade — Preço: livre → minimo" em vez de "Item (minimo)".
+     *
+     * @param string $field
+     * @return array{0: string, 1: string, 2: string}
+     */
+    public function getHistoryChangeWhenUpdateField($field)
+    {
+        $rotulos = [
+            'name'           => __('Descrição', 'propostas'),
+            'tipo'           => __('Tipo', 'propostas'),
+            'quantidade'     => __('Qtd.', 'propostas'),
+            'valor_unitario' => __('Valor unitário', 'propostas'),
+            'desconto_pct'   => __('Desconto %', 'propostas'),
+            'regra_preco'    => __('Preço', 'propostas'),
+            'ordem'          => __('Ordem', 'propostas'),
+        ];
+        $antes = (string) ($this->oldvalues[$field] ?? '');
+
+        return ['0', $antes, Historico::mudancaDeItem(
+            trim((string) ($this->fields['name'] ?? '')),
+            $rotulos[$field] ?? $field,
+            $antes,
+            (string) ($this->fields[$field] ?? '')
+        )];
     }
 
     /**
@@ -76,17 +114,13 @@ trait ValidaItem
         if (isset($input['regra_preco']) && !array_key_exists($input['regra_preco'], Calculo::getRegras())) {
             $erros[] = __('Regra de preço inválida.', 'propostas');
         }
-        if (isset($input['quantidade']) && (!is_numeric($input['quantidade']) || round((float) $input['quantidade'], 2) <= 0)) {
-            $erros[] = __('A quantidade deve ser maior que zero.', 'propostas');
-        }
-        if (isset($input['valor_unitario']) && (!is_numeric($input['valor_unitario']) || $input['valor_unitario'] < 0)) {
-            $erros[] = __('O valor unitário não pode ser negativo.', 'propostas');
-        }
-        if (
-            isset($input['desconto_pct'])
-            && (!is_numeric($input['desconto_pct']) || $input['desconto_pct'] < 0 || $input['desconto_pct'] > 100)
-        ) {
-            $erros[] = __('O desconto deve ficar entre 0 e 100%.', 'propostas');
+        $mensagens = [
+            'quantidade'     => __('A quantidade deve ser maior que zero.', 'propostas'),
+            'valor_unitario' => __('Valor unitário inválido.', 'propostas'),
+            'desconto_pct'   => __('O desconto deve ficar entre 0 e 100%.', 'propostas'),
+        ];
+        foreach (Calculo::errosDoItem($input, $is_add) as $campo) {
+            $erros[] = $mensagens[$campo];
         }
 
         foreach ($erros as $erro) {

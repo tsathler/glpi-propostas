@@ -1,0 +1,16 @@
+# Análise estática com o código do GLPI 11: acha classe, método ou função inexistente (ex.: um nome
+# errado numa migração do hook.php) antes de chegar ao servidor. GLPI_DIR aponta para um GLPI 11
+# descompactado (na CI, o pacote oficial da versão usada nos servidores).
+parameters:
+    level: 2
+    paths:
+        - src
+        - front
+        - ajax
+        - hook.php
+        - setup.php
+    scanDirectories:
+        - %env.GLPI_DIR%/src
+        - %env.GLPI_DIR%/inc
+    bootstrapFiles:
+        - tests/phpstan-bootstrap.php
