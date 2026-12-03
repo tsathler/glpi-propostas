@@ -169,7 +169,9 @@ function plugin_propostas_install(): bool
     $migration->addField($table, 'hash_formato', 'int NOT NULL DEFAULT 1', ['after' => 'hash_valores']);
     // 1.14.0: momento do aceite (segundos desde 1970) que entra no código do formato 3. Fica numa coluna
     // própria porque date_creation, ao ser lida, muda com o fuso do MySQL e do PHP.
-    $migration->addField($table, 'momento_aceite', 'int NOT NULL DEFAULT 0', ['after' => 'hash_formato']);
+    $migration->addField($table, 'momento_aceite', 'int unsigned NOT NULL DEFAULT 0', ['after' => 'hash_formato']);
+    // Instalações com a coluna já criada como int (com sinal) são corrigidas aqui; em instalação nova, só o addField vale.
+    $migration->changeField($table, 'momento_aceite', 'momento_aceite', 'int unsigned NOT NULL DEFAULT 0');
     $migration->migrationOneTable($table);
 
     // 1.1.0: modelos de proposta (dados, condições, itens e blocos copiados na criação da proposta).
