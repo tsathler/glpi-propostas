@@ -72,6 +72,17 @@ class PropostaBloco extends CommonDBChild
         return parent::prepareInputForAdd($input);
     }
 
+    public function prepareInputForUpdate($input)
+    {
+        // Sem título, a cópia para uma nova proposta deixaria o bloco de fora.
+        if (array_key_exists('name', $input) && trim((string) $input['name']) === '') {
+            Session::addMessageAfterRedirect(htmlescape(__('Informe o título do bloco.', 'propostas')), false, ERROR);
+            return false;
+        }
+
+        return parent::prepareInputForUpdate($input);
+    }
+
     public function showForm($ID, array $options = []): bool
     {
         $this->initForm($ID, $options);

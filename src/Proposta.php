@@ -954,7 +954,7 @@ class Proposta extends CommonDBTM
         // Uma linha recusada (ex.: bloco sem título) deixaria a proposta incompleta sem ninguém notar.
         if ($falhas > 0) {
             Session::addMessageAfterRedirect(htmlescape(sprintf(
-                _n('%d linha do modelo não foi copiada para a proposta. Confira os itens e os blocos de texto.', '%d linhas do modelo não foram copiadas para a proposta. Confira os itens e os blocos de texto.', $falhas, 'propostas'),
+                _n('%d linha não foi copiada para a nova proposta. Confira os itens e os blocos de texto.', '%d linhas não foram copiadas para a nova proposta. Confira os itens e os blocos de texto.', $falhas, 'propostas'),
                 $falhas
             )), false, WARNING);
         }
