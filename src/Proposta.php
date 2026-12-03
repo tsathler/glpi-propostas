@@ -1803,6 +1803,8 @@ class Proposta extends CommonDBTM
             'field'    => 'data_emissao',
             'name'     => __('Emissão', 'propostas'),
             'datatype' => 'date',
+            // Campo interno (CAMPOS_INTERNOS): a atualização o descarta.
+            'massiveaction' => false,
         ];
 
         $tab[] = [
@@ -1847,6 +1849,9 @@ class Proposta extends CommonDBTM
             'field'    => 'validade_dias',
             'name'     => __('Validade (dias)', 'propostas'),
             'datatype' => 'integer',
+            // Sem min/max, a ação em massa oferece 0 a 100 (padrão do Dropdown::showNumber).
+            'min'      => Calculo::VALIDADE_MINIMA,
+            'max'      => Calculo::VALIDADE_MAXIMA,
         ];
 
         $tab[] = ['id' => 10, 'table' => self::getTable(), 'field' => 'empresa_razao_social', 'name' => __('Razão social', 'propostas'), 'datatype' => 'string'];

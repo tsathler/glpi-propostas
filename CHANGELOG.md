@@ -18,6 +18,7 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 - **Bloco de texto sem título:** o título passa a ser exigido ao incluir e ao editar; e a criação da proposta avisa quando alguma linha do modelo não foi copiada.
 - **Aceite e dúvida:** se a proposta for excluída no mesmo instante, nada é gravado; se o status não for gravado, o aceite ou a dúvida são desfeitos.
 - **Relatório em PDF:** a exportação dava erro 500 no GLPI 11.
+- **Ações em massa:** a validade vai de 1 a 365 dias (antes, 0 a 100); a emissão, que não muda por ali, saiu da lista.
 - **Desinstalação:** tira dos chamados os gestores que o plugin tinha posto como observadores.
 - **Itens menores da auditoria:** números só no formato decimal; URL pública sem aspas nem `<>`; permissão conferida antes do aceite na exclusão; consultor e chamado conferidos de novo ao mudar a entidade do rascunho; regra de preço não pode ser enviada pela API ao incluir item; tentativas de envio antigas apagadas na ação automática `limpar`; aviso falso de "proposta travada" com CNPJ pontuado; nome do item e do bloco no histórico do modelo, e nas alterações de item o campo com o antes e depois ("Mensalidade — Preço: livre → minimo"); colunas só de histórico fora das listas.
 
