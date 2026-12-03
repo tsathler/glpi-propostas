@@ -21,13 +21,13 @@ class Proposta extends CommonDBTM
 
     public $dohistory = true;
 
-    public const STATUS_RASCUNHO   = 'rascunho';
-    public const STATUS_ENVIADA    = 'enviada';
-    public const STATUS_VISUALIZADA = 'visualizada';
-    public const STATUS_ACEITA     = 'aceita';
-    public const STATUS_DUVIDA     = 'duvida';
-    public const STATUS_EXPIRADA   = 'expirada';
-    public const STATUS_CANCELADA  = 'cancelada';
+    public const STATUS_RASCUNHO   = Regras::STATUS_RASCUNHO;
+    public const STATUS_ENVIADA    = Regras::STATUS_ENVIADA;
+    public const STATUS_VISUALIZADA = Regras::STATUS_VISUALIZADA;
+    public const STATUS_ACEITA     = Regras::STATUS_ACEITA;
+    public const STATUS_DUVIDA     = Regras::STATUS_DUVIDA;
+    public const STATUS_EXPIRADA   = Regras::STATUS_EXPIRADA;
+    public const STATUS_CANCELADA  = Regras::STATUS_CANCELADA;
 
     public static function getTypeName($nb = 0): string
     {
@@ -85,8 +85,12 @@ class Proposta extends CommonDBTM
      */
     public static function criteriosVisibilidade(): array
     {
-        $usuario = Equipe::usuarioAtual();
-        $ids = Visibilidade::consultoresVisiveis(Equipe::direitosAtuais(), $usuario, Equipe::membrosGeridos($usuario));
+        $direitos = Equipe::direitosAtuais();
+        $usuario  = Equipe::usuarioAtual();
+        // Sem consultar as equipes quando o nível é Todas (sem filtro) ou não é Da equipe.
+        $membros  = ($direitos & Visibilidade::EQUIPE) !== 0 && ($direitos & Visibilidade::TODAS) === 0
+            ? Equipe::membrosGeridos($usuario) : [];
+        $ids = Visibilidade::consultoresVisiveis($direitos, $usuario, $membros);
 
         return $ids === null ? [] : [self::getTable() . '.users_id_consultor' => $ids];
     }
@@ -220,18 +224,26 @@ class Proposta extends CommonDBTM
      * Duas requisições ao mesmo tempo (aceite e dúvida, aceite e reabrir, duplo clique em gerar link)
      * passam uma depois da outra, e a segunda já vê o status que a primeira gravou.
      *
+     * Se a proposta foi excluída nesse meio tempo, nada roda e volta $se_sumiu.
+     *
      * @template T
      * @param callable(): T $acao
+     * @param T $se_sumiu
      * @return T
      */
-    private function comTrava(callable $acao): mixed
+    private function comTrava(callable $acao, mixed $se_sumiu = false): mixed
     {
         global $DB;
 
         $DB->beginTransaction();
         try {
             $DB->doQuery(sprintf('SELECT `id` FROM `%s` WHERE `id` = %d FOR UPDATE', self::getTable(), $this->getID()));
-            $this->getFromDB($this->getID());
+            // Sem a linha, os campos antigos ficariam no objeto e a ação gravaria (ex.: um aceite) sem dono.
+            if (!$this->getFromDB($this->getID())) {
+                $DB->rollBack();
+
+                return $se_sumiu;
+            }
             $resultado = $acao();
             $DB->commit();
 
@@ -249,8 +261,12 @@ class Proposta extends CommonDBTM
         'data_emissao', // data do envio: posta ao gerar o link
     ];
 
-    /** Com a proposta travada (já enviada), o formulário só pode mudar estes campos. */
-    private const CAMPOS_LIVRES_TRAVADA = ['id', 'comment'];
+    /**
+     * Com a proposta travada (já enviada), o formulário só pode mudar estes campos. O consultor não
+     * entra no código de verificação do aceite: trocá-lo (ex.: alguém saiu da equipe) não muda o que
+     * o cliente vê nem invalida o link.
+     */
+    private const CAMPOS_LIVRES_TRAVADA = ['id', 'comment', 'users_id_consultor'];
 
     public function prepareInputForAdd($input)
     {
@@ -326,6 +342,19 @@ class Proposta extends CommonDBTM
     public static function pedeNome(): bool
     {
         return (string) (\Config::getConfigurationValue('plugin:propostas', 'campo_nome_ativo') ?? '1') !== '0';
+    }
+
+    /**
+     * Campos do formulário que a duplicação leva da tela para a cópia (as condições só quando o
+     * formulário tem o campo).
+     *
+     * @return list<string>
+     */
+    private static function campoDaTelaNaCopia(): array
+    {
+        $campos = ['name', 'solicitante', 'empresa_razao_social', 'empresa_nome_fantasia', 'empresa_cnpj', 'validade_dias', 'exibicao'];
+
+        return self::pedeCondicoes() ? [...$campos, 'condicoes'] : $campos;
     }
 
     /**
@@ -467,10 +496,17 @@ class Proposta extends CommonDBTM
             [$input, $ignorados] = Calculo::filtrarTravada($input, $this->fields, self::CAMPOS_LIVRES_TRAVADA);
             if ($ignorados !== []) {
                 Session::addMessageAfterRedirect(
-                    htmlescape(__('A proposta já foi enviada: só os comentários podem mudar. Para alterar valores ou condições, use "Reabrir para edição".', 'propostas')),
+                    htmlescape(__('A proposta já foi enviada: só os comentários e o consultor podem mudar. Para alterar valores ou condições, use "Reabrir para edição".', 'propostas')),
                     false,
                     WARNING
                 );
+            }
+            if (array_key_exists('users_id_consultor', $input) && (int) $input['users_id_consultor'] <= 0) {
+                unset($input['users_id_consultor']);
+            }
+            // O novo consultor passa pelas mesmas regras da proposta em rascunho (ativo, na entidade, equipes).
+            if (!$this->validarVinculos($input, (int) $this->fields['entities_id'])) {
+                return false;
             }
 
             return $input;
@@ -489,7 +525,8 @@ class Proposta extends CommonDBTM
             return false;
         }
 
-        if (!$this->validarVinculos($input, (int) ($input['entities_id'] ?? $this->fields['entities_id']))) {
+        $mudou_entidade = array_key_exists('entities_id', $input) && (int) $input['entities_id'] !== (int) $this->fields['entities_id'];
+        if (!$this->validarVinculos($input, (int) ($input['entities_id'] ?? $this->fields['entities_id']), $mudou_entidade)) {
             return false;
         }
 
@@ -516,12 +553,18 @@ class Proposta extends CommonDBTM
     /**
      * Chamado vinculado e consultor vindos do formulário (ou de ação em massa). Só valida o que mudou.
      *
+     * Com $revalidar (a entidade mudou), vale também o que não mudou: o consultor e o chamado atuais
+     * precisam servir à nova entidade.
+     *
      * @param array<string, mixed> $input
      */
-    private function validarVinculos(array $input, int $entidade): bool
+    private function validarVinculos(array $input, int $entidade, bool $revalidar = false): bool
     {
+        if ($revalidar) {
+            $input += ['tickets_id' => $this->fields['tickets_id'], 'users_id_consultor' => $this->fields['users_id_consultor']];
+        }
         $tickets_id = (int) ($input['tickets_id'] ?? 0);
-        if ($tickets_id > 0 && $tickets_id !== (int) ($this->fields['tickets_id'] ?? 0)) {
+        if ($tickets_id > 0 && ($revalidar || $tickets_id !== (int) ($this->fields['tickets_id'] ?? 0))) {
             $ticket = new \Ticket();
             $mesmo_ramo = array_merge(
                 getAncestorsOf('glpi_entities', $entidade),
@@ -548,7 +591,7 @@ class Proposta extends CommonDBTM
         }
 
         $users_id = (int) ($input['users_id_consultor'] ?? 0);
-        if ($users_id > 0 && $users_id !== (int) ($this->fields['users_id_consultor'] ?? 0)) {
+        if ($users_id > 0 && ($revalidar || $users_id !== (int) ($this->fields['users_id_consultor'] ?? 0))) {
             $user = new \User();
             if (
                 !$user->getFromDB($users_id)
@@ -583,7 +626,7 @@ class Proposta extends CommonDBTM
      */
     public function isEditavel(): bool
     {
-        return ($this->fields['status'] ?? self::STATUS_RASCUNHO) === self::STATUS_RASCUNHO;
+        return Regras::editavel((string) ($this->fields['status'] ?? self::STATUS_RASCUNHO));
     }
 
     public function showForm($ID, array $options = []): bool
@@ -607,6 +650,8 @@ class Proposta extends CommonDBTM
             // Aberturas do link e visualizações confirmadas da versão atual (a aba Acessos tem o detalhe).
             'acessos'       => !$this->isNewItem() && !empty($this->fields['token_hash'])
                 ? Acesso::resumo($this->getID(), (int) $this->fields['versao']) : null,
+            // O consultor muda também com a proposta enviada (CAMPOS_LIVRES_TRAVADA).
+            'consultor_editavel' => $this->isEditavel() || $pode_editar,
             'pode_gerar'    => $pode_editar && $this->podeGerarLink(),
             'pode_reabrir'  => $pode_editar && $this->podeReabrir(),
             'pode_cancelar' => $pode_editar && $this->podeCancelar(),
@@ -705,26 +750,17 @@ class Proposta extends CommonDBTM
 
     public function podeGerarLink(): bool
     {
-        return !$this->isNewItem() && $this->fields['status'] === self::STATUS_RASCUNHO;
+        return !$this->isNewItem() && Regras::podeGerarLink((string) $this->fields['status']);
     }
 
     public function podeReabrir(): bool
     {
-        return !$this->isNewItem() && in_array($this->fields['status'], [
-            self::STATUS_ENVIADA,
-            self::STATUS_VISUALIZADA,
-            self::STATUS_DUVIDA,
-            self::STATUS_EXPIRADA,
-            self::STATUS_CANCELADA,
-        ], true);
+        return !$this->isNewItem() && Regras::podeReabrir((string) $this->fields['status']);
     }
 
     public function podeCancelar(): bool
     {
-        return !$this->isNewItem() && !in_array($this->fields['status'], [
-            self::STATUS_ACEITA,
-            self::STATUS_CANCELADA,
-        ], true);
+        return !$this->isNewItem() && Regras::podeCancelar((string) $this->fields['status']);
     }
 
     /* ------------------------------------------------------------------
@@ -732,7 +768,7 @@ class Proposta extends CommonDBTM
      * ------------------------------------------------------------------ */
 
     /** Status que ainda esperam resposta do cliente e, portanto, podem expirar. */
-    private const STATUS_EM_ABERTO = [self::STATUS_ENVIADA, self::STATUS_VISUALIZADA, self::STATUS_DUVIDA];
+    private const STATUS_EM_ABERTO = Regras::STATUS_EM_ABERTO;
 
     public static function cronInfo($name)
     {
@@ -846,28 +882,30 @@ class Proposta extends CommonDBTM
      * Cria um rascunho novo com os dados e os itens desta proposta.
      * Não copia status, versão, link, chamado vinculado, respostas nem acessos.
      *
+     * @param array<string, mixed> $tela campos do formulário na hora do clique: vão só para a cópia
      * @return int|false id da proposta nova
      */
-    public function duplicar(): int|false
+    public function duplicar(array $tela = []): int|false
     {
         $nova = new self();
         $nova->copia_de_proposta = true;
         $entidade = $this->entidadeDeTrabalho();
+        $campos = Calculo::mesclarTela($this->fields, $tela, self::campoDaTelaNaCopia());
         $id = $nova->add([
             'entities_id'        => $entidade,
             'is_recursive'       => $entidade === (int) $this->fields['entities_id'] ? $this->fields['is_recursive'] : 0,
-            'name'               => sprintf(__('%s (cópia)', 'propostas'), $this->fields['name']),
-            'solicitante'        => $this->fields['solicitante'],
-            'empresa_razao_social'        => $this->fields['empresa_razao_social'],
-            'empresa_nome_fantasia'       => $this->fields['empresa_nome_fantasia'],
-            'empresa_cnpj'                => $this->fields['empresa_cnpj'],
+            'name'               => sprintf(__('%s (cópia)', 'propostas'), $campos['name']),
+            'solicitante'        => $campos['solicitante'],
+            'empresa_razao_social'        => $campos['empresa_razao_social'],
+            'empresa_nome_fantasia'       => $campos['empresa_nome_fantasia'],
+            'empresa_cnpj'                => $campos['empresa_cnpj'],
             'plugin_propostas_modelos_id' => $this->fields['plugin_propostas_modelos_id'],
             'users_id_consultor' => Session::getLoginUserID() ?: $this->fields['users_id_consultor'],
             'data_emissao'       => date('Y-m-d'),
-            'validade_dias'      => $this->fields['validade_dias'],
+            'validade_dias'      => $campos['validade_dias'],
             'aviso_previo_dias'  => $this->fields['aviso_previo_dias'],
-            'condicoes'          => $this->fields['condicoes'],
-            'exibicao'           => $this->fields['exibicao'] ?? Calculo::EXIBICAO_TOTAL,
+            'condicoes'          => $campos['condicoes'],
+            'exibicao'           => $campos['exibicao'] ?? Calculo::EXIBICAO_TOTAL,
         ]);
         if (!$id) {
             return false;
@@ -891,27 +929,40 @@ class Proposta extends CommonDBTM
      */
     public static function copiarLinhas(int $destino, iterable $itens, iterable $blocos): void
     {
-        foreach ($itens as $item) {
-            (new PropostaItem())->add([
-                PropostaItem::$items_id => $destino,
-                'tipo'                  => $item['tipo'],
-                'name'                  => $item['name'],
-                'quantidade'            => $item['quantidade'],
-                'valor_unitario'        => $item['valor_unitario'],
-                'desconto_pct'          => $item['desconto_pct'],
-                'ordem'                 => $item['ordem'],
-                'regra_preco'           => $item['regra_preco'] ?? Calculo::REGRA_LIVRE,
-                'valor_modelo'          => $item['valor_modelo'] ?? null,
-            ]);
+        $falhas = 0;
+        PropostaItem::$copiando = true;
+        try {
+            foreach ($itens as $item) {
+                $falhas += (new PropostaItem())->add([
+                    PropostaItem::$items_id => $destino,
+                    'tipo'                  => $item['tipo'],
+                    'name'                  => $item['name'],
+                    'quantidade'            => $item['quantidade'],
+                    'valor_unitario'        => $item['valor_unitario'],
+                    'desconto_pct'          => $item['desconto_pct'],
+                    'ordem'                 => $item['ordem'],
+                    'regra_preco'           => $item['regra_preco'] ?? Calculo::REGRA_LIVRE,
+                    'valor_modelo'          => $item['valor_modelo'] ?? null,
+                ]) === false ? 1 : 0;
+            }
+        } finally {
+            PropostaItem::$copiando = false;
         }
         foreach ($blocos as $bloco) {
-            (new PropostaBloco())->add([
+            $falhas += (new PropostaBloco())->add([
                 PropostaBloco::$items_id => $destino,
                 'name'                   => $bloco['name'],
                 'conteudo'               => $bloco['conteudo'],
                 'ordem'                  => $bloco['ordem'],
                 'depois_dos_valores'     => (int) ($bloco['depois_dos_valores'] ?? 0),
-            ]);
+            ]) === false ? 1 : 0;
+        }
+        // Uma linha recusada (ex.: bloco sem título) deixaria a proposta incompleta sem ninguém notar.
+        if ($falhas > 0) {
+            Session::addMessageAfterRedirect(htmlescape(sprintf(
+                _n('%d linha do modelo não foi copiada para a proposta. Confira os itens e os blocos de texto.', '%d linhas do modelo não foram copiadas para a proposta. Confira os itens e os blocos de texto.', $falhas, 'propostas'),
+                $falhas
+            )), false, WARNING);
         }
     }
 
@@ -1210,18 +1261,17 @@ class Proposta extends CommonDBTM
      */
     public function podeResponder(): bool
     {
-        return in_array($this->fields['status'], [
-            self::STATUS_ENVIADA,
-            self::STATUS_VISUALIZADA,
-            self::STATUS_DUVIDA,
-        ], true) && !$this->isLinkExpirado();
+        return Regras::podeResponder((string) $this->fields['status'], $this->isLinkExpirado());
     }
 
     /**
      * SHA-256 do que o cliente está aceitando: número, versão, título, datas, condições, itens e totais.
      * Gravado no aceite para provar depois que os valores não mudaram.
      */
-    public function calcularHashValores(int $formato = Calculo::HASH_FORMATO_ATUAL, string $cargo = ''): string
+    /**
+     * @param array{nome: string, cpf: string, momento: int}|array{} $aceite quem aceitou (formato 3)
+     */
+    public function calcularHashValores(int $formato = Calculo::HASH_FORMATO_ATUAL, string $cargo = '', array $aceite = []): string
     {
         $cabecalho = [
             'numero'        => $this->getNumero(),
@@ -1238,18 +1288,25 @@ class Proposta extends CommonDBTM
             return Calculo::hashValores($cabecalho, $itens);
         }
 
-        return Calculo::hashValoresFormato2(
-            $cabecalho + [
-                'razao_social' => (string) $this->fields['empresa_razao_social'],
-                'cnpj'         => (string) $this->fields['empresa_cnpj'],
-            ],
-            $itens,
-            array_map(
-                static fn (array $b): array => ['titulo' => (string) $b['name'], 'conteudo' => (string) $b['conteudo']],
-                PropostaBloco::getBlocosDaProposta($this->getID())
-            ),
-            $cargo
+        $cabecalho += [
+            'razao_social' => (string) $this->fields['empresa_razao_social'],
+            'cnpj'         => (string) $this->fields['empresa_cnpj'],
+        ];
+        $blocos = array_map(
+            static fn (array $b): array => ['titulo' => (string) $b['name'], 'conteudo' => (string) $b['conteudo']],
+            PropostaBloco::getBlocosDaProposta($this->getID())
         );
+
+        if ($formato === 2) {
+            return Calculo::hashValoresFormato2($cabecalho, $itens, $blocos, $cargo);
+        }
+
+        $chave = (new \GLPIKey())->get();
+        if ($chave === null || $chave === '' || $aceite === []) {
+            throw new \RuntimeException('Proposta: código do aceite sem a chave do GLPI ou sem quem aceitou.');
+        }
+
+        return Calculo::hashValoresFormato3($cabecalho, $itens, $blocos, $cargo, $aceite, $chave);
     }
 
     /** Dúvidas aceitas por proposta a cada 24 horas (evita encher o chamado e o e-mail do consultor). */
@@ -1260,9 +1317,14 @@ class Proposta extends CommonDBTM
      */
     private function mesmaVersaoRespondivel(string $token_hash, int $versao): bool
     {
-        return $this->podeResponder()
-            && (string) $this->fields['token_hash'] === $token_hash
-            && (int) $this->fields['versao'] === $versao;
+        return Regras::mesmaVersaoRespondivel(
+            (string) $this->fields['status'],
+            $this->isLinkExpirado(),
+            (string) $this->fields['token_hash'],
+            $token_hash,
+            (int) $this->fields['versao'],
+            $versao
+        );
     }
 
     /**
@@ -1276,18 +1338,7 @@ class Proposta extends CommonDBTM
         if (!$this->podeResponder()) {
             $erros[] = 'Esta proposta não pode mais ser aceita.';
         }
-        if (!self::isNomeCompleto($nome)) {
-            $erros[] = 'Informe o nome completo.';
-        }
-        if (!Cpf::validar($cpf)) {
-            $erros[] = 'CPF inválido.';
-        }
-        if (mb_strlen($cargo) < 2) {
-            $erros[] = 'Informe o seu cargo na empresa.';
-        }
-        if (!$declaracao) {
-            $erros[] = 'Marque a declaração para confirmar o aceite.';
-        }
+        $erros = [...$erros, ...Regras::errosDoAceite($nome, $cpf, $cargo, $declaracao)];
         if ($erros !== []) {
             return $erros;
         }
@@ -1300,7 +1351,14 @@ class Proposta extends CommonDBTM
             if (!$this->mesmaVersaoRespondivel($token_hash, $versao)) {
                 return null;
             }
-            $hash = $this->calcularHashValores(Calculo::HASH_FORMATO_ATUAL, $cargo);
+            // O momento entra no código e fica gravado como número (momento_aceite): a data em texto
+            // mudaria com o fuso do MySQL e do PHP quando fosse lida de novo.
+            $momento = time();
+            $hash = $this->calcularHashValores(Calculo::HASH_FORMATO_ATUAL, $cargo, [
+                'nome'    => $nome,
+                'cpf'     => $digitos,
+                'momento' => $momento,
+            ]);
             $id = Resposta::registrar([
                 'plugin_propostas_propostas_id' => $this->getID(),
                 'tipo'                          => Resposta::TIPO_ACEITE,
@@ -1311,16 +1369,19 @@ class Proposta extends CommonDBTM
                 'cargo'                         => $cargo,
                 'hash_valores'                  => $hash,
                 'hash_formato'                  => Calculo::HASH_FORMATO_ATUAL,
+                'momento_aceite'                => $momento,
                 'ip'                            => mb_substr($ip, 0, 45),
                 'user_agent'                    => mb_substr(mb_scrub($user_agent, 'UTF-8'), 0, 255),
             ]);
+            // Sem o status gravado, o aceite ficaria registrado e a proposta continuaria respondível:
+            // a exceção desfaz tudo (comTrava).
             $this->atualizarInterno([
                 'id'            => $this->getID(),
                 'status'        => self::STATUS_ACEITA,
-            ]);
+            ]) || throw new \RuntimeException('Proposta: o status do aceite não foi gravado.');
 
             return ['id' => $id, 'hash' => $hash];
-        });
+        }, null);
         if ($registro === null) {
             return ['Esta proposta não pode mais ser aceita.'];
         }
@@ -1361,14 +1422,7 @@ class Proposta extends CommonDBTM
         if (!$this->podeResponder()) {
             $erros[] = 'Esta proposta não aceita mais dúvidas por aqui. Fale com o seu consultor.';
         }
-        if (mb_strlen($nome) < 3) {
-            $erros[] = 'Informe o seu nome.';
-        }
-        if (mb_strlen($mensagem) < 5) {
-            $erros[] = 'Escreva a sua dúvida.';
-        } elseif (mb_strlen($mensagem) > 3000) {
-            $erros[] = 'A dúvida pode ter até 3.000 caracteres.';
-        }
+        $erros = [...$erros, ...Regras::errosDaDuvida($nome, $mensagem)];
         if ($erros !== []) {
             return $erros;
         }
@@ -1398,10 +1452,10 @@ class Proposta extends CommonDBTM
             $this->atualizarInterno([
                 'id'            => $this->getID(),
                 'status'        => self::STATUS_DUVIDA,
-            ]);
+            ]) || throw new \RuntimeException('Proposta: o status da dúvida não foi gravado.');
 
             return $id;
-        });
+        }, 'Esta proposta não aceita mais dúvidas por aqui. Fale com o seu consultor.');
         if (is_string($id)) {
             return [$id];
         }
@@ -1527,16 +1581,6 @@ class Proposta extends CommonDBTM
     {
         // mb_scrub antes do preg_replace com /u, que devolve null para UTF-8 inválido.
         return mb_substr(trim(preg_replace('/\s+/u', ' ', mb_scrub($nome, 'UTF-8')) ?? ''), 0, 255);
-    }
-
-    /**
-     * Nome e sobrenome, cada um com ao menos 2 letras.
-     */
-    private static function isNomeCompleto(string $nome): bool
-    {
-        $partes = array_filter(explode(' ', $nome), static fn (string $p): bool => mb_strlen($p) >= 2);
-
-        return count($partes) >= 2;
     }
 
     /**
@@ -1842,9 +1886,9 @@ class Proposta extends CommonDBTM
             'datatype' => 'dropdown',
         ];
 
-        $tab[] = ['id' => 30, 'table' => self::getTable(), 'field' => 'aviso_previo_dias', 'name' => __('Aviso prévio (dias)', 'propostas'), 'datatype' => 'integer', 'nosearch' => true, 'massiveaction' => false];
-        $tab[] = ['id' => 31, 'table' => self::getTable(), 'field' => 'condicoes', 'name' => __('Condições comerciais', 'propostas'), 'datatype' => 'text', 'nosearch' => true, 'massiveaction' => false];
-        $tab[] = ['id' => 32, 'table' => self::getTable(), 'field' => 'exibicao', 'name' => __('Valores na página do cliente', 'propostas'), 'datatype' => 'string', 'nosearch' => true, 'massiveaction' => false];
+        $tab[] = ['id' => 30, 'table' => self::getTable(), 'field' => 'aviso_previo_dias', 'name' => __('Aviso prévio (dias)', 'propostas'), 'datatype' => 'integer', 'nosearch' => true, 'nodisplay' => true, 'massiveaction' => false];
+        $tab[] = ['id' => 31, 'table' => self::getTable(), 'field' => 'condicoes', 'name' => __('Condições comerciais', 'propostas'), 'datatype' => 'text', 'nosearch' => true, 'nodisplay' => true, 'massiveaction' => false];
+        $tab[] = ['id' => 32, 'table' => self::getTable(), 'field' => 'exibicao', 'name' => __('Valores na página do cliente', 'propostas'), 'datatype' => 'string', 'nosearch' => true, 'nodisplay' => true, 'massiveaction' => false];
 
         return $tab;
     }

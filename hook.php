@@ -167,6 +167,9 @@ function plugin_propostas_install(): bool
     $migration->addField($table, 'cargo', 'string', ['after' => 'cpf_mascarado']);
     // Aceites antigos ficam com 1 (hash sem empresa, blocos e cargo); os novos gravam 2.
     $migration->addField($table, 'hash_formato', 'int NOT NULL DEFAULT 1', ['after' => 'hash_valores']);
+    // 1.14.0: momento do aceite (segundos desde 1970) que entra no código do formato 3. Fica numa coluna
+    // própria porque date_creation, ao ser lida, muda com o fuso do MySQL e do PHP.
+    $migration->addField($table, 'momento_aceite', 'int NOT NULL DEFAULT 0', ['after' => 'hash_formato']);
     $migration->migrationOneTable($table);
 
     // 1.1.0: modelos de proposta (dados, condições, itens e blocos copiados na criação da proposta).
@@ -321,17 +324,6 @@ function plugin_propostas_install(): bool
     $migration->addField($table, 'exibicao', "varchar(20) NOT NULL DEFAULT 'total'", ['after' => 'aviso_previo_dias']);
     $migration->migrationOneTable($table);
 
-    // 1.13.0: regra de preço do item (livre, travado, mínimo) e, na proposta, o preço do modelo copiado
-    // (o valor travado ou o piso), que não muda se o modelo mudar depois.
-    $table = 'glpi_plugin_propostas_modeloitems';
-    $migration->addField($table, 'regra_preco', "varchar(10) NOT NULL DEFAULT 'livre'", ['after' => 'desconto_pct']);
-    $migration->migrationOneTable($table);
-
-    $table = 'glpi_plugin_propostas_propostaitems';
-    $migration->addField($table, 'regra_preco', "varchar(10) NOT NULL DEFAULT 'livre'", ['after' => 'desconto_pct']);
-    $migration->addField($table, 'valor_modelo', 'decimal(20,4) DEFAULT NULL', ['after' => 'regra_preco']);
-    $migration->migrationOneTable($table);
-
     // 1.4.0: bloco de texto mostrado depois dos valores e das condições (ex.: agradecimento, assinatura).
     foreach (['glpi_plugin_propostas_blocos', 'glpi_plugin_propostas_propostablocos'] as $table) {
         $migration->addField($table, 'depois_dos_valores', 'tinyint NOT NULL DEFAULT 0', ['after' => 'conteudo']);
@@ -346,6 +338,17 @@ function plugin_propostas_install(): bool
     $migration->addField($table, 'link_gerado_em', 'timestamp', ['after' => 'token_expira']);
     $migration->addField($table, 'lembrete_nao_vista', 'timestamp', ['after' => 'link_gerado_em']);
     $migration->addField($table, 'lembrete_vencendo', 'timestamp', ['after' => 'lembrete_nao_vista']);
+    $migration->migrationOneTable($table);
+
+    // 1.13.0: regra de preço do item (livre, travado, mínimo) e, na proposta, o preço do modelo copiado
+    // (o valor travado ou o piso), que não muda se o modelo mudar depois.
+    $table = 'glpi_plugin_propostas_modeloitems';
+    $migration->addField($table, 'regra_preco', "varchar(10) NOT NULL DEFAULT 'livre'", ['after' => 'desconto_pct']);
+    $migration->migrationOneTable($table);
+
+    $table = 'glpi_plugin_propostas_propostaitems';
+    $migration->addField($table, 'regra_preco', "varchar(10) NOT NULL DEFAULT 'livre'", ['after' => 'desconto_pct']);
+    $migration->addField($table, 'valor_modelo', 'decimal(20,4) DEFAULT NULL', ['after' => 'regra_preco']);
     $migration->migrationOneTable($table);
 
     // Colunas padrão das listas, só se a lista ainda não tiver nenhuma.
@@ -422,6 +425,19 @@ function plugin_propostas_uninstall(): bool
 
     GlpiPlugin\Propostas\NotificationTargetProposta::desinstalar();
     CronTask::unregister('propostas');
+
+    // Os gestores que o plugin pôs como observadores saem dos chamados antes de a lista sumir;
+    // depois, ninguém saberia quais foram incluídos pelo plugin (observador posto à mão fica).
+    $table = GlpiPlugin\Propostas\Equipe::TABELA_OBSERVADORES;
+    if ($DB->tableExists($table)) {
+        foreach ($DB->request(['FROM' => $table]) as $row) {
+            $DB->delete(Ticket_User::getTable(), [
+                'tickets_id' => $row['tickets_id'],
+                'users_id'   => $row['users_id'],
+                'type'       => CommonITILActor::OBSERVER,
+            ]);
+        }
+    }
 
     $tabelas = [
         'glpi_plugin_propostas_observadores',

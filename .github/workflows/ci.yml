@@ -41,6 +41,38 @@ jobs:
       - name: Testes (PHPUnit)
         run: vendor/bin/phpunit
 
+  glpi:
+    name: Análise com o código do GLPI
+    runs-on: ubuntu-latest
+    env:
+      # Mesma versão dos servidores; trocar aqui quando o GLPI for atualizado.
+      GLPI_VERSION: '11.0.4'
+      GLPI_DIR: /tmp/glpi
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: mbstring, intl, json
+          coverage: none
+          tools: composer:v2
+
+      - name: Instalar dependências de desenvolvimento
+        run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: Baixar o GLPI ${{ env.GLPI_VERSION }}
+        run: |
+          curl -fsSL "https://github.com/glpi-project/glpi/releases/download/${GLPI_VERSION}/glpi-${GLPI_VERSION}.tgz" | tar -xz -C /tmp
+
+      # Classe, método ou função do GLPI inexistente (ex.: nome errado numa migração do hook.php).
+      - name: Análise estática (PHPStan)
+        run: vendor/bin/phpstan analyse --no-progress --memory-limit=2G
+
+      # Tags abertas sem fechar e expressões quebradas nos templates.
+      - name: Sintaxe dos templates Twig
+        run: php tests/twig-lint.php
+
   conferencias:
     name: Conferências do repositório
     runs-on: ubuntu-latest
@@ -64,7 +96,7 @@ jobs:
       - name: Zip da release só com arquivos do plugin
         run: |
           git archive --format=tar --prefix=propostas/ HEAD | tar -t > conteudo.txt
-          if grep -E '^propostas/(tests|\.github|docs|phpunit\.xml\.dist)' conteudo.txt; then
+          if grep -E '^propostas/(tests|\.github|docs|phpunit\.xml\.dist|phpstan\.neon\.dist)' conteudo.txt; then
             echo "Arquivos de desenvolvimento entrariam no zip (veja acima)."; exit 1
           fi
           grep -q '^propostas/setup.php$' conteudo.txt

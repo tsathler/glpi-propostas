@@ -57,13 +57,28 @@ final class Calculo
             if (str_starts_with((string) $campo, '_') || in_array($campo, $livres, true)) {
                 continue;
             }
-            if (array_key_exists($campo, $fields) && (string) $fields[$campo] !== (string) $valor) {
+            if (array_key_exists($campo, $fields) && self::valorDoCampo($campo, $fields[$campo]) !== self::valorDoCampo($campo, $valor)) {
                 $ignorados[] = (string) $campo;
             }
             unset($input[$campo]);
         }
 
         return [$input, $ignorados];
+    }
+
+    /** A tela manda o CNPJ formatado; o gravado é só dígitos. */
+    private static function valorDoCampo(string|int $campo, mixed $valor): string
+    {
+        return $campo === 'empresa_cnpj' ? Cnpj::normalizar((string) $valor) : (string) $valor;
+    }
+
+    /**
+     * Número já normalizado (normalizarNumero) em formato decimal simples, o mesmo que lerValor aceita:
+     * sem notação científica nem ".5"; o sinal de menos fica para a validação de negativo.
+     */
+    public static function decimalSimples(mixed $valor): bool
+    {
+        return is_int($valor) || is_float($valor) || (is_string($valor) && preg_match('/^-?\d+(\.\d+)?$/', $valor) === 1);
     }
 
     /** Dias depois do envio sem o cliente ver a proposta até o lembrete "não vista". */
@@ -191,6 +206,23 @@ final class Calculo
     }
 
     /**
+     * Campos salvos com o que está na tela por cima, só nos campos permitidos (Duplicar leva a
+     * tela para a cópia sem gravar na original).
+     *
+     * @param array<string, mixed> $salvos
+     * @param array<string, mixed> $tela
+     * @param list<string> $permitidos
+     * @return array<string, mixed>
+     */
+    public static function mesclarTela(array $salvos, array $tela, array $permitidos): array
+    {
+        // Só valores simples: um campo enviado como lista (name[]=...) fica com o salvo.
+        $tela = array_filter($tela, static fn (mixed $v): bool => is_scalar($v) || $v === null);
+
+        return array_intersect_key($tela, array_flip($permitidos)) + $salvos;
+    }
+
+    /**
      * Casas para mostrar um preço: 2, ou até 4 quando o preço tem mais (R$ 0,0125), como no banco.
      */
     public static function casasDecimais(mixed $valor): int
@@ -241,16 +273,6 @@ final class Calculo
         }
 
         return false;
-    }
-
-    /**
-     * Percentual entre 0 e 100, com 2 casas. Aceita "5", "5.5" e "5,5"; o resto vira 0.
-     */
-    public static function percentual(mixed $valor): float
-    {
-        $numero = self::lerValor($valor);
-
-        return $numero === null ? 0.0 : round(min(100.0, $numero), 2);
     }
 
     /**
@@ -345,8 +367,8 @@ final class Calculo
         return $partes === [] ? 'Proposta' : mb_substr(implode(' – ', $partes), 0, 255);
     }
 
-    /** Formato do hash gravado nos aceites novos. O formato 1 continua valendo para os antigos. */
-    public const HASH_FORMATO_ATUAL = 2;
+    /** Formato do hash gravado nos aceites novos. Os formatos 1 e 2 continuam valendo para os antigos. */
+    public const HASH_FORMATO_ATUAL = 3;
 
     /**
      * SHA-256 do que o cliente aceita, no formato 1 (aceites da versão 1.0.0).
@@ -369,7 +391,41 @@ final class Calculo
      */
     public static function hashValoresFormato2(array $cabecalho, array $itens, array $blocos, string $cargo): string
     {
-        $conteudo = self::conteudoFormato1($cabecalho, $itens) + [
+        return self::sha256(self::conteudoFormato2($cabecalho, $itens, $blocos, $cargo));
+    }
+
+    /**
+     * Código do aceite no formato 3: o conteúdo do formato 2 mais quem aceitou (nome, CPF e o momento,
+     * em segundos desde 1970, que não muda com o fuso de quem confere), assinado com a chave secreta
+     * do GLPI (HMAC-SHA256). Sem a chave, quem edita o banco não recalcula o código.
+     *
+     * @param array{numero: string, versao: int, titulo: string, emissao: string, validade_dias: int, aviso_previo: int, condicoes: string, razao_social: string, cnpj: string} $cabecalho
+     * @param list<array{tipo: string, name: string, quantidade: mixed, valor_unitario: mixed, desconto_pct: mixed}> $itens na ordem exibida
+     * @param list<array{titulo: string, conteudo: string}> $blocos na ordem exibida
+     * @param array{nome: string, cpf: string, momento: int} $aceite
+     */
+    public static function hashValoresFormato3(array $cabecalho, array $itens, array $blocos, string $cargo, array $aceite, string $chave): string
+    {
+        $conteudo = ['formato' => 3] + self::conteudoFormato2($cabecalho, $itens, $blocos, $cargo) + [
+            'aceite' => [
+                'nome'    => (string) $aceite['nome'],
+                'cpf'     => Cpf::somenteDigitos((string) $aceite['cpf']),
+                'momento' => (int) $aceite['momento'],
+            ],
+        ];
+
+        return hash_hmac('sha256', json_encode($conteudo, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR), $chave);
+    }
+
+    /**
+     * @param array{numero: string, versao: int, titulo: string, emissao: string, validade_dias: int, aviso_previo: int, condicoes: string, razao_social: string, cnpj: string} $cabecalho
+     * @param list<array{tipo: string, name: string, quantidade: mixed, valor_unitario: mixed, desconto_pct: mixed}> $itens
+     * @param list<array{titulo: string, conteudo: string}> $blocos
+     * @return array<string, mixed>
+     */
+    private static function conteudoFormato2(array $cabecalho, array $itens, array $blocos, string $cargo): array
+    {
+        return self::conteudoFormato1($cabecalho, $itens) + [
             'formato' => 2,
             'empresa' => [
                 'razao_social' => (string) $cabecalho['razao_social'],
@@ -381,8 +437,6 @@ final class Calculo
             ),
             'cargo'   => (string) $cargo,
         ];
-
-        return self::sha256($conteudo);
     }
 
     /**

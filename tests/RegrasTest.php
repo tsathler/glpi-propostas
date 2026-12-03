@@ -1,0 +1,78 @@
+<?php
+
+/**
+ * @license GPL-3.0-or-later https://www.gnu.org/licenses/gpl-3.0.html
+ */
+
+namespace GlpiPlugin\Propostas\Tests;
+
+use GlpiPlugin\Propostas\Regras;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+
+/**
+ * Regras que protegem o aceite: o que cada status permite, e o que o aceite e a dúvida exigem.
+ * Mudar uma regra destas sem querer (ex.: reabrir uma proposta aceita) faz um teste falhar.
+ */
+final class RegrasTest extends TestCase
+{
+    /**
+     * status => [editável, gerar link, reabrir, cancelar, responder (link no prazo), em aberto (expira)]
+     *
+     * @return array<string, array{string, bool, bool, bool, bool, bool, bool}>
+     */
+    public static function tabela(): array
+    {
+        return [
+            'rascunho'    => ['rascunho',    true,  true,  false, true,  false, false],
+            'enviada'     => ['enviada',     false, false, true,  true,  true,  true],
+            'visualizada' => ['visualizada', false, false, true,  true,  true,  true],
+            'duvida'      => ['duvida',      false, false, true,  true,  true,  true],
+            'aceita'      => ['aceita',      false, false, false, false, false, false],
+            'expirada'    => ['expirada',    false, false, true,  true,  false, false],
+            'cancelada'   => ['cancelada',   false, false, true,  false, false, false],
+        ];
+    }
+
+    #[DataProvider('tabela')]
+    public function testOQueCadaStatusPermite(string $status, bool $editavel, bool $gerar, bool $reabrir, bool $cancelar, bool $responder, bool $aberto): void
+    {
+        self::assertSame($editavel, Regras::editavel($status), 'editável');
+        self::assertSame($gerar, Regras::podeGerarLink($status), 'gerar link');
+        self::assertSame($reabrir, Regras::podeReabrir($status), 'reabrir');
+        self::assertSame($cancelar, Regras::podeCancelar($status), 'cancelar');
+        self::assertSame($responder, Regras::podeResponder($status, false), 'responder');
+        self::assertSame($aberto, Regras::emAberto($status), 'em aberto');
+    }
+
+    public function testLinkVencidoNaoRecebeResposta(): void
+    {
+        self::assertFalse(Regras::podeResponder('enviada', true));
+    }
+
+    public function testRespostaSoNaMesmaVersaoEMesmoLink(): void
+    {
+        self::assertTrue(Regras::mesmaVersaoRespondivel('enviada', false, 'abc', 'abc', 2, 2));
+        self::assertFalse(Regras::mesmaVersaoRespondivel('enviada', false, 'abc', 'xyz', 2, 2), 'link trocado');
+        self::assertFalse(Regras::mesmaVersaoRespondivel('enviada', false, 'abc', 'abc', 3, 2), 'versão reaberta');
+        self::assertFalse(Regras::mesmaVersaoRespondivel('aceita', false, 'abc', 'abc', 2, 2), 'já aceita');
+    }
+
+    public function testErrosDoAceite(): void
+    {
+        self::assertSame([], Regras::errosDoAceite('Maria Silva', '529.982.247-25', 'Diretora', true));
+        self::assertSame(
+            ['Informe o nome completo.', 'CPF inválido.', 'Informe o seu cargo na empresa.', 'Marque a declaração para confirmar o aceite.'],
+            Regras::errosDoAceite('Maria', '111.111.111-11', 'X', false)
+        );
+        self::assertContains('Informe o nome completo.', Regras::errosDoAceite('M S', '529.982.247-25', 'Diretora', true));
+    }
+
+    public function testErrosDaDuvida(): void
+    {
+        self::assertSame([], Regras::errosDaDuvida('Ana', 'Qual o prazo?'));
+        self::assertSame(['Informe o seu nome.', 'Escreva a sua dúvida.'], Regras::errosDaDuvida('Al', 'Oi'));
+        self::assertSame(['A dúvida pode ter até 3.000 caracteres.'], Regras::errosDaDuvida('Ana', str_repeat('a', 3001)));
+        self::assertSame([], Regras::errosDaDuvida('Ana', str_repeat('a', 3000)));
+    }
+}

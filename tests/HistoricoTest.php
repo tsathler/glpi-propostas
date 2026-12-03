@@ -20,4 +20,12 @@ final class HistoricoTest extends TestCase
         self::assertSame('', Historico::nomeDoLog(''));
         self::assertSame('', Historico::nomeDoLog('cron_expirar'));
     }
+
+    /** Alteração de um item, como aparece no histórico do modelo ou da proposta. */
+    public function testMudancaDeItem(): void
+    {
+        self::assertSame('Mensalidade — Preço: livre → minimo', Historico::mudancaDeItem('Mensalidade', 'Preço', 'livre', 'minimo'));
+        self::assertSame('Qtd.: 10 → 12', Historico::mudancaDeItem('', 'Qtd.', '10', '12'));
+        self::assertSame(255, mb_strlen(Historico::mudancaDeItem(str_repeat('á', 300), 'Qtd.', '1', '2')));
+    }
 }

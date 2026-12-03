@@ -115,14 +115,26 @@ class Resposta extends CommonGLPI
                 $cpf = Cpf::formatar((new GLPIKey())->decrypt($row['cpf_cifrado']) ?? '') ?: $cpf;
             }
             $aceite = $row['tipo'] === self::TIPO_ACEITE;
-            // Confere no formato em que o aceite foi gravado (1 = sem empresa/blocos/cargo).
+            // Confere no formato em que o aceite foi gravado (1 = sem empresa/blocos/cargo; 3 = com quem
+            // aceitou e a chave do GLPI).
             $confere = null;
             if ($aceite && (int) $row['versao'] === (int) $item->fields['versao']) {
                 $formato = (int) ($row['hash_formato'] ?? 1);
-                $confere = hash_equals(
-                    (string) $row['hash_valores'],
-                    $item->calcularHashValores($formato, (string) ($row['cargo'] ?? ''))
-                );
+                $quem = $formato >= 3 ? [
+                    'nome'    => (string) $row['nome'],
+                    'cpf'     => (string) ((new GLPIKey())->decrypt((string) $row['cpf_cifrado']) ?? ''),
+                    'momento' => (int) ($row['momento_aceite'] ?? 0),
+                ] : [];
+                try {
+                    $confere = hash_equals(
+                        (string) $row['hash_valores'],
+                        $item->calcularHashValores($formato, (string) ($row['cargo'] ?? ''), $quem)
+                    );
+                } catch (\RuntimeException) {
+                    // Sem a chave do GLPI não dá para conferir o formato 3: mostra "não confere" e
+                    // mantém a aba (os aceites dos formatos 1 e 2 continuam conferidos).
+                    $confere = false;
+                }
             }
             $linhas[] = [
                 'tipo'     => $aceite ? __('Aceite', 'propostas') : __('Dúvida', 'propostas'),

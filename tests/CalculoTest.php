@@ -158,7 +158,8 @@ final class CalculoTest extends TestCase
     public function testFormato2EDiferenteDoFormato1(): void
     {
         self::assertNotSame(self::HASH_EXEMPLO, self::HASH_EXEMPLO_FORMATO2);
-        self::assertSame(2, Calculo::HASH_FORMATO_ATUAL);
+        // Aceites novos usam o formato 3 (com chave secreta); os formatos 1 e 2 seguem conferidos.
+        self::assertSame(3, Calculo::HASH_FORMATO_ATUAL);
     }
 
     public function testFormato2IgnoraPontuacaoDoCnpj(): void
@@ -200,6 +201,46 @@ final class CalculoTest extends TestCase
         self::assertNotSame(self::HASH_EXEMPLO_FORMATO2, Calculo::hashValoresFormato2($cabecalho, $itens, $blocos, $cargo));
     }
 
+    /** @return array{nome: string, cpf: string, momento: int} */
+    private static function aceite(): array
+    {
+        return ['nome' => 'Maria Silva', 'cpf' => '52998224725', 'momento' => 1764512400];
+    }
+
+    public function testFormato3UsaAChaveSecreta(): void
+    {
+        $com_a = Calculo::hashValoresFormato3(self::cabecalhoFormato2(), self::itens(), self::blocos(), 'Diretora', self::aceite(), 'chave-a');
+        self::assertMatchesRegularExpression('/^[0-9a-f]{64}$/', $com_a);
+        self::assertSame($com_a, Calculo::hashValoresFormato3(self::cabecalhoFormato2(), self::itens(), self::blocos(), 'Diretora', self::aceite(), 'chave-a'));
+        // Sem a chave, quem edita o banco não consegue recalcular o código.
+        self::assertNotSame($com_a, Calculo::hashValoresFormato3(self::cabecalhoFormato2(), self::itens(), self::blocos(), 'Diretora', self::aceite(), 'chave-b'));
+        self::assertNotSame($com_a, Calculo::hashValoresFormato2(self::cabecalhoFormato2(), self::itens(), self::blocos(), 'Diretora'));
+    }
+
+    /** @return iterable<string, array{callable(array{nome: string, cpf: string, momento: int}): array{nome: string, cpf: string, momento: int}}> */
+    public static function alteracoesDoAceite(): iterable
+    {
+        yield 'nome'    => [static fn (array $a): array => ['nome' => 'Outra Pessoa'] + $a];
+        yield 'cpf'     => [static fn (array $a): array => ['cpf' => '11144477735'] + $a];
+        yield 'momento' => [static fn (array $a): array => ['momento' => $a['momento'] + 1] + $a];
+    }
+
+    #[DataProvider('alteracoesDoAceite')]
+    public function testFormato3MudaQuandoQuemAceitouMuda(callable $alterar): void
+    {
+        $original = Calculo::hashValoresFormato3(self::cabecalhoFormato2(), self::itens(), self::blocos(), 'Diretora', self::aceite(), 'k');
+        self::assertNotSame($original, Calculo::hashValoresFormato3(self::cabecalhoFormato2(), self::itens(), self::blocos(), 'Diretora', $alterar(self::aceite()), 'k'));
+    }
+
+    public function testFormato3IgnoraPontuacaoDoCpf(): void
+    {
+        $com_pontos = ['cpf' => '529.982.247-25'] + self::aceite();
+        self::assertSame(
+            Calculo::hashValoresFormato3(self::cabecalhoFormato2(), self::itens(), self::blocos(), 'Diretora', self::aceite(), 'k'),
+            Calculo::hashValoresFormato3(self::cabecalhoFormato2(), self::itens(), self::blocos(), 'Diretora', $com_pontos, 'k')
+        );
+    }
+
     public function testCodigo(): void
     {
         self::assertSame('63D4-6BC1-D754-06EE', Calculo::codigo(self::HASH_EXEMPLO));
@@ -221,6 +262,21 @@ final class CalculoTest extends TestCase
 
         self::assertSame(['id' => 7, 'comment' => 'nota interna', '_glpi_csrf_token' => 'x'], $input);
         self::assertSame(['name'], $ignorados, 'só avisa do que mudaria; o CNPJ igual e o campo desconhecido não contam');
+
+        [, $ignorados] = Calculo::filtrarTravada(['empresa_cnpj' => '11.222.333/0001-81'], $gravado, []);
+        self::assertSame([], $ignorados, 'CNPJ igual, só com pontuação, não é mudança');
+        [, $ignorados] = Calculo::filtrarTravada(['empresa_cnpj' => '11.222.333/0001-82'], $gravado, []);
+        self::assertSame(['empresa_cnpj'], $ignorados);
+    }
+
+    public function testDecimalSimples(): void
+    {
+        foreach (['0', '12', '1234.56', '-5', '-0.5', 3, 2.5] as $ok) {
+            self::assertTrue(Calculo::decimalSimples($ok), (string) $ok);
+        }
+        foreach (['1e3', '.5', '5.', '0x1A', ' 5', '1,5', 'abc', '--1', '+5', ''] as $ruim) {
+            self::assertFalse(Calculo::decimalSimples($ruim), $ruim);
+        }
     }
 
     public function testLembretes(): void

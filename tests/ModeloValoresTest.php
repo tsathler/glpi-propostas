@@ -67,15 +67,6 @@ final class ModeloValoresTest extends TestCase
         self::assertSame($esperado, Calculo::lerValor($entrada));
     }
 
-    public function testPercentual(): void
-    {
-        self::assertSame(5.0, Calculo::percentual('5'));
-        self::assertSame(5.5, Calculo::percentual('5,5'));
-        self::assertSame(100.0, Calculo::percentual('150'));
-        self::assertSame(0.0, Calculo::percentual('-3'));
-        self::assertSame(0.0, Calculo::percentual(''));
-    }
-
     public function testExibicao(): void
     {
         self::assertSame(Calculo::EXIBICAO_UNIDADE, Calculo::exibicaoValida('unidade'));
