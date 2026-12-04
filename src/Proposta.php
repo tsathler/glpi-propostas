@@ -265,7 +265,7 @@ class Proposta extends CommonDBTM
         'status', 'versao', 'token_hash', 'token_cifrado', 'token_expira',
         'link_gerado_em', 'lembrete_nao_vista', 'lembrete_vencendo',
         'data_emissao', // data do envio: posta ao gerar o link
-        'recusa_motivo', 'recusa_detalhe', 'users_id_recusa', 'recusa_em',
+        'plugin_propostas_motivorecusas_id', 'recusa_detalhe', 'users_id_recusa', 'recusa_em',
     ];
 
     public function prepareInputForAdd($input)
@@ -667,9 +667,9 @@ class Proposta extends CommonDBTM
             'reabrir_nova_versao' => !$this->isNewItem() && Regras::teveLink((string) $this->fields['status'], $this->fields['link_gerado_em'] ?? null),
             'pode_cancelar' => $pode_editar && $this->podeCancelar(),
             'pode_recusar'  => $pode_editar && $this->podeRecusar(),
-            'motivos_recusa' => Regras::MOTIVOS_RECUSA,
+            'motivos_recusa' => $this->podeRecusar() ? MotivoRecusa::ativos() : [],
             'recusa'        => ($this->fields['status'] ?? '') === self::STATUS_RECUSADA ? [
-                'motivo'  => Regras::MOTIVOS_RECUSA[(string) $this->fields['recusa_motivo']] ?? (string) $this->fields['recusa_motivo'],
+                'motivo'  => Dropdown::getDropdownName(MotivoRecusa::getTable(), (int) $this->fields['plugin_propostas_motivorecusas_id']),
                 'detalhe' => (string) $this->fields['recusa_detalhe'],
                 'usuario' => (int) $this->fields['users_id_recusa'] > 0 ? getUserName((int) $this->fields['users_id_recusa']) : '',
                 'data'    => $this->fields['recusa_em'],
@@ -1155,7 +1155,7 @@ class Proposta extends CommonDBTM
             'token_cifrado' => 'NULL',
             'token_expira'  => 'NULL',
             // A recusa era da versão anterior; o histórico guarda o que foi registrado.
-            'recusa_motivo'   => 'NULL',
+            'plugin_propostas_motivorecusas_id' => 0,
             'recusa_detalhe'  => 'NULL',
             'users_id_recusa' => 0,
             'recusa_em'       => 'NULL',
@@ -1227,9 +1227,9 @@ class Proposta extends CommonDBTM
      * O cliente disse "não" por fora (telefone, e-mail): Recusada, com o motivo. O link deixa de aceitar
      * respostas e a página pública avisa que a proposta foi encerrada.
      */
-    public function registrarRecusa(string $motivo, string $detalhe): bool
+    public function registrarRecusa(int $motivo, string $detalhe): bool
     {
-        if (!Regras::motivoRecusaValido($motivo)) {
+        if (!MotivoRecusa::valido($motivo)) {
             Session::addMessageAfterRedirect(htmlescape(__('Escolha o motivo da recusa na lista.', 'propostas')), false, ERROR);
             return false;
         }
@@ -1237,7 +1237,7 @@ class Proposta extends CommonDBTM
         return $this->comTrava(fn (): bool => $this->registrarRecusaTravado($motivo, Regras::normalizarDetalheRecusa($detalhe)));
     }
 
-    private function registrarRecusaTravado(string $motivo, string $detalhe): bool
+    private function registrarRecusaTravado(int $motivo, string $detalhe): bool
     {
         if (!$this->podeRecusar()) {
             $this->avisarStatusMudou();
@@ -1250,7 +1250,7 @@ class Proposta extends CommonDBTM
             // O hash fica, para a página pública achar a proposta e dizer que foi encerrada; sem o
             // token cifrado, o formulário não oferece mais o link para copiar.
             'token_cifrado'   => 'NULL',
-            'recusa_motivo'   => $motivo,
+            'plugin_propostas_motivorecusas_id' => $motivo,
             'recusa_detalhe'  => $detalhe === '' ? 'NULL' : $detalhe,
             'users_id_recusa' => (int) Session::getLoginUserID(),
             'recusa_em'       => date('Y-m-d H:i:s'),
@@ -1260,7 +1260,7 @@ class Proposta extends CommonDBTM
         }
 
         $titulo = sprintf('Proposta nº %s (versão %d) recusada pelo cliente.', htmlescape($this->getNumero()), (int) $this->fields['versao']);
-        $motivo_html = htmlescape('Motivo: ' . Regras::MOTIVOS_RECUSA[$motivo] . '.' . ($detalhe === '' ? '' : ' Detalhe: ' . $detalhe));
+        $motivo_html = htmlescape('Motivo: ' . Dropdown::getDropdownName(MotivoRecusa::getTable(), $motivo) . '.' . ($detalhe === '' ? '' : ' Detalhe: ' . $detalhe));
         $this->adicionarAcompanhamento('<p><strong>' . $titulo . '</strong> ' . $motivo_html . '</p><p>O link deixou de aceitar respostas.</p>');
         if (!$this->fecharChamado('<p>' . $titulo . ' ' . $motivo_html . '</p>')) {
             Session::addMessageAfterRedirect(htmlescape(__('A recusa foi registrada, mas o chamado vinculado não pôde ser fechado. Feche-o à mão.', 'propostas')), false, WARNING);
@@ -2035,7 +2035,7 @@ class Proposta extends CommonDBTM
         $tab[] = ['id' => 31, 'table' => self::getTable(), 'field' => 'condicoes', 'name' => __('Condições comerciais', 'propostas'), 'datatype' => 'text', 'nosearch' => true, 'nodisplay' => true, 'massiveaction' => false];
         $tab[] = ['id' => 32, 'table' => self::getTable(), 'field' => 'exibicao', 'name' => __('Valores na página do cliente', 'propostas'), 'datatype' => 'string', 'nosearch' => true, 'nodisplay' => true, 'massiveaction' => false];
         // Com opção de busca, a mudança entra no histórico da proposta (o GLPI só registra campos com opção).
-        $tab[] = ['id' => 33, 'table' => self::getTable(), 'field' => 'recusa_motivo', 'name' => __('Motivo da recusa', 'propostas'), 'datatype' => 'specific', 'searchtype' => ['equals', 'notequals'], 'massiveaction' => false];
+        $tab[] = ['id' => 33, 'table' => MotivoRecusa::getTable(), 'field' => 'name', 'name' => __('Motivo da recusa', 'propostas'), 'datatype' => 'dropdown', 'massiveaction' => false];
         $tab[] = ['id' => 34, 'table' => self::getTable(), 'field' => 'recusa_detalhe', 'name' => __('Detalhe da recusa', 'propostas'), 'datatype' => 'string', 'massiveaction' => false];
 
         return $tab;
@@ -2048,9 +2048,6 @@ class Proposta extends CommonDBTM
         }
         if ($field === 'status') {
             return htmlescape(self::getStatusList()[$values[$field]] ?? (string) $values[$field]);
-        }
-        if ($field === 'recusa_motivo') {
-            return htmlescape(Regras::MOTIVOS_RECUSA[(string) $values[$field]] ?? (string) $values[$field]);
         }
 
         return parent::getSpecificValueToDisplay($field, $values, $options);
@@ -2065,10 +2062,6 @@ class Proposta extends CommonDBTM
         if ($field === 'status') {
             $options['value'] = $values[$field];
             return Dropdown::showFromArray($name, self::getStatusList(), $options);
-        }
-        if ($field === 'recusa_motivo') {
-            $options['value'] = $values[$field];
-            return Dropdown::showFromArray($name, Regras::MOTIVOS_RECUSA, $options);
         }
 
         return parent::getSpecificValueToSelect($field, $name, $values, $options);

@@ -5,6 +5,14 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Unreleased]
 
+## [1.18.0] - 2026-12-04
+
+### Changed
+
+- **Motivos da recusa editáveis:** a lista sai do código e vai para **Configurar > Listas suspensas > Motivos da recusa**. Quem gerencia modelos e blocos inclui, renomeia e desativa motivos; o formulário de recusa oferece só os ativos, e o relatório mostra o nome atual. Motivo já usado em proposta não pode ser excluído (desative-o).
+- A pesquisa "Motivo da recusa" passa a ser uma lista suspensa com os motivos cadastrados.
+- Banco: tabela nova `glpi_plugin_propostas_motivorecusas`, criada com os quatro motivos da 1.17.0. A coluna `recusa_motivo` das propostas vira `plugin_propostas_motivorecusas_id`; as recusas já registradas mantêm o motivo.
+
 ## [1.17.0] - 2026-12-04
 
 ### Added
@@ -522,7 +530,8 @@ Primeira versão publicada. Reúne o que foi desenvolvido nas versões 0.x (abai
 - Depois de criar uma proposta, o GLPI volta para ela, independentemente da preferência "voltar ao item criado".
 - Reinstalar (`plugin:install --force`) falhava com "Duplicate entry" em `glpi_profilerights`. Agora o direito só é criado na primeira instalação e os ajustes feitos nos perfis são mantidos.
 
-[Unreleased]: https://github.com/tsathler/glpi-propostas/compare/v1.17.0...HEAD
+[Unreleased]: https://github.com/tsathler/glpi-propostas/compare/v1.18.0...HEAD
+[1.18.0]: https://github.com/tsathler/glpi-propostas/compare/v1.17.0...v1.18.0
 [1.17.0]: https://github.com/tsathler/glpi-propostas/compare/v1.16.0...v1.17.0
 [1.16.0]: https://github.com/tsathler/glpi-propostas/compare/v1.15.0...v1.16.0
 [1.15.0]: https://github.com/tsathler/glpi-propostas/compare/v1.14.0...v1.15.0

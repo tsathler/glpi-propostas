@@ -396,13 +396,55 @@ function plugin_propostas_install(): bool
     $migration->addField($table, 'valor_modelo', 'decimal(20,4) DEFAULT NULL', ['after' => 'regra_preco']);
     $migration->migrationOneTable($table);
 
-    // 1.17.0: recusa registrada pelo consultor (o cliente disse "não" por fora): motivo, detalhe, quem e quando.
+    // 1.17.0: recusa registrada pelo consultor (o cliente disse "não" por fora): detalhe, quem e quando.
+    // O motivo era um código fixo (recusa_motivo); na 1.18.0 vira a lista editável abaixo.
     $table = 'glpi_plugin_propostas_propostas';
-    $migration->addField($table, 'recusa_motivo', 'varchar(20) DEFAULT NULL', ['after' => 'lembrete_vencendo']);
-    $migration->addField($table, 'recusa_detalhe', 'varchar(255) DEFAULT NULL', ['after' => 'recusa_motivo']);
+    $migration->addField($table, 'recusa_detalhe', 'varchar(255) DEFAULT NULL', ['after' => 'lembrete_vencendo']);
     $migration->addField($table, 'users_id_recusa', 'fkey', ['after' => 'recusa_detalhe']);
     $migration->addField($table, 'recusa_em', 'timestamp', ['after' => 'users_id_recusa']);
     $migration->migrationOneTable($table);
+
+    // 1.18.0: motivos da recusa numa lista editável (Configurar > Listas suspensas), começando pelos quatro da 1.17.0.
+    $motivos_1_17 = [
+        'preco'       => 'Preço',
+        'concorrente' => 'Fechou com outro fornecedor',
+        'desistiu'    => 'Desistiu ou não tem mais interesse',
+        'outro'       => 'Outro',
+    ];
+    $table = 'glpi_plugin_propostas_motivorecusas';
+    if (!$DB->tableExists($table)) {
+        $DB->doQuery("CREATE TABLE `{$table}` (
+            `id`            INT {$sign} NOT NULL AUTO_INCREMENT,
+            `name`          VARCHAR(255) DEFAULT NULL,
+            `comment`       TEXT,
+            `is_active`     TINYINT NOT NULL DEFAULT 1,
+            `date_mod`      TIMESTAMP NULL DEFAULT NULL,
+            `date_creation` TIMESTAMP NULL DEFAULT NULL,
+            PRIMARY KEY (`id`),
+            KEY `name` (`name`),
+            KEY `is_active` (`is_active`)
+        ) ENGINE=InnoDB DEFAULT CHARSET={$charset} COLLATE={$collation} ROW_FORMAT=DYNAMIC");
+        $agora = date('Y-m-d H:i:s');
+        foreach ($motivos_1_17 as $nome) {
+            $DB->insert($table, ['name' => $nome, 'is_active' => 1, 'date_mod' => $agora, 'date_creation' => $agora]);
+        }
+    }
+    $tabela_motivos = $table;
+    $table = 'glpi_plugin_propostas_propostas';
+    $migration->addField($table, 'plugin_propostas_motivorecusas_id', 'fkey', ['after' => 'lembrete_vencendo']);
+    $migration->addKey($table, 'plugin_propostas_motivorecusas_id');
+    $migration->migrationOneTable($table);
+    // Quem vem da 1.17.0: o código gravado vira o id do motivo de mesmo nome; depois a coluna antiga sai.
+    if ($DB->fieldExists($table, 'recusa_motivo')) {
+        foreach ($motivos_1_17 as $codigo => $nome) {
+            $motivo = $DB->request(['SELECT' => ['id'], 'FROM' => $tabela_motivos, 'WHERE' => ['name' => $nome], 'ORDER' => 'id', 'LIMIT' => 1])->current();
+            if ($motivo !== null) {
+                $DB->update($table, ['plugin_propostas_motivorecusas_id' => (int) $motivo['id']], ['recusa_motivo' => $codigo]);
+            }
+        }
+        $migration->dropField($table, 'recusa_motivo');
+        $migration->migrationOneTable($table);
+    }
 
     // Colunas padrão das listas, só se a lista ainda não tiver nenhuma.
     // Números = ids do rawSearchOptions() de cada classe.
@@ -509,6 +551,7 @@ function plugin_propostas_uninstall(): bool
         'glpi_plugin_propostas_respostas',
         'glpi_plugin_propostas_propostaitems',
         'glpi_plugin_propostas_propostas',
+        'glpi_plugin_propostas_motivorecusas',
     ];
     foreach ($tabelas as $table) {
         if ($DB->tableExists($table)) {
@@ -517,7 +560,7 @@ function plugin_propostas_uninstall(): bool
     }
 
     $itemtypes = array_map(static fn (string $c): string => 'GlpiPlugin\\Propostas\\' . $c, [
-        'Proposta', 'PropostaItem', 'PropostaBloco', 'Modelo', 'ModeloItem', 'ModeloBloco', 'Bloco',
+        'Proposta', 'PropostaItem', 'PropostaBloco', 'Modelo', 'ModeloItem', 'ModeloBloco', 'Bloco', 'MotivoRecusa',
     ]);
     $DB->delete('glpi_displaypreferences', ['itemtype' => $itemtypes]);
     $DB->delete('glpi_logs', ['itemtype' => $itemtypes]);
@@ -554,6 +597,16 @@ function plugin_propostas_uninstall(): bool
     @rmdir(GLPI_PLUGIN_DOC_DIR . '/propostas');
 
     return true;
+}
+
+/**
+ * Listas do plugin em Configurar > Listas suspensas.
+ *
+ * @return array<class-string, string>
+ */
+function plugin_propostas_getDropdown(): array
+{
+    return [GlpiPlugin\Propostas\MotivoRecusa::class => GlpiPlugin\Propostas\MotivoRecusa::getTypeName(2)];
 }
 
 /**

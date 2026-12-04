@@ -47,17 +47,6 @@ final class RegrasTest extends TestCase
         }
     }
 
-    public function testMotivoDaRecusaSoDaLista(): void
-    {
-        self::assertSame(['preco', 'concorrente', 'desistiu', 'outro'], array_keys(Regras::MOTIVOS_RECUSA));
-        foreach (array_keys(Regras::MOTIVOS_RECUSA) as $motivo) {
-            self::assertTrue(Regras::motivoRecusaValido($motivo), $motivo);
-        }
-        foreach (['', 'PRECO', 'preco ', 'qualquer'] as $motivo) {
-            self::assertFalse(Regras::motivoRecusaValido($motivo), $motivo);
-        }
-    }
-
     public function testDetalheDaRecusaNormalizadoECortadoEm255(): void
     {
         self::assertSame('Achou caro demais', Regras::normalizarDetalheRecusa("  Achou\u{200B} caro\n\tdemais\u{0007} "));

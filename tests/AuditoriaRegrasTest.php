@@ -29,7 +29,7 @@ final class AuditoriaRegrasTest extends TestCase
     private const CAMPOS_INTERNOS = [
         'status', 'versao', 'token_hash', 'token_cifrado', 'token_expira',
         'link_gerado_em', 'lembrete_nao_vista', 'lembrete_vencendo', 'data_emissao',
-        'recusa_motivo', 'recusa_detalhe', 'users_id_recusa', 'recusa_em',
+        'plugin_propostas_motivorecusas_id', 'recusa_detalhe', 'users_id_recusa', 'recusa_em',
     ];
 
     /** @return array<string, array{string}> */

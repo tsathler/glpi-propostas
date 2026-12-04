@@ -561,10 +561,10 @@
                      <div class="row g-2 align-items-end">
                         <div class="col-md-4">
                            <label class="form-label" for="propostas-recusa-motivo">{{ __('Motivo da recusa', 'propostas') }}</label>
-                           <select class="form-select" name="recusa_motivo" id="propostas-recusa-motivo">
+                           <select class="form-select" name="plugin_propostas_motivorecusas_id" id="propostas-recusa-motivo">
                               <option value="">-----</option>
-                              {% for valor, rotulo in motivos_recusa %}
-                                 <option value="{{ valor }}">{{ rotulo }}</option>
+                              {% for id, nome in motivos_recusa %}
+                                 <option value="{{ id }}">{{ nome }}</option>
                               {% endfor %}
                            </select>
                         </div>
