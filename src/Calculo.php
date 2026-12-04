@@ -352,6 +352,11 @@ final class Calculo
             return $texto;
         }
         if (str_contains($texto, ',')) {
+            // Com ponto e vírgula, o ponto só vale como milhar em grupos de 3 ("1.5,00" segue como veio).
+            if (str_contains($texto, '.') && preg_match('/^[1-9]\d{0,2}(\.\d{3})+,\d*$/', $texto) !== 1) {
+                return $texto;
+            }
+
             return str_replace(['.', ','], ['', '.'], $texto);
         }
         if (preg_match('/^[1-9]\d{0,2}(\.\d{3})+$/', $texto) === 1) {

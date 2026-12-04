@@ -140,6 +140,9 @@ final class AuditoriaCalculoTest extends TestCase
             'vazio'               => ['', ''],
             'expoente intacto'    => ['1e3', '1e3'],
             'texto intacto'       => ['abc', 'abc'],
+            'ponto solto com vírgula' => ['1.5,00', '1.5,00'],
+            'ponto solto 2'       => ['0.5,5', '0.5,5'],
+            'milhar e vírgula'    => ['12.000.000,50', '12000000.50'],
         ];
     }
 
