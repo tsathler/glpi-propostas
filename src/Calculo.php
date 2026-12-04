@@ -83,7 +83,7 @@ final class Calculo
         return [$input, $ignorados];
     }
 
-    /** A tela manda o CNPJ formatado; o gravado é só dígitos. */
+    /** A tela e o banco têm o CNPJ formatado, mas a pontuação pode variar: compara só os dígitos e letras. */
     private static function valorDoCampo(string|int $campo, mixed $valor): string
     {
         return $campo === 'empresa_cnpj' ? Cnpj::normalizar((string) $valor) : (string) $valor;

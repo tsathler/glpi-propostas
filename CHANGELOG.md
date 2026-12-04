@@ -5,6 +5,31 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Unreleased]
 
+## [1.16.0] - 2026-12-04
+
+### Added
+
+- **Ordem dos textos do modelo:** a aba "Blocos de texto" do modelo deixa mudar a ordem de cada texto na própria lista; antes só dava para remover e incluir de novo.
+
+### Changed
+
+- **Níveis de leitura:** "Ler da equipe" e "Ler todas" não dizem mais "ler e agir"; alterar, criar e apagar continuam dependendo dos outros direitos.
+- **Ação em massa Consultor:** o menu lista só os consultores que o usuário pode escolher (o mesmo do formulário), em vez de todos os usuários.
+- **Consultor recusado:** quem tem "Ler todas" recebe a mensagem certa (o consultor precisa estar numa equipe).
+
+### Fixed
+
+- **Validade na tela:** os campos de validade da proposta e do modelo têm o máximo de 365 dias, o mesmo do servidor.
+- **Textos do modelo:** o menu de inclusão não lista mais textos de entidades filhas, que o servidor recusava; texto inativo é recusado também num POST direto.
+- **Validade vinda do modelo:** a criação confere a validade depois de aplicar a do modelo (um modelo antigo com mais de 365 dias criava a proposta assim).
+- **Descrição do item:** a descrição não pode ficar vazia também ao editar um item.
+- **Nome do modelo:** o modelo exige nome, que entra no nome automático da proposta.
+- **Chamado que não fecha:** quando o GLPI recusa fechar o chamado da proposta (aceite, expiração ou cancelamento), o chamado recebe um acompanhamento privado pedindo para fechar à mão, e o cancelamento mostra um aviso; antes ficava só no log do plugin.
+
+### Security
+
+- **Pedidos de apoio da página do cliente:** o token anti-falsificação e a confirmação de "visto" têm limite por IP (300 por hora, separado do limite de envios); o token não é mais entregue para link vencido.
+
 ## [1.15.0] - 2026-12-04
 
 ### Added
@@ -480,7 +505,8 @@ Primeira versão publicada. Reúne o que foi desenvolvido nas versões 0.x (abai
 - Depois de criar uma proposta, o GLPI volta para ela, independentemente da preferência "voltar ao item criado".
 - Reinstalar (`plugin:install --force`) falhava com "Duplicate entry" em `glpi_profilerights`. Agora o direito só é criado na primeira instalação e os ajustes feitos nos perfis são mantidos.
 
-[Unreleased]: https://github.com/tsathler/glpi-propostas/compare/v1.15.0...HEAD
+[Unreleased]: https://github.com/tsathler/glpi-propostas/compare/v1.16.0...HEAD
+[1.16.0]: https://github.com/tsathler/glpi-propostas/compare/v1.15.0...v1.16.0
 [1.15.0]: https://github.com/tsathler/glpi-propostas/compare/v1.14.0...v1.15.0
 [1.14.0]: https://github.com/tsathler/glpi-propostas/compare/v1.13.1...v1.14.0
 [1.13.1]: https://github.com/tsathler/glpi-propostas/compare/v1.13.0...v1.13.1

@@ -55,20 +55,25 @@ class Modelo extends CommonDBTM
 
     public function prepareInputForAdd($input)
     {
-        return $this->normalizarInput($input);
+        return $this->normalizarInput($input, true);
     }
 
     public function prepareInputForUpdate($input)
     {
-        return $this->normalizarInput($input);
+        return $this->normalizarInput($input, false);
     }
 
     /**
      * @param array<string, mixed> $input
      * @return array<string, mixed>|false
      */
-    private function normalizarInput(array $input): array|false
+    private function normalizarInput(array $input, bool $is_add): array|false
     {
+        // O nome do modelo entra no nome automático da proposta.
+        if (($is_add || array_key_exists('name', $input)) && trim(is_string($input['name'] ?? null) ? $input['name'] : '') === '') {
+            Session::addMessageAfterRedirect(htmlescape(__('Informe o nome do modelo.', 'propostas')), false, ERROR);
+            return false;
+        }
         if (!Proposta::conferirValidade($input)) {
             return false;
         }
