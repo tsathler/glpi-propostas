@@ -29,6 +29,7 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 - **Data do aceite:** a aba Respostas, a página do cliente e o relatório mostram o momento do aceite que o código de verificação protege; antes mostravam a data de criação da linha, que quem altera o banco podia mudar sem a aba deixar de mostrar "Confere".
 - **Título no e-mail:** o título da proposta vai para as notificações sem `<` e `>`, como o nome e a mensagem do cliente.
+- **Texto padrão do modelo:** o vínculo entre um modelo e um texto padrão não aceita mais trocar o texto por um POST direto (a troca pulava a checagem de entidade da inclusão); para trocar, remova e inclua.
 
 ## [1.14.0] - 2026-12-03
 

@@ -49,6 +49,22 @@ final class Regras
         return $link_gerado_em !== null && $link_gerado_em !== '';
     }
 
+    /**
+     * O POST de um vínculo modelo/texto padrão tenta trocar o texto? A troca pularia a checagem de entidade
+     * da inclusão; trocar é remover e incluir. Valor em lista conta como troca.
+     *
+     * @param array<string, mixed> $input
+     */
+    public static function trocaDeBloco(array $input, int $blocos_id_atual): bool
+    {
+        if (!array_key_exists('plugin_propostas_blocos_id', $input)) {
+            return false;
+        }
+        $novo = $input['plugin_propostas_blocos_id'];
+
+        return !is_scalar($novo) || (int) $novo !== $blocos_id_atual;
+    }
+
     /** Rascunho reaberto guarda a data do link da versão anterior; cancelado sem ser enviado de novo, perde a data. */
     public static function cancelamentoApagaLink(string $status): bool
     {

@@ -145,4 +145,12 @@ final class RegrasTest extends TestCase
         self::assertSame(['A dúvida pode ter até 3.000 caracteres.'], Regras::errosDaDuvida('Ana', str_repeat('a', 3001)));
         self::assertSame([], Regras::errosDaDuvida('Ana', str_repeat('a', 3000)));
     }
+
+    public function testTrocaDeBlocoNoVinculoDoModelo(): void
+    {
+        self::assertFalse(Regras::trocaDeBloco([], 5));
+        self::assertFalse(Regras::trocaDeBloco(['plugin_propostas_blocos_id' => '5'], 5));
+        self::assertTrue(Regras::trocaDeBloco(['plugin_propostas_blocos_id' => '6'], 5));
+        self::assertTrue(Regras::trocaDeBloco(['plugin_propostas_blocos_id' => ['6']], 5), 'lista conta como troca');
+    }
 }
