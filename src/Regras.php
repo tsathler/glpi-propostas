@@ -39,14 +39,38 @@ final class Regras
         return in_array($status, [...self::STATUS_EM_ABERTO, self::STATUS_EXPIRADA, self::STATUS_CANCELADA], true);
     }
 
-    /** Cancelada sem data de link nem chamado nunca foi enviada: reabri-la é edição, não nova versão. O chamado conta porque propostas antigas, sem a data, só ganharam chamado ao gerar o link. */
-    public static function teveLink(string $status, ?string $link_gerado_em, int $tickets_id): bool
+    /** Cancelada sem data de link nunca foi enviada: reabri-la é edição, não nova versão. O chamado não conta: pode ter sido vinculado à mão no rascunho. */
+    public static function teveLink(string $status, ?string $link_gerado_em): bool
     {
         if ($status !== self::STATUS_CANCELADA) {
             return true;
         }
 
-        return ($link_gerado_em !== null && $link_gerado_em !== '') || $tickets_id > 0;
+        return $link_gerado_em !== null && $link_gerado_em !== '';
+    }
+
+    /**
+     * O POST de um vínculo modelo/texto padrão tenta trocar o texto ou o modelo? A troca pularia as checagens
+     * de entidade e de duplicado da inclusão; só a ordem muda, trocar é remover e incluir. Lista conta como troca.
+     *
+     * @param array<string, mixed> $input
+     * @param array<string, int>   $atual valores gravados dos campos que não podem mudar
+     */
+    public static function trocaDeVinculo(array $input, array $atual): bool
+    {
+        foreach ($atual as $campo => $valor) {
+            if (array_key_exists($campo, $input) && (!is_scalar($input[$campo]) || (int) $input[$campo] !== $valor)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** Rascunho reaberto guarda a data do link da versão anterior; cancelado sem ser enviado de novo, perde a data. */
+    public static function cancelamentoApagaLink(string $status): bool
+    {
+        return $status === self::STATUS_RASCUNHO;
     }
 
     public static function podeCancelar(string $status): bool
@@ -74,7 +98,11 @@ final class Regras
      */
     public static function camposLivresTravada(string $status): array
     {
-        $campos = ['id', 'comment', 'users_id_consultor'];
+        $campos = ['id', 'comment'];
+        // Depois do aceite, a venda não muda de consultor (decisão do comercial, 03/12/2026).
+        if ($status !== self::STATUS_ACEITA) {
+            $campos[] = 'users_id_consultor';
+        }
         if (self::emAberto($status)) {
             $campos[] = 'tickets_id';
         }
@@ -157,7 +185,8 @@ final class Regras
     public static function normalizarNome(string $nome): string
     {
         // mb_scrub antes dos preg_replace com /u, que devolvem null para UTF-8 inválido.
-        $nome = preg_replace(['/\p{Cf}/u', '/\p{Cc}/u', '/\s+/u'], ['', ' ', ' '], mb_scrub($nome, 'UTF-8')) ?? '';
+        // Os preenchimentos Hangul e o braile em branco parecem espaço, mas não são \s nem \p{Cf}.
+        $nome = preg_replace(['/[\p{Cf}\x{115F}\x{1160}\x{3164}\x{FFA0}\x{2800}]/u', '/\p{Cc}/u', '/\s+/u'], ['', ' ', ' '], mb_scrub($nome, 'UTF-8')) ?? '';
 
         return mb_substr(trim($nome), 0, 255);
     }

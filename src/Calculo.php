@@ -16,32 +16,46 @@ final class Calculo
     /** Limite do valor digitado: cabe em DECIMAL(20,4) com folga. */
     public const VALOR_MAXIMO = 1e15;
 
+    /** Limite da quantidade: cabe em DECIMAL(15,2) com folga (acima disso o banco recusa e a tela dá erro). */
+    public const QUANTIDADE_MAXIMA = 1e12;
+
     public const TIPO_RECORRENTE = 'recorrente';
     public const TIPO_PONTUAL    = 'pontual';
 
     /**
-     * Quantidade x valor unitário, menos o desconto, arredondado a 2 casas.
+     * Arredonda metade para cima pelo valor decimal: 8,45 × 10% = 0,845 vira 0,85. O float guarda 0,8449999…,
+     * e o round() do PHP 8.4 arredonda esse número exato para baixo; o primeiro round descarta o resíduo.
      */
-    public static function subtotal(float|int|string $quantidade, float|int|string $valor_unitario, float|int|string $desconto_pct): float
+    public static function arredondar(float $valor, int $casas = 2): float
     {
-        $bruto = (float) $quantidade * (float) $valor_unitario;
+        return round(round($valor, 8), $casas);
+    }
 
-        return round($bruto * (1 - ((float) $desconto_pct / 100)), 2);
+    /**
+     * Quantidade x valor unitário, menos o desconto, arredondado a 2 casas.
+     * $legado: o arredondamento antigo (meio centavo às vezes para baixo), usado só para conferir os
+     * códigos dos aceites nos formatos 1 a 3.
+     */
+    public static function subtotal(float|int|string $quantidade, float|int|string $valor_unitario, float|int|string $desconto_pct, bool $legado = false): float
+    {
+        $valor = (float) $quantidade * (float) $valor_unitario * (1 - ((float) $desconto_pct / 100));
+
+        return $legado ? round($valor, 2) : self::arredondar($valor);
     }
 
     /**
      * @param iterable<array{tipo: string, quantidade: mixed, valor_unitario: mixed, desconto_pct: mixed}> $itens
      * @return array{recorrente: float, pontual: float}
      */
-    public static function totais(iterable $itens): array
+    public static function totais(iterable $itens, bool $legado = false): array
     {
         $totais = [self::TIPO_RECORRENTE => 0.0, self::TIPO_PONTUAL => 0.0];
         foreach ($itens as $item) {
             $totais[$item['tipo']] = ($totais[$item['tipo']] ?? 0.0)
-                + self::subtotal($item['quantidade'], $item['valor_unitario'], $item['desconto_pct']);
+                + self::subtotal($item['quantidade'], $item['valor_unitario'], $item['desconto_pct'], $legado);
         }
 
-        return array_map(static fn (float $v): float => round($v, 2), $totais);
+        return array_map(static fn (float $v): float => $legado ? round($v, 2) : self::arredondar($v), $totais);
     }
 
     /**
@@ -94,7 +108,7 @@ final class Calculo
     public static function errosDoItem(array $input, bool $is_add): array
     {
         $erros = [];
-        if (isset($input['quantidade']) && (!self::decimalSimples($input['quantidade']) || round((float) $input['quantidade'], 2) <= 0)) {
+        if (isset($input['quantidade']) && (!self::decimalSimples($input['quantidade']) || round((float) $input['quantidade'], 2) <= 0 || (float) $input['quantidade'] >= self::QUANTIDADE_MAXIMA)) {
             $erros[] = 'quantidade';
         }
         if (isset($input['valor_unitario']) && (!self::decimalSimples($input['valor_unitario']) || $input['valor_unitario'] < 0 || (float) $input['valor_unitario'] >= self::VALOR_MAXIMO)) {
@@ -265,7 +279,7 @@ final class Calculo
      */
     public static function precoUnitarioFinal(mixed $valor_unitario, mixed $desconto_pct): float
     {
-        return round((float) $valor_unitario * (1 - (float) $desconto_pct / 100), self::casasDecimais($valor_unitario));
+        return self::arredondar((float) $valor_unitario * (1 - (float) $desconto_pct / 100), self::casasDecimais($valor_unitario));
     }
 
     /** "R$ 1.234,50" ou "R$ 0,0125": formato brasileiro, com as casas do próprio preço. */
@@ -309,6 +323,10 @@ final class Calculo
         if (is_int($valor) || is_float($valor)) {
             return $valor >= 0 ? (float) $valor : null;
         }
+        // Campo mandado como lista (campo[]=...) não é valor.
+        if (!is_scalar($valor) && $valor !== null) {
+            return null;
+        }
         $texto = self::normalizarNumero((string) $valor);
         if ($texto === '') {
             return null;
@@ -334,6 +352,11 @@ final class Calculo
             return $texto;
         }
         if (str_contains($texto, ',')) {
+            // Com ponto e vírgula, o ponto só vale como milhar em grupos de 3 ("1.5,00" segue como veio).
+            if (str_contains($texto, '.') && preg_match('/^[1-9]\d{0,2}(\.\d{3})+,\d*$/', $texto) !== 1) {
+                return $texto;
+            }
+
             return str_replace(['.', ','], ['', '.'], $texto);
         }
         if (preg_match('/^[1-9]\d{0,2}(\.\d{3})+$/', $texto) === 1) {
@@ -341,6 +364,33 @@ final class Calculo
         }
 
         return $texto;
+    }
+
+    /**
+     * Quantidade, valor e desconto digitados na tentativa de criação que falhou, por id do item do modelo,
+     * para a tela voltar com eles. Só chaves inteiras positivas e valores simples, em texto.
+     *
+     * @param array<string, mixed> $input
+     * @return array{quantidades: array<int, string>, valores: array<int, string>, descontos: array<int, string>}
+     */
+    public static function digitadosDaTentativa(array $input): array
+    {
+        $ler = static function (mixed $lista): array {
+            $saida = [];
+            foreach (is_array($lista) ? $lista : [] as $id => $valor) {
+                if (is_scalar($valor) && preg_match('/^[1-9]\d*$/', (string) $id) === 1) {
+                    $saida[(int) $id] = (string) $valor;
+                }
+            }
+
+            return $saida;
+        };
+
+        return [
+            'quantidades' => $ler($input['_modelo_quantidades'] ?? null),
+            'valores'     => $ler($input['_modelo_valores'] ?? null),
+            'descontos'   => $ler($input['_modelo_descontos'] ?? null),
+        ];
     }
 
     /**
@@ -352,9 +402,10 @@ final class Calculo
      * @param list<array<string, mixed>> $itens_modelo linhas de ModeloItem (com id)
      * @param array<int|string, mixed> $valores valor digitado por id do item do modelo
      * @param array<int|string, mixed> $descontos desconto (%) digitado por id do item do modelo
+     * @param array<int|string, mixed> $quantidades quantidade digitada por id do item do modelo (maior que zero)
      * @return list<array<string, mixed>>
      */
-    public static function itensDaCopia(array $itens_modelo, array $valores, array $descontos = []): array
+    public static function itensDaCopia(array $itens_modelo, array $valores, array $descontos = [], array $quantidades = []): array
     {
         // Os campos do quadro são numéricos: o navegador manda ponto decimal ("1.125" é 1,125). Só
         // texto com vírgula passa pela leitura brasileira (ponto de milhar).
@@ -380,6 +431,11 @@ final class Calculo
             if ($desconto !== null) {
                 $item['desconto_pct'] = round(min(100.0, $desconto), 2);
             }
+            // Quantidade vale para qualquer regra de preço (a matrícula é travada, mas a empresa pode querer várias).
+            $quantidade = $ler($quantidades[$id] ?? null);
+            if ($quantidade !== null && round($quantidade, 2) > 0 && $quantidade < self::QUANTIDADE_MAXIMA) {
+                $item['quantidade'] = round($quantidade, 2);
+            }
             $copia[] = $item;
         }
 
@@ -397,8 +453,8 @@ final class Calculo
         return $partes === [] ? 'Proposta' : mb_substr(implode(' – ', $partes), 0, 255);
     }
 
-    /** Formato do hash gravado nos aceites novos. Os formatos 1 e 2 continuam valendo para os antigos. */
-    public const HASH_FORMATO_ATUAL = 3;
+    /** Formato do código gravado nos aceites novos. Os formatos 1 a 3 continuam valendo para os antigos. */
+    public const HASH_FORMATO_ATUAL = 4;
 
     /**
      * SHA-256 do que o cliente aceita, no formato 1 (aceites da versão 1.0.0).
@@ -408,7 +464,7 @@ final class Calculo
      */
     public static function hashValores(array $cabecalho, array $itens): string
     {
-        return self::sha256(self::conteudoFormato1($cabecalho, $itens));
+        return self::sha256(self::conteudoFormato1($cabecalho, $itens, true));
     }
 
     /**
@@ -421,7 +477,7 @@ final class Calculo
      */
     public static function hashValoresFormato2(array $cabecalho, array $itens, array $blocos, string $cargo): string
     {
-        return self::sha256(self::conteudoFormato2($cabecalho, $itens, $blocos, $cargo));
+        return self::sha256(self::conteudoFormato2($cabecalho, $itens, $blocos, $cargo, true));
     }
 
     /**
@@ -437,13 +493,38 @@ final class Calculo
      */
     public static function hashValoresFormato3(array $cabecalho, array $itens, array $blocos, string $cargo, array $aceite, string $chave): string
     {
-        $base = self::conteudoFormato2($cabecalho, $itens, $blocos, $cargo);
+        return self::assinado(3, $cabecalho, $itens, $blocos, $cargo, $aceite, $chave, true);
+    }
+
+    /**
+     * Código do aceite no formato 4: o mesmo conteúdo do formato 3, com o subtotal e os totais no
+     * arredondamento certo (meio centavo para cima; ver arredondar()).
+     *
+     * @param array{numero: string, versao: int, titulo: string, emissao: string, validade_dias: int, aviso_previo: int, condicoes: string, razao_social: string, cnpj: string, nome_fantasia: string, solicitante: string, exibicao: string} $cabecalho
+     * @param list<array{tipo: string, name: string, quantidade: mixed, valor_unitario: mixed, desconto_pct: mixed}> $itens na ordem exibida
+     * @param list<array{titulo: string, conteudo: string, depois: bool}> $blocos na ordem exibida
+     * @param array{nome: string, cpf: string, momento: int} $aceite
+     */
+    public static function hashValoresFormato4(array $cabecalho, array $itens, array $blocos, string $cargo, array $aceite, string $chave): string
+    {
+        return self::assinado(4, $cabecalho, $itens, $blocos, $cargo, $aceite, $chave, false);
+    }
+
+    /**
+     * @param array<string, mixed> $cabecalho
+     * @param list<array<string, mixed>> $itens
+     * @param list<array{titulo: string, conteudo: string, depois: bool}> $blocos
+     * @param array{nome: string, cpf: string, momento: int} $aceite
+     */
+    private static function assinado(int $formato, array $cabecalho, array $itens, array $blocos, string $cargo, array $aceite, string $chave, bool $legado): string
+    {
+        $base = self::conteudoFormato2($cabecalho, $itens, $blocos, $cargo, $legado);
         $base['empresa']['nome_fantasia'] = (string) $cabecalho['nome_fantasia'];
         $base['blocos'] = array_map(
             static fn (array $b): array => ['titulo' => (string) $b['titulo'], 'conteudo' => (string) $b['conteudo'], 'depois' => (bool) $b['depois']],
             array_values($blocos)
         );
-        $conteudo = ['formato' => 3] + $base + [
+        $conteudo = ['formato' => $formato] + $base + [
             'solicitante' => (string) $cabecalho['solicitante'],
             'exibicao'    => self::exibicaoValida($cabecalho['exibicao']),
             'aceite'      => [
@@ -471,9 +552,9 @@ final class Calculo
      * @param list<array{titulo: string, conteudo: string}> $blocos
      * @return array<string, mixed>
      */
-    private static function conteudoFormato2(array $cabecalho, array $itens, array $blocos, string $cargo): array
+    private static function conteudoFormato2(array $cabecalho, array $itens, array $blocos, string $cargo, bool $legado): array
     {
-        return self::conteudoFormato1($cabecalho, $itens) + [
+        return self::conteudoFormato1($cabecalho, $itens, $legado) + [
             'formato' => 2,
             'empresa' => [
                 'razao_social' => (string) $cabecalho['razao_social'],
@@ -500,7 +581,7 @@ final class Calculo
      * @param list<array<string, mixed>> $itens
      * @return array<string, mixed>
      */
-    private static function conteudoFormato1(array $cabecalho, array $itens): array
+    private static function conteudoFormato1(array $cabecalho, array $itens, bool $legado): array
     {
         $dec = static fn ($v, int $casas): string => number_format((float) $v, $casas, '.', '');
 
@@ -512,10 +593,10 @@ final class Calculo
                 'quantidade'     => $dec($item['quantidade'], 2),
                 'valor_unitario' => $dec($item['valor_unitario'], 4),
                 'desconto_pct'   => $dec($item['desconto_pct'], 2),
-                'subtotal'       => $dec(self::subtotal($item['quantidade'], $item['valor_unitario'], $item['desconto_pct']), 2),
+                'subtotal'       => $dec(self::subtotal($item['quantidade'], $item['valor_unitario'], $item['desconto_pct'], $legado), 2),
             ];
         }
-        $totais = self::totais($itens);
+        $totais = self::totais($itens, $legado);
 
         return [
             'numero'        => (string) $cabecalho['numero'],

@@ -116,6 +116,19 @@ class ModeloBloco extends CommonDBChild
         return parent::prepareInputForAdd($input);
     }
 
+    public function prepareInputForUpdate($input)
+    {
+        if (Regras::trocaDeVinculo($input, [
+            'plugin_propostas_blocos_id' => (int) $this->fields['plugin_propostas_blocos_id'],
+            self::$items_id              => (int) $this->fields[self::$items_id],
+        ])) {
+            Session::addMessageAfterRedirect(htmlescape(__('Só a ordem pode mudar. Para trocar o texto, remova-o do modelo e inclua o outro.', 'propostas')), false, ERROR);
+            return false;
+        }
+
+        return parent::prepareInputForUpdate($input);
+    }
+
     public function getTabNameForItem(CommonGLPI $item, $withtemplate = 0)
     {
         if ($item instanceof Modelo && !$item->isNewItem()) {

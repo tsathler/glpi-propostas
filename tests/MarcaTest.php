@@ -128,4 +128,43 @@ linha   dois", Marca::PRIVACIDADE_MAXIMO));
         self::assertSame(4, Marca::vagaLivre([3, 1, 2]));
         self::assertNull(Marca::vagaLivre(range(1, Marca::DECORACAO_MAXIMO)));
     }
+
+    private static function pastaTemporaria(): string
+    {
+        $pasta = sys_get_temp_dir() . '/propostas-marca-' . bin2hex(random_bytes(4));
+        mkdir($pasta);
+
+        return $pasta;
+    }
+
+    public function testTrocaDeArquivoMantemAntigoSeNovoNaoExiste(): void
+    {
+        $pasta = self::pastaTemporaria();
+        file_put_contents($pasta . '/logo.jpg', 'antigo');
+
+        self::assertFalse(@Marca::trocarArquivo($pasta . '/logo.novo', $pasta . '/logo.png', [$pasta . '/logo.jpg', $pasta . '/logo.png']));
+        self::assertSame('antigo', file_get_contents($pasta . '/logo.jpg'));
+        array_map('unlink', glob($pasta . '/*') ?: []);
+        rmdir($pasta);
+    }
+
+    public function testTrocaDeArquivoSubstitui(): void
+    {
+        $pasta = self::pastaTemporaria();
+        file_put_contents($pasta . '/logo.jpg', 'antigo');
+        file_put_contents($pasta . '/logo.novo', 'novo');
+
+        self::assertTrue(Marca::trocarArquivo($pasta . '/logo.novo', $pasta . '/logo.png', [$pasta . '/logo.jpg', $pasta . '/logo.png']));
+        self::assertSame('novo', file_get_contents($pasta . '/logo.png'));
+        self::assertFileDoesNotExist($pasta . '/logo.jpg');
+        self::assertFileDoesNotExist($pasta . '/logo.novo');
+        array_map('unlink', glob($pasta . '/*') ?: []);
+        rmdir($pasta);
+    }
+
+    public function testTituloDoEmailPassaPorTextoPuro(): void
+    {
+        $codigo = (string) file_get_contents(__DIR__ . '/../src/NotificationTargetProposta.php');
+        self::assertStringContainsString("self::textoPuro((string) \$proposta->fields['name'])", $codigo);
+    }
 }

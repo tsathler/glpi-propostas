@@ -53,7 +53,10 @@
          <div><span class="k">Consultor</span><span class="v">{{ p.consultor }}</span></div>
       {% endif %}
       <div class="ficha-acao">
-         <button type="button" class="botao leve" onclick="window.print()">Imprimir / PDF</button>
+         <button type="button" class="botao leve" id="imprimir">Imprimir / PDF</button>
+         <script nonce="{{ csp_nonce }}">
+            document.getElementById('imprimir').addEventListener('click', function () { window.print(); });
+         </script>
       </div>
    </div>
 
@@ -264,7 +267,7 @@
 
       {# Atalho para a decisão enquanto ela está fora da tela. Sem JavaScript, continua um link comum. #}
       <a class="cta" id="cta" href="#responder">Aceitar proposta</a>
-      <script>
+      <script nonce="{{ csp_nonce }}">
          /* Atalho fixo: some quando o quadro de decisão aparece na tela (ou já ficou para cima) e abre o
             formulário de aceite ao clicar. */
          (function () {
@@ -282,7 +285,7 @@
             });
          })();
       </script>
-      <script>
+      <script nonce="{{ csp_nonce }}">
          /* Antes de enviar, troca o token anti-falsificação por um novo: o da página expira com a sessão
             (24 min parada). Se a busca falhar ou passar de 5 s, envia assim mesmo com o da página.
             Um só envio por formulário: o clique duplo durante a busca não manda duas vezes. */
@@ -306,7 +309,7 @@
             });
          })();
       </script>
-      <script>
+      <script nonce="{{ csp_nonce }}">
          /* CPF: pontos e traço entram sozinhos; com os 11 dígitos, confere os verificadores antes de enviar.
             O servidor confere de novo (Cpf::validar) e aceita com ou sem pontuação. */
          (function () {
@@ -358,7 +361,7 @@
    {% endif %}
 
    {% if acao_visto %}
-      <script>
+      <script nonce="{{ csp_nonce }}">
          /* Confirma que o cliente viu: a página ficou visível na tela por 3 segundos seguidos, ou foi
             rolada. Filtro de links do e-mail e prévias de mensageiro pedem o endereço, mas não rodam isto.
             shortcut: um navegador de verdade numa caixa de areia (como a análise de links do Defender)

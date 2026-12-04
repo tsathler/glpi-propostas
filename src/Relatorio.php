@@ -11,7 +11,6 @@
 namespace GlpiPlugin\Propostas;
 
 use CommonGLPI;
-use Glpi\DBAL\QueryExpression;
 use Glpi\DBAL\QuerySubQuery;
 
 final class Relatorio extends CommonGLPI
@@ -85,14 +84,18 @@ final class Relatorio extends CommonGLPI
             return array_values($propostas);
         }
 
-        // O aceite que vale é o último: a proposta só continua aceita na versão aceita.
+        // O aceite que vale é o último: a proposta só continua aceita na versão aceita. A data mostrada é a
+        // selada pelo código (momento_aceite); o filtro do período usa date_creation, o mesmo segundo.
         foreach ($DB->request([
-            'SELECT'  => ['plugin_propostas_propostas_id', new QueryExpression('MAX(' . $DB->quoteName('date_creation') . ') AS data_aceite')],
-            'FROM'    => Resposta::TABELA,
-            'WHERE'   => ['tipo' => Resposta::TIPO_ACEITE, 'plugin_propostas_propostas_id' => $aceitas],
-            'GROUPBY' => 'plugin_propostas_propostas_id',
+            'SELECT' => ['plugin_propostas_propostas_id', 'momento_aceite', 'date_creation'],
+            'FROM'   => Resposta::TABELA,
+            'WHERE'  => ['tipo' => Resposta::TIPO_ACEITE, 'plugin_propostas_propostas_id' => $aceitas],
         ]) as $row) {
-            $propostas[(int) $row['plugin_propostas_propostas_id']]['data_aceite'] = substr((string) $row['data_aceite'], 0, 10);
+            $id   = (int) $row['plugin_propostas_propostas_id'];
+            $data = substr(Resposta::dataExibida($row), 0, 10);
+            if ($data > ($propostas[$id]['data_aceite'] ?? '')) {
+                $propostas[$id]['data_aceite'] = $data;
+            }
         }
 
         $com_valor = array_values(array_filter($aceitas, static fn (int $id): bool => !$propostas[$id]['por_unidade']));

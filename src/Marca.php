@@ -281,13 +281,14 @@ final class Marca
         $imagem = self::ajustar($imagem, self::DECORACAO_LADO, self::DECORACAO_LADO);
         imagealphablending($imagem, false);
         imagesavealpha($imagem, true);
-        self::removerDecoracao($vaga);
-        $ok = function_exists('imagewebp')
-            ? imagewebp($imagem, self::pasta() . '/decoracao-' . $vaga . '.webp', 82)
-            : imagepng($imagem, self::pasta() . '/decoracao-' . $vaga . '.png', 9);
+        $base = self::pasta() . '/decoracao-' . $vaga;
+        $webp = function_exists('imagewebp');
+        $ok = $webp ? imagewebp($imagem, $base . '.novo', 82) : imagepng($imagem, $base . '.novo', 9);
         imagedestroy($imagem);
 
-        return $ok ? null : __('Não foi possível gravar a imagem na pasta de arquivos do plugin.', 'propostas');
+        return $ok && self::trocarArquivo($base . '.novo', $base . ($webp ? '.webp' : '.png'), [$base . '.webp', $base . '.png'])
+            ? null
+            : __('Não foi possível gravar a imagem na pasta de arquivos do plugin.', 'propostas');
     }
 
     public static function pasta(): string
@@ -348,20 +349,50 @@ final class Marca
         if (!is_dir(self::pasta()) && !@mkdir(self::pasta(), 0755, true)) {
             return __('Não foi possível gravar o logotipo na pasta de arquivos do plugin.', 'propostas');
         }
-        self::removerLogo();
 
+        // Grava ao lado e só então troca: se falhar, o logotipo anterior continua.
+        $novo = self::pasta() . '/logo.novo';
         $imagem = self::carregarComGd($origem, $tipo);
         if ($imagem !== null) {
             $imagem = self::ajustar($imagem);
             imagealphablending($imagem, false);
             imagesavealpha($imagem, true);
-            $ok = imagepng($imagem, self::pasta() . '/logo.png', 9);
+            $ok = imagepng($imagem, $novo, 9);
             imagedestroy($imagem);
+            $extensao = 'png';
         } else {
-            $ok = @copy($origem, self::pasta() . '/logo.' . self::TIPOS[$tipo]);
+            $ok = @copy($origem, $novo);
+            $extensao = self::TIPOS[$tipo];
+        }
+        $antigos = array_map(static fn (string $e): string => self::pasta() . '/logo.' . $e, array_values(self::TIPOS));
+
+        return $ok && self::trocarArquivo($novo, self::pasta() . '/logo.' . $extensao, $antigos)
+            ? null
+            : __('Não foi possível gravar o logotipo na pasta de arquivos do plugin.', 'propostas');
+    }
+
+    /**
+     * Põe $novo no lugar de $destino e apaga os outros $antigos. Se a troca falhar, apaga o $novo e
+     * devolve falso; os antigos só somem depois que o novo existe.
+     *
+     * @param list<string> $antigos
+     */
+    public static function trocarArquivo(string $novo, string $destino, array $antigos): bool
+    {
+        if (!is_file($novo)) {
+            return false;
+        }
+        if (!@rename($novo, $destino)) {
+            @unlink($novo);
+            return false;
+        }
+        foreach ($antigos as $antigo) {
+            if ($antigo !== $destino && is_file($antigo)) {
+                @unlink($antigo);
+            }
         }
 
-        return $ok ? null : __('Não foi possível gravar o logotipo na pasta de arquivos do plugin.', 'propostas');
+        return true;
     }
 
     /**
@@ -386,7 +417,7 @@ final class Marca
             return sprintf(__('%s: envie a imagem em PNG, JPEG ou WebP, de preferência com fundo transparente.', 'propostas'), $rotulo);
         }
         if (!self::dimensoesAceitas($info)) {
-            return sprintf(__('%s: imagem grande demais em pixels. Reduza para até 5.000 × 5.000 px.', 'propostas'), $rotulo);
+            return sprintf(__('%s: imagem grande demais. Use até 4 milhões de pixels (ex.: 2.000 × 2.000 px).', 'propostas'), $rotulo);
         }
 
         return [$origem, $tipo];

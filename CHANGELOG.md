@@ -5,6 +5,41 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Unreleased]
 
+## [1.15.0] - 2026-12-04
+
+### Added
+
+- **Quantidade na criação:** o quadro "Valores" da nova proposta tem a coluna Qtd. para cada item, inclusive os de preço travado (por exemplo, várias matrículas). O servidor aceita só quantidade maior que zero; vazio ou inválido mantém a do modelo. Com quantidade diferente de 1, o quadro mostra o total da linha.
+- **Quem estava logado ao responder:** quando alguém logado no GLPI aceita ou manda dúvida pela página pública, a resposta é gravada normalmente e a aba Respostas mostra o usuário logado. A atualização cria a coluna `users_id_logado` nas respostas.
+
+### Changed
+
+- **Consultor de proposta aceita:** depois do aceite, o consultor não pode mais ser trocado (na tela, no formulário e nas ações em massa), para a venda não mudar de dono no relatório. Antes do aceite, a troca continua liberada.
+
+### Fixed
+
+- **Enter no rascunho:** apertar Enter num campo da proposta em rascunho agora salva, em vez de gerar o link (que trava a proposta e a envia ao cliente sem confirmação).
+- **Quantidade muito grande:** quantidade de 1 trilhão ou mais é recusada na aba Itens (antes dava erro na tela) e, na criação pelo modelo, mantém a do modelo (antes a proposta era criada sem o item).
+- **Campos enviados como lista:** tipo ou regra de preço mandados como lista num POST dão a mensagem de campo inválido, em vez de erro na tela; valor, desconto ou quantidade da criação em lista são ignorados, sem aviso do PHP.
+- **Aviso prévio:** vem do modelo e não muda mais por um POST direto no rascunho (o formulário nunca teve o campo).
+- **Ponto fora do lugar:** valor digitado como `1.5,00` é recusado; antes era gravado como 15,00. Pontos de milhar em grupos de 3 (`1.234,56`) continuam valendo.
+- **Botão Copiar:** só mostra "Copiado" quando o navegador copiou o link; sem acesso à área de transferência, deixa o link selecionado e pede Ctrl+C.
+- **Criação recusada:** quando a nova proposta não é criada (ex.: CNPJ inválido), a tela volta com o modelo escolhido e as quantidades, valores e descontos digitados; antes o modelo sumia e o quadro Valores ficava vazio.
+- **Meio centavo:** o desconto que cai exatamente na metade de um centavo arredonda para cima (1 × 8,45 com 90% dá 0,85, não 0,84), no subtotal, nos totais e no valor final. A prévia da criação usa o mesmo arredondamento do servidor. Os aceites novos usam o código de verificação no formato 4; os dos formatos 1 a 3 continuam conferindo com o arredondamento antigo.
+- **Cancelar e reabrir sem link:** rascunho cancelado sem ter sido enviado (nem na versão atual) reabre na mesma versão, mesmo com chamado vinculado à mão. O acompanhamento do cancelamento só diz que o link deixou de funcionar quando havia link valendo, e chamado fechado não recebe mais acompanhamentos.
+- **Tela desatualizada:** Gerar link, Reabrir e Cancelar numa proposta que outra pessoa já mudou de status mostram uma mensagem com o status atual, em vez de não fazer nada em silêncio.
+- **Troca do logotipo:** o logotipo (e o elemento decorativo) novo é gravado ao lado e só então substitui o anterior; se a gravação falhar, o anterior continua. A mensagem de imagem grande demais fala no limite real, 4 milhões de pixels.
+
+### Security
+
+- **Data do aceite:** a aba Respostas, a página do cliente e o relatório mostram o momento do aceite que o código de verificação protege; antes mostravam a data de criação da linha, que quem altera o banco podia mudar sem a aba deixar de mostrar "Confere".
+- **Título no e-mail:** o título da proposta vai para as notificações sem `<` e `>`, como o nome e a mensagem do cliente.
+- **Texto padrão do modelo:** o vínculo entre um modelo e um texto padrão não aceita mais trocar o texto nem o modelo por um POST direto (a troca pulava as checagens de entidade e de duplicado da inclusão); só a ordem muda. Para trocar, remova e inclua.
+- **Acessos por IPv6:** aberturas do link vindas da mesma rede /64 do IPv6 contam como a mesma origem a cada 10 minutos, como já acontecia com o mesmo IPv4; antes, um aparelho que troca o fim do endereço criava uma linha por abertura.
+- **Busca de CNPJ:** até 10 consultas ao serviço externo por minuto em cada sessão; o mesmo CNPJ buscado de novo em até 10 minutos usa a resposta guardada, sem nova consulta.
+- **Nome e cargo em branco:** o aceite recusa nome e cargo feitos só de caracteres que parecem espaço (preenchimentos Hangul, braile em branco), que antes passavam pela conferência.
+- **Scripts da página do cliente:** a Content-Security-Policy só deixa rodar os scripts do próprio plugin (com um código novo a cada resposta), não mais qualquer script embutido na página. O botão Imprimir deixou de usar `onclick`.
+
 ## [1.14.0] - 2026-12-03
 
 ### Added
@@ -445,7 +480,8 @@ Primeira versão publicada. Reúne o que foi desenvolvido nas versões 0.x (abai
 - Depois de criar uma proposta, o GLPI volta para ela, independentemente da preferência "voltar ao item criado".
 - Reinstalar (`plugin:install --force`) falhava com "Duplicate entry" em `glpi_profilerights`. Agora o direito só é criado na primeira instalação e os ajustes feitos nos perfis são mantidos.
 
-[Unreleased]: https://github.com/tsathler/glpi-propostas/compare/v1.14.0...HEAD
+[Unreleased]: https://github.com/tsathler/glpi-propostas/compare/v1.15.0...HEAD
+[1.15.0]: https://github.com/tsathler/glpi-propostas/compare/v1.14.0...v1.15.0
 [1.14.0]: https://github.com/tsathler/glpi-propostas/compare/v1.13.1...v1.14.0
 [1.13.1]: https://github.com/tsathler/glpi-propostas/compare/v1.13.0...v1.13.1
 [1.13.0]: https://github.com/tsathler/glpi-propostas/compare/v1.12.1...v1.13.0

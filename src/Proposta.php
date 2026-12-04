@@ -402,13 +402,15 @@ class Proposta extends CommonDBTM
         if ($modelos_id > 0 && !$this->copia_de_proposta) {
             $modelo = new Modelo();
             if ($modelo->getFromDB($modelos_id)) {
-                // Campos mostrados ao escolher o modelo: valor e desconto (%) de cada item.
-                $valores   = $this->input['_modelo_valores'] ?? [];
-                $descontos = $this->input['_modelo_descontos'] ?? [];
+                // Campos mostrados ao escolher o modelo: quantidade, valor e desconto (%) de cada item.
+                $valores     = $this->input['_modelo_valores'] ?? [];
+                $descontos   = $this->input['_modelo_descontos'] ?? [];
+                $quantidades = $this->input['_modelo_quantidades'] ?? [];
                 $modelo->copiarParaProposta(
                     $this->getID(),
                     is_array($valores) ? $valores : [],
-                    is_array($descontos) ? $descontos : []
+                    is_array($descontos) ? $descontos : [],
+                    is_array($quantidades) ? $quantidades : []
                 );
             }
         }
@@ -475,8 +477,8 @@ class Proposta extends CommonDBTM
         foreach (self::CAMPOS_INTERNOS as $campo) {
             unset($input[$campo]);
         }
-        // O modelo de origem não muda depois da criação.
-        unset($input['plugin_propostas_modelos_id']);
+        // O modelo de origem e o aviso prévio (que vem dele; o formulário não tem o campo) não mudam depois da criação.
+        unset($input['plugin_propostas_modelos_id'], $input['aviso_previo_dias']);
         // Sem o campo na configuração, as condições ficam as do modelo.
         if (!self::pedeCondicoes()) {
             unset($input['condicoes']);
@@ -489,7 +491,9 @@ class Proposta extends CommonDBTM
             [$input, $ignorados] = Calculo::filtrarTravada($input, $this->fields, Regras::camposLivresTravada((string) $this->fields['status']));
             if ($ignorados !== []) {
                 Session::addMessageAfterRedirect(
-                    htmlescape(__('A proposta já foi enviada: só os comentários, o consultor e o chamado podem mudar. Para alterar valores ou condições, use "Reabrir para edição".', 'propostas')),
+                    htmlescape($this->fields['status'] === self::STATUS_ACEITA
+                        ? __('A proposta já foi aceita: só os comentários podem mudar.', 'propostas')
+                        : __('A proposta já foi enviada: só os comentários, o consultor e o chamado podem mudar. Para alterar valores ou condições, use "Reabrir para edição".', 'propostas')),
                     false,
                     WARNING
                 );
@@ -643,16 +647,18 @@ class Proposta extends CommonDBTM
             // Aberturas do link e visualizações confirmadas da versão atual (a aba Acessos tem o detalhe).
             'acessos'       => !$this->isNewItem() && !empty($this->fields['token_hash'])
                 ? Acesso::resumo($this->getID(), (int) $this->fields['versao']) : null,
-            // O consultor muda também com a proposta enviada; o chamado, enquanto ela está em aberto (Regras::camposLivresTravada).
-            'consultor_editavel' => $this->isEditavel() || $pode_editar,
+            // Consultor e chamado seguem Regras::camposLivresTravada (consultor travado depois do aceite; chamado só em aberto).
+            'consultor_editavel' => $this->isEditavel() || ($pode_editar && in_array('users_id_consultor', Regras::camposLivresTravada((string) $this->fields['status']), true)),
             'chamado_editavel'   => $this->isEditavel() || ($pode_editar && Regras::emAberto((string) $this->fields['status'])),
             'pode_gerar'    => $pode_editar && $this->podeGerarLink(),
             'pode_reabrir'  => $pode_editar && $this->podeReabrir(),
             // Mesma regra de reabrirTravado(): só cria versão nova se a proposta já teve link.
-            'reabrir_nova_versao' => !$this->isNewItem() && Regras::teveLink((string) $this->fields['status'], $this->fields['link_gerado_em'] ?? null, (int) $this->fields['tickets_id']),
+            'reabrir_nova_versao' => !$this->isNewItem() && Regras::teveLink((string) $this->fields['status'], $this->fields['link_gerado_em'] ?? null),
             'pode_cancelar' => $pode_editar && $this->podeCancelar(),
             'pode_duplicar' => !$this->isNewItem() && Session::haveRight(self::$rightname, CREATE) && self::podeCriarAgora(),
             'modelo'        => $this->getModelo(),
+            // Criação que falhou: o GLPI devolve a tentativa em $this->input; os valores digitados voltam ao quadro.
+            'digitados'     => Calculo::digitadosDaTentativa($this->isNewItem() && is_array($this->input) ? $this->input : []),
             'cnpj_consulta' => (bool) (\Config::getConfigurationValue('plugin:propostas', 'cnpj_consulta_ativa') ?? false),
             'cnpj_url'      => \Plugin::getWebDir('propostas') . '/ajax/cnpj.php',
             'consultores'   => $this->opcoesConsultor(),
@@ -982,6 +988,7 @@ class Proposta extends CommonDBTM
     private function gerarLinkTravado(): bool
     {
         if (!$this->podeGerarLink()) {
+            $this->avisarStatusMudou();
             return false;
         }
         if (PropostaItem::getItensDaProposta($this->getID()) === []) {
@@ -1091,11 +1098,12 @@ class Proposta extends CommonDBTM
     private function reabrirTravado(): bool
     {
         if (!$this->podeReabrir()) {
+            $this->avisarStatusMudou();
             return false;
         }
 
         // Antes do update: ele muda o status para rascunho.
-        $teve = Regras::teveLink((string) $this->fields['status'], $this->fields['link_gerado_em'] ?? null, (int) $this->fields['tickets_id']);
+        $teve = Regras::teveLink((string) $this->fields['status'], $this->fields['link_gerado_em'] ?? null);
 
         $ok = $this->atualizarInterno([
             'id'            => $this->getID(),
@@ -1112,13 +1120,11 @@ class Proposta extends CommonDBTM
                 __('Proposta reaberta como versão %d. O link anterior não funciona mais.', 'propostas'),
                 (int) $this->fields['versao']
             )));
-            if (!$this->chamadoFechado()) {
-                $this->adicionarAcompanhamento(sprintf(
-                    '<p><strong>Proposta nº %s reaberta para edição como versão %d.</strong> O link anterior deixou de funcionar.</p>',
-                    htmlescape($this->getNumero()),
-                    (int) $this->fields['versao']
-                ));
-            }
+            $this->adicionarAcompanhamento(sprintf(
+                '<p><strong>Proposta nº %s reaberta para edição como versão %d.</strong> O link anterior deixou de funcionar.</p>',
+                htmlescape($this->getNumero()),
+                (int) $this->fields['versao']
+            ));
         }
 
         return $ok;
@@ -1132,21 +1138,29 @@ class Proposta extends CommonDBTM
     private function cancelarTravado(): bool
     {
         if (!$this->podeCancelar()) {
+            $this->avisarStatusMudou();
             return false;
         }
         // Rascunho nunca enviado com chamado vinculado à mão (ex.: o pedido do cliente): o chamado fica aberto.
         $foi_enviada = Eficiencia::enviada($this->fields);
+        $anterior    = (string) $this->fields['status'];
 
-        $ok = $this->atualizarInterno([
+        $input = [
             'id'            => $this->getID(),
             'status'        => self::STATUS_CANCELADA,
             'token_hash'    => 'NULL',
             'token_cifrado' => 'NULL',
             'token_expira'  => 'NULL',
-        ]);
+        ];
+        if (Regras::cancelamentoApagaLink($anterior)) {
+            $input['link_gerado_em'] = 'NULL';
+        }
+        $ok = $this->atualizarInterno($input);
         if ($ok) {
             $this->adicionarAcompanhamento(sprintf(
-                '<p><strong>Proposta nº %s (versão %d) cancelada.</strong> O link deixou de funcionar.</p>',
+                Regras::emAberto($anterior)
+                    ? '<p><strong>Proposta nº %s (versão %d) cancelada.</strong> O link deixou de funcionar.</p>'
+                    : '<p><strong>Proposta nº %s (versão %d) cancelada.</strong></p>',
                 htmlescape($this->getNumero()),
                 (int) $this->fields['versao']
             ));
@@ -1322,7 +1336,9 @@ class Proposta extends CommonDBTM
             'exibicao'      => (string) $this->fields['exibicao'],
         ];
 
-        return Calculo::hashValoresFormato3($cabecalho, $itens, $blocos, $cargo, $aceite, $chave);
+        return $formato === 3
+            ? Calculo::hashValoresFormato3($cabecalho, $itens, $blocos, $cargo, $aceite, $chave)
+            : Calculo::hashValoresFormato4($cabecalho, $itens, $blocos, $cargo, $aceite, $chave);
     }
 
     /** Dúvidas aceitas por proposta a cada 24 horas (evita encher o chamado e o e-mail do consultor). */
@@ -1388,6 +1404,7 @@ class Proposta extends CommonDBTM
                 'momento_aceite'                => $momento,
                 'ip'                            => mb_substr($ip, 0, 45),
                 'user_agent'                    => mb_substr(mb_scrub($user_agent, 'UTF-8'), 0, 255),
+                'users_id_logado'               => (int) (Session::getLoginUserID() ?: 0),
             ]);
             // Sem o status gravado, o aceite ficaria registrado e a proposta continuaria respondível:
             // a exceção desfaz tudo (comTrava).
@@ -1461,6 +1478,7 @@ class Proposta extends CommonDBTM
                 'mensagem'                      => $mensagem,
                 'ip'                            => mb_substr($ip, 0, 45),
                 'user_agent'                    => mb_substr(mb_scrub($user_agent, 'UTF-8'), 0, 255),
+                'users_id_logado'               => (int) (Session::getLoginUserID() ?: 0),
             ]);
             $this->atualizarInterno([
                 'id'            => $this->getID(),
@@ -1492,7 +1510,7 @@ class Proposta extends CommonDBTM
     private function adicionarAcompanhamento(string $html): void
     {
         $tickets_id = (int) $this->fields['tickets_id'];
-        if ($tickets_id <= 0) {
+        if ($tickets_id <= 0 || $this->chamadoFechado()) {
             return;
         }
 
@@ -1510,6 +1528,15 @@ class Proposta extends CommonDBTM
         } catch (\Throwable $e) {
             \Toolbox::logInFile('propostas', sprintf("Acompanhamento no chamado %d falhou: %s\n", $tickets_id, $e->getMessage()));
         }
+    }
+
+    /** Ação recusada porque a tela estava desatualizada (outra pessoa mudou o status): diz o status atual. */
+    private function avisarStatusMudou(): void
+    {
+        Session::addMessageAfterRedirect(htmlescape(sprintf(
+            __('A proposta mudou de status (agora: %s). Recarregue a página e tente de novo.', 'propostas'),
+            self::getStatusList()[(string) $this->fields['status']] ?? (string) $this->fields['status']
+        )), false, ERROR);
     }
 
     /**
@@ -1600,7 +1627,6 @@ class Proposta extends CommonDBTM
      */
     public function getDadosPublicos(): array
     {
-        $moeda = static fn (float $v): string => 'R$ ' . number_format($v, 2, ',', '.');
         $numero = static fn (float $v): string => rtrim(rtrim(number_format($v, 2, ',', '.'), '0'), ',');
         $cores = ['#2563eb', '#0ea5e9', '#8b5cf6', '#10b981', '#f59e0b', '#ef4444', '#14b8a6', '#6366f1'];
 
@@ -1615,7 +1641,7 @@ class Proposta extends CommonDBTM
                 // Preço de uma unidade com as casas do próprio preço (R$ 0,0125), como fica no aceite.
                 'unitario'    => Calculo::moeda($item['valor_unitario']),
                 'desconto'    => (float) $item['desconto_pct'] > 0 ? $numero((float) $item['desconto_pct']) . '%' : null,
-                'subtotal'    => $moeda($subtotal),
+                'subtotal'    => Calculo::moeda($subtotal),
                 // Exibição por unidade: com quantidade diferente de 1, o cartão mostra a conta.
                 'quantidade_um' => abs((float) $item['quantidade'] - 1.0) < 0.00001,
                 // Exibição por unidade: o preço de uma unidade já com o desconto (de/por).
@@ -1639,7 +1665,7 @@ class Proposta extends CommonDBTM
         if ($this->fields['status'] === self::STATUS_ACEITA) {
             $row = Resposta::getAceite($this->getID(), (int) $this->fields['versao']);
             if ($row !== null) {
-                $quando = new \DateTimeImmutable((string) $row['date_creation']);
+                $quando = new \DateTimeImmutable(Resposta::dataExibida($row));
                 $aceite = [
                     'data'   => $quando->format('d/m/Y') . ' às ' . $quando->format('H:i'),
                     'codigo' => Calculo::codigo($row['hash_valores']),
@@ -1682,8 +1708,8 @@ class Proposta extends CommonDBTM
             'exibicao'      => Calculo::exibicaoValida($this->fields['exibicao'] ?? null),
             'recorrentes'   => $grupos[PropostaItem::TIPO_RECORRENTE],
             'pontuais'      => $grupos[PropostaItem::TIPO_PONTUAL],
-            'total_mensal'  => $moeda($totais[PropostaItem::TIPO_RECORRENTE]),
-            'total_unico'   => $moeda($totais[PropostaItem::TIPO_PONTUAL]),
+            'total_mensal'  => Calculo::moeda($totais[PropostaItem::TIPO_RECORRENTE]),
+            'total_unico'   => Calculo::moeda($totais[PropostaItem::TIPO_PONTUAL]),
         ];
     }
 

@@ -20,34 +20,36 @@
 
    {# Modelo: escolhido só na criação; depois fica só a informação de origem. #}
    {% if item.isNewItem() %}
-      {{ fields.dropdownField('GlpiPlugin\\Propostas\\Modelo', 'plugin_propostas_modelos_id', 0, __('Modelo de proposta', 'propostas'), {
+      {{ fields.dropdownField('GlpiPlugin\\Propostas\\Modelo', 'plugin_propostas_modelos_id', item.fields['plugin_propostas_modelos_id'] ?? 0, __('Modelo de proposta', 'propostas'), {
          condition: {'is_active': 1},
          entity: item.fields['entities_id'],
          required: true,
          helper: __('Validade, condições, itens e blocos de texto do modelo são copiados para a proposta. O modelo não pode ser trocado depois.', 'propostas')
       }) }}
 
-      {# Ao escolher o modelo: valor e desconto (%) de cada item (editáveis) e o valor final.
+      {# Ao escolher o modelo: quantidade, valor e desconto (%) de cada item (editáveis) e o valor final.
          Campo de largura total do GLPI: o rótulo fica na coluna dos rótulos e a tabela na dos campos. #}
       {% set quadro_valores %}
          <table class="propostas-valores">
             <thead>
                <tr>
                   <th scope="col">{{ __('Item', 'propostas') }}</th>
+                  <th scope="col" class="col-qtd">{{ __('Qtd.', 'propostas') }}</th>
                   <th scope="col" class="col-valor">{{ __('Valor', 'propostas') }}</th>
                   <th scope="col" class="col-desconto">{{ __('Desconto', 'propostas') }}</th>
                   <th scope="col" class="col-final">{{ __('Valor final', 'propostas') }}</th>
                </tr>
             </thead>
-            <tbody id="propostas-modelo-itens"></tbody>
+            {# Valores da tentativa que falhou, escapados no atributo (vêm do usuário). #}
+            <tbody id="propostas-modelo-itens" data-digitados="{{ digitados|json_encode }}"></tbody>
             <tfoot>
                <tr>
-                  <td colspan="3"></td>
+                  <td colspan="4"></td>
                   <td class="col-final" id="propostas-economia" data-rotulo="{{ __('Diferença:', 'propostas') }}"></td>
                </tr>
             </tfoot>
          </table>
-         <div class="form-text" id="propostas-modelo-dica">{{ __('Os valores e descontos vêm do modelo. Ajuste item a item se precisar.', 'propostas') }}</div>
+         <div class="form-text" id="propostas-modelo-dica">{{ __('Quantidades, valores e descontos vêm do modelo. Ajuste item a item se precisar.', 'propostas') }}</div>
          <div class="form-text text-danger" id="propostas-modelo-msg"></div>
       {% endset %}
       {{ fields.htmlField('', quadro_valores, __('Valores', 'propostas'), {
@@ -72,20 +74,21 @@
             .propostas-valores tbody td:first-child, .propostas-valores tbody .col-final { padding-top: 14px; }
          }
          .propostas-valores tfoot td { border-bottom: 0; padding-top: 8px; }
-         .propostas-valores .col-valor { width: 180px; padding-left: 16px; }
+         .propostas-valores .col-qtd { width: 96px; padding-left: 16px; }
+         .propostas-valores .col-valor { width: 180px; padding-left: 12px; }
          .propostas-valores .col-desconto { width: 130px; padding-left: 12px; }
          .propostas-valores .col-final { width: 140px; padding-left: 16px; text-align: right; font-weight: 600; white-space: nowrap; }
          .propostas-valores th.col-final { text-align: right; }
          .propostas-valores .badge { margin-left: 8px; vertical-align: middle; }
          @media (max-width: 767.98px) {
             .propostas-valores thead { display: none; }
-            /* Nome em cima; valor e desconto lado a lado; valor final embaixo, com rótulo. */
-            .propostas-valores tr { display: grid; grid-template-columns: minmax(0, 1fr) 120px; gap: 6px; padding: 10px 0;
+            /* Nome em cima; quantidade, valor e desconto lado a lado; valor final embaixo, com rótulo. */
+            .propostas-valores tr { display: grid; grid-template-columns: 80px minmax(0, 1fr) 110px; gap: 6px; padding: 10px 0;
                border-bottom: 1px solid var(--tblr-border-color-translucent, rgba(4, 32, 69, .1)); }
             .propostas-valores tfoot tr { border-bottom: 0; }
             .propostas-valores td { height: auto; border: 0; padding: 0; }
             .propostas-valores td:first-child, .propostas-valores .col-final, .propostas-valores tfoot td { grid-column: 1 / -1; }
-            .propostas-valores .col-valor, .propostas-valores .col-desconto { width: auto; padding-left: 0; }
+            .propostas-valores .col-qtd, .propostas-valores .col-valor, .propostas-valores .col-desconto { width: auto; padding-left: 0; }
             .propostas-valores .col-final { width: auto; padding-left: 0; text-align: left; }
             .propostas-valores .col-final:not(:empty)::before { content: attr(data-rotulo) " "; font-weight: 400;
                color: var(--tblr-secondary, #667382); }
@@ -94,6 +97,8 @@
       <script>
          (function () {
             const url = {{ modelo_url|json_encode|raw }};
+            // Valores da tentativa que falhou (criação recusada): só para o primeiro carregamento.
+            let digitados = JSON.parse(document.getElementById('propostas-modelo-itens').dataset.digitados);
             const caixa = document.getElementById('propostas-modelo-campos');
             const lista = document.getElementById('propostas-modelo-itens');
             const economia = document.getElementById('propostas-economia');
@@ -107,23 +112,28 @@
                vazio: {{ __('Este modelo não tem itens com valor.', 'propostas')|json_encode|raw }},
                erro: {{ __('Não foi possível carregar os itens do modelo.', 'propostas')|json_encode|raw }},
                travado: {{ __('Valor travado pelo modelo', 'propostas')|json_encode|raw }},
-               minimo: {{ __('mín.', 'propostas')|json_encode|raw }}
+               minimo: {{ __('mín.', 'propostas')|json_encode|raw }},
+               quantidade: {{ __('Quantidade de', 'propostas')|json_encode|raw }},
+               total: {{ __('Total:', 'propostas')|json_encode|raw }}
             };
 
-            // Mesmo arredondamento do servidor (round do PHP, metade longe do zero, Calculo::subtotal): pela forma decimal
-            // mais curta do número, metade para cima. Ex.: 1,15 × 50% = 0,575 → 0,58; 8,45 × 90% → 7,60.
-            function arredondar2(x) {
-               const texto = Math.abs(x).toString();
-               if (texto.includes('e')) { return Math.round(x * 100) / 100; }
+            // Mesmo arredondamento do servidor (Calculo::arredondar): descarta o resíduo do float (8 casas) e
+            // arredonda metade para cima pela forma decimal. Ex.: 8,45 × 10% = 0,845 → 0,85; 4,31 × 50% → 2,16.
+            function arredondar(x, casas) {
+               const limpo = Number(x.toFixed(8));
+               const fator = 10 ** casas;
+               const texto = Math.abs(limpo).toString();
+               if (texto.includes('e')) { return Math.round(limpo * fator) / fator; }
                const partes = texto.split('.');
-               const decimais = (partes[1] || '') + '000';
-               let centavos = Number(partes[0]) * 100 + Number(decimais.slice(0, 2));
-               if (Number(decimais[2]) >= 5) { centavos += 1; }
-               return (x < 0 ? -centavos : centavos) / 100;
+               const decimais = (partes[1] || '') + '0'.repeat(casas + 1);
+               let unidades = Number(partes[0]) * fator + Number(decimais.slice(0, casas));
+               if (Number(decimais[casas]) >= 5) { unidades += 1; }
+               return (limpo < 0 ? -unidades : unidades) / fator;
             }
 
             // Mesmo limite de Calculo::VALOR_MAXIMO.
             const VALOR_MAXIMO = 1e15;
+            const QUANTIDADE_MAXIMA = 1e12; // Calculo::QUANTIDADE_MAXIMA
 
             // Só decimal simples, como Calculo::decimalSimples: sem expoente, sinal, ".5" nem "5.".
             function decimal(texto) {
@@ -147,19 +157,27 @@
                   let valor = digitado >= 0 && digitado < VALOR_MAXIMO ? digitado : modelo;
                   if (tr.dataset.regra === 'travado' || (tr.dataset.regra === 'minimo' && valor < modelo)) { valor = modelo; }
                   const pDigitado = decimal(tr.querySelector('.propostas-campo-desconto').value);
-                  const p = arredondar2(Math.min(pDigitado >= 0 && pDigitado < VALOR_MAXIMO ? pDigitado : Number(tr.dataset.desconto), 100));
-                  const qtd = Number(tr.dataset.quantidade) || 1;
+                  const p = arredondar(Math.min(pDigitado >= 0 && pDigitado < VALOR_MAXIMO ? pDigitado : Number(tr.dataset.desconto), 100), 2);
+                  // Quantidade como Calculo::itensDaCopia: só vale acima de zero (2 casas); senão, a do modelo.
+                  const qDigitada = decimal(tr.querySelector('.propostas-campo-qtd').value);
+                  const qtd = qDigitada < QUANTIDADE_MAXIMA && arredondar(qDigitada, 2) > 0 ? arredondar(qDigitada, 2) : (Number(tr.dataset.quantidade) || 1);
                   // Como Calculo::subtotal: multiplica pela quantidade e só então arredonda o total.
-                  diferenca += arredondar2(qtd * valor) - arredondar2(qtd * valor * (1 - p / 100));
+                  diferenca += arredondar(qtd * valor, 2) - arredondar(qtd * valor * (1 - p / 100), 2);
                   // Uma unidade com o desconto, nas casas do preço (Calculo::precoUnitarioFinal).
                   const c = casas(valor);
-                  const final = Math.round(valor * (1 - p / 100) * 10 ** c) / 10 ** c;
+                  const final = arredondar(valor * (1 - p / 100), c);
                   const celula = tr.querySelector('.col-final');
                   celula.textContent = 'R$ ' + final.toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: c});
+                  if (qtd !== 1) {
+                     const total = document.createElement('div');
+                     total.className = 'small fw-normal';
+                     total.textContent = textos.total + ' ' + moeda.format(arredondar(qtd * valor * (1 - p / 100), 2));
+                     celula.append(total);
+                  }
                   celula.classList.toggle('text-success', p > 0);
                   celula.classList.toggle('text-secondary', p === 0);
                });
-               diferenca = Math.round(diferenca * 100) / 100;
+               diferenca = arredondar(diferenca, 2);
                economia.textContent = diferenca > 0 ? '−' + moeda.format(diferenca) : '';
                economia.className = 'col-final' + (diferenca > 0 ? ' text-success' : '');
             }
@@ -222,10 +240,17 @@
                tipo.textContent = item.tipo === 'pontual' ? textos.unico : textos.mensal;
                nome.append(rotulo, tipo);
 
+               // Quantidade editável em qualquer regra de preço (o servidor confere de novo).
+               const quantidade = document.createElement('td');
+               quantidade.className = 'col-qtd';
+               quantidade.append(campoNumero('propostas-campo-qtd', '_modelo_quantidades[' + item.id + ']',
+                  digitados.quantidades[item.id] ?? String(Number(item.quantidade) || 1), textos.quantidade + ' ' + item.nome, '', ''));
+               quantidade.querySelector('input').min = '0.01';
+
                const valor = document.createElement('td');
                valor.className = 'col-valor';
                valor.append(campoNumero('propostas-campo-valor', '_modelo_valores[' + item.id + ']',
-                  valorDoCampo(item.valor), item.nome, 'R$', ''));
+                  digitados.valores[item.id] ?? valorDoCampo(item.valor), item.nome, 'R$', ''));
                // Regra de preço do modelo (o servidor confere de novo): travado não muda; mínimo só sobe.
                const campoValor = valor.querySelector('input');
                const nota = document.createElement('div');
@@ -248,13 +273,13 @@
                const desconto = document.createElement('td');
                desconto.className = 'col-desconto';
                desconto.append(campoNumero('propostas-campo-desconto', '_modelo_descontos[' + item.id + ']',
-                  String(Number(item.desconto) || 0), textos.desconto + ' ' + item.nome, '', '%'));
+                  digitados.descontos[item.id] ?? String(Number(item.desconto) || 0), textos.desconto + ' ' + item.nome, '', '%'));
 
                const final = document.createElement('td');
                final.className = 'col-final';
                final.dataset.rotulo = textos.final;
 
-               tr.append(nome, valor, desconto, final);
+               tr.append(nome, quantidade, valor, desconto, final);
                return tr;
             }
 
@@ -272,6 +297,7 @@
                   if (meu !== pedido) { return; }
                   if (!dados.ok) { msg.textContent = dados.erro || textos.erro; return; }
                   dados.itens.forEach(function (item) { lista.append(linha(item)); });
+                  digitados = {quantidades: {}, valores: {}, descontos: {}};
                   if (dados.itens.length === 0) { msg.textContent = textos.vazio; }
                   atualizar();
                } catch (e) {
@@ -283,6 +309,12 @@
             $(document).on('change', 'select[name="plugin_propostas_modelos_id"]', function () {
                carregar(this.value);
             });
+
+            // Tela de volta de uma criação recusada: o modelo já vem escolhido.
+            const escolhido = document.querySelector('select[name="plugin_propostas_modelos_id"]');
+            if (escolhido && escolhido.value && escolhido.value !== '0') {
+               carregar(escolhido.value);
+            }
          })();
       </script>
    {% elseif modelo %}
@@ -482,6 +514,8 @@
 
                <div class="d-flex flex-wrap gap-2">
                   {% if pode_gerar %}
+                     {# Enter num campo usa o primeiro botão de envio do formulário: tem de ser Salvar, não Gerar link. #}
+                     <button type="submit" name="update" value="1" class="visually-hidden" tabindex="-1" aria-hidden="true"></button>
                      <button type="submit" name="gerar_link" value="1" class="btn btn-primary">
                         <i class="ti ti-send"></i> {{ __('Gerar link', 'propostas') }}
                      </button>
@@ -511,10 +545,20 @@
       {% if link_publico %}
          <script>
             document.getElementById('propostas-copiar')?.addEventListener('click', function () {
+               const botao = this;
                const campo = document.getElementById('propostas-link');
                campo.select();
-               navigator.clipboard?.writeText(campo.value);
-               this.innerHTML = '<i class="ti ti-check"></i> {{ __('Copiado', 'propostas')|e('js') }}';
+               // Sem a área de transferência (página sem HTTPS, permissão negada), o link fica selecionado.
+               const manual = function () {
+                  botao.textContent = '{{ __('Link selecionado: use Ctrl+C', 'propostas')|e('js') }}';
+               };
+               if (!navigator.clipboard) {
+                  manual();
+                  return;
+               }
+               navigator.clipboard.writeText(campo.value).then(function () {
+                  botao.innerHTML = '<i class="ti ti-check"></i> {{ __('Copiado', 'propostas')|e('js') }}';
+               }, manual);
             });
          </script>
       {% endif %}

@@ -112,7 +112,24 @@ class Acesso extends CommonGLPI
     }
 
     /**
-     * Uma linha por IP a cada 10 minutos. $visto = a página confirmou que foi vista (marca também a
+     * Algum dos $ips é da mesma origem que $ip (Origem::deIp)?
+     *
+     * @param list<string> $ips
+     */
+    public static function mesmaOrigem(array $ips, string $ip): bool
+    {
+        $origem = Origem::deIp($ip);
+        foreach ($ips as $outro) {
+            if (Origem::deIp($outro) === $origem) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Uma linha por origem (IPv4, ou rede /64 do IPv6) a cada 10 minutos. $visto = a página confirmou que foi vista (marca também a
      * linha da abertura, gravada segundos antes).
      */
     public static function registrar(int $propostas_id, int $versao, string $ip, string $user_agent, bool $visto = false): void
@@ -120,15 +137,24 @@ class Acesso extends CommonGLPI
         global $DB;
 
         $ip = mb_substr($ip, 0, 45);
-        $recente = [
-            'plugin_propostas_propostas_id' => $propostas_id,
-            'versao'                        => $versao,
-            'ip'                            => $ip,
-            'date_creation'                 => ['>=', date('Y-m-d H:i:s', time() - self::INTERVALO_MINUTOS * MINUTE_TIMESTAMP)],
-        ];
-        if (countElementsInTable(self::TABELA, $recente) > 0) {
+        // Mesma origem = mesmo IPv4 ou mesma rede /64 do IPv6 (um aparelho troca o fim do endereço à vontade).
+        $ids = [];
+        foreach ($DB->request([
+            'SELECT' => ['id', 'ip'],
+            'FROM'   => self::TABELA,
+            'WHERE'  => [
+                'plugin_propostas_propostas_id' => $propostas_id,
+                'versao'                        => $versao,
+                'date_creation'                 => ['>=', date('Y-m-d H:i:s', time() - self::INTERVALO_MINUTOS * MINUTE_TIMESTAMP)],
+            ],
+        ]) as $row) {
+            if (self::mesmaOrigem([(string) $row['ip']], $ip)) {
+                $ids[] = (int) $row['id'];
+            }
+        }
+        if ($ids !== []) {
             if ($visto) {
-                $DB->update(self::TABELA, ['visto' => 1], $recente);
+                $DB->update(self::TABELA, ['visto' => 1], ['id' => $ids]);
             }
             return;
         }

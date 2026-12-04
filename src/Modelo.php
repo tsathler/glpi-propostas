@@ -151,10 +151,11 @@ class Modelo extends CommonDBTM
      *
      * @param array<int|string, mixed> $valores valor digitado na criação, por id do item do modelo
      * @param array<int|string, mixed> $descontos desconto (%) digitado na criação, por id do item do modelo
+     * @param array<int|string, mixed> $quantidades quantidade digitada na criação, por id do item do modelo
      */
-    public function copiarParaProposta(int $propostas_id, array $valores = [], array $descontos = []): void
+    public function copiarParaProposta(int $propostas_id, array $valores = [], array $descontos = [], array $quantidades = []): void
     {
-        $itens = Calculo::itensDaCopia(ModeloItem::getItensDoModelo($this->getID()), $valores, $descontos);
+        $itens = Calculo::itensDaCopia(ModeloItem::getItensDoModelo($this->getID()), $valores, $descontos, $quantidades);
         if (array_filter(array_column($itens, '_ajustado')) !== []) {
             Session::addMessageAfterRedirect(htmlescape(
                 __('Algum valor ficou abaixo do mínimo do modelo e foi ajustado para o mínimo.', 'propostas')

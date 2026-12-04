@@ -65,6 +65,19 @@ class Resposta extends CommonGLPI
     }
 
     /**
+     * Data e hora do aceite para mostrar (Y-m-d H:i:s): o momento selado pelo código de verificação,
+     * no fuso ativo; sem ele (dúvidas e aceites antigos), a data de criação.
+     *
+     * @param array<string, mixed> $row
+     */
+    public static function dataExibida(array $row): string
+    {
+        $momento = (int) ($row['momento_aceite'] ?? 0);
+
+        return $momento > 0 ? date('Y-m-d H:i:s', $momento) : (string) $row['date_creation'];
+    }
+
+    /**
      * Aceite da versão informada, se houver.
      *
      * @return array<string, mixed>|null
@@ -149,7 +162,7 @@ class Resposta extends CommonGLPI
                 'aceite'   => $aceite,
                 'confere'  => $confere,
                 'versao'   => $row['versao'],
-                'data'     => $row['date_creation'],
+                'data'     => self::dataExibida($row),
                 'nome'     => $row['nome'],
                 'cargo'    => $row['cargo'] ?? '',
                 'cpf'      => $cpf,
@@ -158,6 +171,8 @@ class Resposta extends CommonGLPI
                 'hash'     => $row['hash_valores'],
                 'ip'       => $row['ip'],
                 'agente'   => $row['user_agent'],
+                // Alguém logado no GLPI respondeu pela página pública (decisão do comercial: aceitar, mas mostrar quem).
+                'logado'   => (int) ($row['users_id_logado'] ?? 0) > 0 ? getUserName((int) $row['users_id_logado']) : '',
             ];
         }
 

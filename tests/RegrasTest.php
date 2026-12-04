@@ -48,9 +48,18 @@ final class RegrasTest extends TestCase
     public function testChamadoLivreSoComPropostaEmAberto(): void
     {
         self::assertContains('tickets_id', Regras::camposLivresTravada(Regras::STATUS_ENVIADA));
-        foreach ([Regras::STATUS_ACEITA, Regras::STATUS_EXPIRADA, Regras::STATUS_CANCELADA] as $status) {
+        foreach ([Regras::STATUS_EXPIRADA, Regras::STATUS_CANCELADA] as $status) {
             self::assertNotContains('tickets_id', Regras::camposLivresTravada($status), $status);
             self::assertSame(['id', 'comment', 'users_id_consultor'], Regras::camposLivresTravada($status));
+        }
+    }
+
+    /** Decisão do comercial (03/12/2026): depois do aceite, a venda não muda de consultor. */
+    public function testConsultorTravadoDepoisDoAceite(): void
+    {
+        self::assertSame(['id', 'comment'], Regras::camposLivresTravada(Regras::STATUS_ACEITA));
+        foreach ([Regras::STATUS_ENVIADA, Regras::STATUS_VISUALIZADA, Regras::STATUS_DUVIDA] as $status) {
+            self::assertContains('users_id_consultor', Regras::camposLivresTravada($status), $status);
         }
     }
 
@@ -79,19 +88,26 @@ final class RegrasTest extends TestCase
 
     public function testCanceladaSemLinkNemChamadoNaoTeveLink(): void
     {
-        self::assertFalse(Regras::teveLink('cancelada', null, 0));
-        self::assertFalse(Regras::teveLink('cancelada', '', 0));
+        self::assertFalse(Regras::teveLink('cancelada', null));
+        self::assertFalse(Regras::teveLink('cancelada', ''));
     }
 
     public function testExpiradaSemDataDeLinkTeveLink(): void
     {
-        self::assertTrue(Regras::teveLink('expirada', null, 0));
+        self::assertTrue(Regras::teveLink('expirada', null));
     }
 
     public function testCanceladaComDataDeLinkTeveLink(): void
     {
-        self::assertTrue(Regras::teveLink('cancelada', '2026-11-01 10:00:00', 0));
-        self::assertTrue(Regras::teveLink('cancelada', null, 7), 'chamado aberto junto com o link');
+        self::assertTrue(Regras::teveLink('cancelada', '2026-11-01 10:00:00'));
+    }
+
+    public function testCancelamentoSoApagaOLinkDoRascunho(): void
+    {
+        // Rascunho reaberto guarda a data do link da versão anterior; cancelado sem envio, não teve link.
+        self::assertTrue(Regras::cancelamentoApagaLink('rascunho'));
+        self::assertFalse(Regras::cancelamentoApagaLink('enviada'));
+        self::assertFalse(Regras::cancelamentoApagaLink('expirada'));
     }
 
     public function testErrosDoAceite(): void
@@ -128,5 +144,27 @@ final class RegrasTest extends TestCase
         self::assertSame(['Informe o seu nome.', 'Escreva a sua dúvida.'], Regras::errosDaDuvida('Al', 'Oi'));
         self::assertSame(['A dúvida pode ter até 3.000 caracteres.'], Regras::errosDaDuvida('Ana', str_repeat('a', 3001)));
         self::assertSame([], Regras::errosDaDuvida('Ana', str_repeat('a', 3000)));
+    }
+
+    public function testVinculoDoModeloSoMudaAOrdem(): void
+    {
+        $atual = ['plugin_propostas_blocos_id' => 5, 'plugin_propostas_modelos_id' => 3];
+
+        self::assertFalse(Regras::trocaDeVinculo([], $atual));
+        self::assertFalse(Regras::trocaDeVinculo(['ordem' => '2', 'plugin_propostas_blocos_id' => '5', 'plugin_propostas_modelos_id' => '3'], $atual));
+        self::assertTrue(Regras::trocaDeVinculo(['plugin_propostas_blocos_id' => '6'], $atual));
+        self::assertTrue(Regras::trocaDeVinculo(['plugin_propostas_blocos_id' => ['6']], $atual), 'lista conta como troca');
+        self::assertTrue(Regras::trocaDeVinculo(['plugin_propostas_modelos_id' => '4'], $atual), 'mudar de modelo também é troca');
+    }
+
+    public function testNomeECargoInvisiveisSaoRecusados(): void
+    {
+        // Preenchimento Hangul (U+3164) parece espaço e não é \s nem \p{Cf}.
+        $branco = Regras::normalizarNome("\u{3164}\u{3164} \u{3164}\u{3164}");
+        self::assertSame('', $branco);
+        $erros = Regras::errosDoAceite($branco, '529.982.247-25', Regras::normalizarNome("\u{115F}\u{FFA0}\u{2800}"), true);
+        self::assertContains('Informe o nome completo.', $erros);
+        self::assertContains('Informe o seu cargo na empresa.', $erros);
+        self::assertSame('José Ñúñez 李雷', Regras::normalizarNome('José Ñúñez 李雷'));
     }
 }

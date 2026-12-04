@@ -1,0 +1,264 @@
+<?php
+
+/**
+ * Escape dos templates Twig da interface interna. Renderiza com o Twig do GLPI ($GLPI_DIR/vendor/twig),
+ * com autoescape de HTML ligado como no GLPI e os macros de formulário trocados por versões mínimas
+ * (htmlField imprime o valor cru, como o GLPI faz). Sem GLPI_DIR, os testes de renderização são pulados.
+ *
+ * @license GPL-3.0-or-later https://www.gnu.org/licenses/gpl-3.0.html
+ */
+
+namespace GlpiPlugin\Propostas\Tests;
+
+use PHPUnit\Framework\TestCase;
+use Twig\Environment;
+use Twig\Loader\ArrayLoader;
+use Twig\TwigFilter;
+use Twig\TwigFunction;
+
+final class AuditoriaTemplatesTest extends TestCase
+{
+    private const XSS = '<img src=x onerror=alert(1)>"\'</script>';
+
+    private static function raiz(): string
+    {
+        return dirname(__DIR__) . '/templates/';
+    }
+
+    private static function ler(string $arquivo): string
+    {
+        return (string) file_get_contents(self::raiz() . $arquivo);
+    }
+
+    private static function twig(): Environment
+    {
+        $glpi = getenv('GLPI_DIR') ?: '';
+        $src = $glpi . '/vendor/twig/twig/src/';
+        if ($glpi === '' || !is_dir($src)) {
+            self::markTestSkipped('GLPI_DIR sem vendor/twig.');
+        }
+        if (!class_exists(Environment::class, false)) {
+            spl_autoload_register(static function (string $classe) use ($src): void {
+                if (str_starts_with($classe, 'Twig\\')) {
+                    $arq = $src . str_replace('\\', '/', substr($classe, 5)) . '.php';
+                    if (is_file($arq)) {
+                        require_once $arq;
+                    }
+                }
+            });
+        }
+
+        $modelos = [
+            'generic_show_form.html.twig'             => '{% block more_fields %}{% endblock %}',
+            // Mesmo contrato do GLPI: htmlField não escapa; os campos de texto escapam.
+            'components/form/fields_macros.html.twig' =>
+                '{% macro htmlField(n, v, l, o) %}[HTML:{{ v|raw }}]{% endmacro %}'
+                . '{% macro textField(n, v, l, o) %}[TXT:{{ v }}]{% endmacro %}'
+                . '{% macro textareaField(n, v, l, o) %}[TA:{{ v }}]{% endmacro %}'
+                . '{% macro numberField(n, v, l, o) %}[NUM:{{ v }}]{% endmacro %}'
+                . '{% macro dropdownField(t, n, v, l, o) %}[DD]{% endmacro %}'
+                . '{% macro dropdownArrayField(n, v, a, l, o) %}[DDA]{% endmacro %}',
+        ];
+        foreach (['proposta.form', 'respostas', 'acessos', 'propostaitem.list'] as $nome) {
+            $modelos[$nome . '.html.twig'] = self::ler($nome . '.html.twig');
+        }
+
+        $twig = new Environment(new ArrayLoader($modelos), ['autoescape' => 'html', 'strict_variables' => false]);
+        $twig->addFunction(new TwigFunction('__', static fn (string $a, string $b = ''): string => $a));
+        $twig->addFunction(new TwigFunction('_x', static fn (string $a, string $b = ''): string => $b));
+        $twig->addFunction(new TwigFunction('_n', static fn (string $a, string $b = ''): string => $a));
+        $twig->addFunction(new TwigFunction('csrf_token', static fn (): string => 'tok'));
+        $twig->addFunction(new TwigFunction('get_plural_number', static fn (): int => 1));
+        $twig->addFilter(new TwigFilter('formatted_datetime', static fn ($v): string => (string) $v));
+        $twig->addFilter(new TwigFilter('formatted_date', static fn ($v): string => (string) $v));
+        $twig->addFilter(new TwigFilter('safe_html', static fn ($v): string => (string) $v, ['is_safe' => ['html']]));
+
+        return $twig;
+    }
+
+    /** @param array<string, mixed> $campos */
+    private static function item(array $campos, bool $novo = false): object
+    {
+        return new class ($campos, $novo) {
+            /** @param array<string, mixed> $fields */
+            public function __construct(public array $fields, private bool $novo)
+            {
+            }
+
+            public function isNewItem(): bool
+            {
+                return $this->novo;
+            }
+
+            public function getLinkURL(): string
+            {
+                return '/modelo.form.php?id=1';
+            }
+
+            public function getID(): int
+            {
+                return 7;
+            }
+        };
+    }
+
+    /** Nada do que o usuário digita pode virar tag: o payload tem de aparecer só escapado. */
+    private static function semTagInjetada(string $html): void
+    {
+        self::assertStringNotContainsString('<img src=x', $html);
+        self::assertStringNotContainsString('onerror=alert(1)>', $html);
+        self::assertStringContainsString('&lt;img src=x', $html);
+    }
+
+    public function testRespostasEscapaDadosDoCliente(): void
+    {
+        $html = self::twig()->render('respostas.html.twig', ['linhas' => [[
+            'data' => '2026-01-01', 'tipo' => self::XSS, 'aceite' => false, 'versao' => 1, 'nome' => self::XSS,
+            'cargo' => self::XSS, 'cpf' => self::XSS, 'mensagem' => self::XSS, 'codigo' => self::XSS, 'hash' => self::XSS,
+            'ip' => self::XSS, 'agente' => self::XSS, 'logado' => self::XSS, 'confere' => null,
+        ]]]);
+        self::semTagInjetada($html);
+        // O atributo title="{{ l.agente }}" não pode ser fechado pelas aspas do payload.
+        self::assertStringNotContainsString('title="<img', $html);
+        self::assertStringContainsString('&quot;', $html);
+    }
+
+    public function testRespostasAceiteEscapaCodigoEHash(): void
+    {
+        $html = self::twig()->render('respostas.html.twig', ['linhas' => [[
+            'data' => 'x', 'tipo' => 'Aceite', 'aceite' => true, 'versao' => 1, 'nome' => 'a', 'cargo' => '', 'cpf' => '',
+            'mensagem' => '', 'codigo' => self::XSS, 'hash' => self::XSS, 'ip' => '1.1.1.1', 'agente' => 'ua',
+            'logado' => self::XSS, 'confere' => false,
+        ]]]);
+        self::semTagInjetada($html);
+    }
+
+    public function testAcessosEscapaUserAgentEIp(): void
+    {
+        $html = self::twig()->render('acessos.html.twig', ['limite' => 100, 'linhas' => [[
+            'date_creation' => 'x', 'versao' => 1, 'ip' => self::XSS, 'user_agent' => self::XSS, 'visto' => 1,
+        ]]]);
+        self::semTagInjetada($html);
+    }
+
+    public function testListaDeItensEscapaDescricaoEmTodoLugar(): void
+    {
+        $html = self::twig()->render('propostaitem.list.html.twig', [
+            'pai' => self::item([]), 'canedit' => true, 'travada' => false, 'form_url' => '/f', 'items_id' => 'p_id',
+            'tipos' => ['a' => 'A'], 'totais' => ['recorrente' => '1,00', 'pontual' => '0,00'], 'aviso' => self::XSS,
+            'linhas' => [[
+                'id' => 5, 'tipo' => 'Mensal', 'name' => self::XSS, 'quantidade' => '1', 'valor_unitario' => self::XSS,
+                'desconto_pct' => '0', 'subtotal' => '1,00', 'regra' => 'minimo', 'piso' => self::XSS, 'pode_remover' => true,
+                'campos' => ['quantidade' => self::XSS, 'valor_unitario' => self::XSS, 'desconto_pct' => self::XSS],
+            ]],
+        ]);
+        self::semTagInjetada($html);
+        // O id que entra em onclick/id é número do servidor, não texto do usuário.
+        self::assertStringContainsString("getElementById('propostas-editar-5')", $html);
+        // Toda caixa de quantidade tem nome acessível (label do formulário de inclusão e aria-label da edição).
+        self::assertStringContainsString('for="prop_qtd"', $html);
+        self::assertStringContainsString('aria-label="Qtd."', $html);
+    }
+
+    public function testFormularioDaPropostaEscapaEmpresaConsultorEMensagens(): void
+    {
+        $item = self::item([
+            'versao' => 1, 'empresa_cnpj' => self::XSS, 'empresa_razao_social' => self::XSS, 'empresa_nome_fantasia' => self::XSS,
+            'solicitante' => self::XSS, 'condicoes' => '', 'comment' => self::XSS, 'data_emissao' => 'x', 'entities_id' => 0,
+            'exibicao' => 'total', 'validade_dias' => 10,
+        ]);
+        $modelo = self::item(['name' => self::XSS]);
+        $html = self::twig()->render('proposta.form.html.twig', [
+            'item' => $item, 'numero' => self::XSS, 'status_label' => self::XSS, 'editavel' => true, 'modelo' => $modelo,
+            'ultima' => ['usuario' => self::XSS, 'data' => 'x'], 'consultor_fixo' => true, 'consultor_nome' => self::XSS,
+            'consultor_id' => 3, 'link_publico' => 'http://x/?t="><script>', 'pode_reabrir' => true, 'reabrir_nova_versao' => true,
+            'pode_cancelar' => true, 'cnpj_consulta' => true, 'cnpj_url' => '/ajax/cnpj.php', 'modelo_url' => '/ajax/modelo.php',
+            'exibicoes' => [], 'totais' => null, 'acessos' => null, 'link_expira' => 'x',
+        ]);
+        self::semTagInjetada($html);
+        self::assertStringNotContainsString('t="><script>', $html);
+    }
+
+    public function testFormularioNovoEmbuteUrlComoLiteralJson(): void
+    {
+        $item = self::item(['entities_id' => 0, 'empresa_cnpj' => '', 'empresa_razao_social' => '', 'comment' => ''], true);
+        $html = self::twig()->render('proposta.form.html.twig', [
+            'item' => $item, 'editavel' => true, 'modelo_url' => '/a"b</script>', 'exibicoes' => [], 'consultor_fixo' => true,
+            'consultor_nome' => 'x', 'consultor_id' => 1,
+        ]);
+        // json_encode escapa "/" e aspas: o </script> do valor não fecha o bloco de script.
+        self::assertStringContainsString('const url = "\/a\"b<\/script>";', $html);
+    }
+
+    /** Valores digitados na criação recusada voltam num atributo escapado, nunca como HTML ou JS cru. */
+    public function testDigitadosVoltamEscapadosNoAtributo(): void
+    {
+        $item = self::item(['entities_id' => 0, 'empresa_cnpj' => '', 'empresa_razao_social' => '', 'comment' => ''], true);
+        $html = self::twig()->render('proposta.form.html.twig', [
+            'item' => $item, 'editavel' => true, 'modelo_url' => '/a', 'exibicoes' => [], 'consultor_fixo' => true,
+            'consultor_nome' => 'x', 'consultor_id' => 1,
+            'digitados' => ['quantidades' => [], 'valores' => [3 => '"><img src=x onerror=alert(1)>'], 'descontos' => []],
+        ]);
+        self::semTagInjetada($html);
+        self::assertStringContainsString('data-digitados="{&quot;quantidades&quot;:[],&quot;valores&quot;:{&quot;3&quot;:&quot;\&quot;&gt;&lt;img', $html);
+    }
+
+    /** Todo |raw do plugin recebe só json_encode de texto traduzido ou da URL montada no servidor. */
+    public function testRawSoComJsonEncodeDeValoresDoServidor(): void
+    {
+        $encontrados = 0;
+        foreach (glob(self::raiz() . '*.twig') ?: [] as $arquivo) {
+            preg_match_all('/\{\{\s*(.*?)\|raw\s*\}\}/s', (string) file_get_contents($arquivo), $m);
+            foreach ($m[1] as $expressao) {
+                $encontrados++;
+                $ok = str_ends_with($expressao, '|json_encode')
+                    && (str_starts_with($expressao, "__('") || str_starts_with($expressao, 'modelo_url|'));
+                self::assertTrue($ok, basename($arquivo) . ': |raw inesperado em {{ ' . $expressao . ' }}');
+            }
+        }
+        self::assertGreaterThan(0, $encontrados);
+    }
+
+    /** Nenhum template desliga o autoescape nem usa innerHTML com dado variável. */
+    public function testSemAutoescapeOffNemInnerHtmlComDados(): void
+    {
+        foreach (glob(self::raiz() . '*.twig') ?: [] as $arquivo) {
+            $texto = (string) file_get_contents($arquivo);
+            self::assertStringNotContainsString('autoescape false', $texto, basename($arquivo));
+            preg_match_all('/innerHTML\s*=\s*([^\n]*)/', $texto, $m);
+            foreach ($m[1] as $atribuicao) {
+                // Só o literal fixo com o texto "Copiado" (escapado para JS) é aceito.
+                self::assertStringContainsString("__('Copiado'", $atribuicao, basename($arquivo));
+            }
+        }
+    }
+
+    /** O JS do quadro Valores monta o DOM só com textContent/atributos, nunca com HTML. */
+    public function testQuadroValoresNaoUsaHtmlDeDados(): void
+    {
+        $texto = self::ler('proposta.form.html.twig');
+        foreach (['insertAdjacentHTML', 'outerHTML', 'document.write', '.html(', 'eval('] as $perigo) {
+            self::assertStringNotContainsString($perigo, $texto, $perigo);
+        }
+        // Rótulo acessível da quantidade (nome do item no aria-label).
+        self::assertStringContainsString("textos.quantidade + ' ' + item.nome", $texto);
+    }
+
+    /** Enter num campo do rascunho salva: o primeiro botão de envio é o update, antes do Gerar link. */
+    public function testPrimeiroBotaoDeEnvioDoRascunhoEhSalvar(): void
+    {
+        preg_match_all('/<button type="submit" name="(\w+)"/', self::ler('proposta.form.html.twig'), $m);
+        self::assertSame(['update', 'gerar_link'], array_slice($m[1], 0, 2));
+    }
+
+    /** "Copiado" só depois que a área de transferência aceitou; sem ela, pede Ctrl+C. */
+    public function testCopiarSoConfirmaQuandoCopiou(): void
+    {
+        $texto = self::ler('proposta.form.html.twig');
+        $inicio = strpos($texto, "getElementById('propostas-copiar')");
+        self::assertNotFalse($inicio);
+        $script = substr($texto, $inicio, 900);
+        self::assertStringContainsString('.then(', $script);
+        self::assertStringContainsString("__('Link selecionado: use Ctrl+C', 'propostas')", $script);
+    }
+}

@@ -158,8 +158,8 @@ final class CalculoTest extends TestCase
     public function testFormato2EDiferenteDoFormato1(): void
     {
         self::assertNotSame(self::HASH_EXEMPLO, self::HASH_EXEMPLO_FORMATO2);
-        // Aceites novos usam o formato 3 (com chave secreta); os formatos 1 e 2 seguem conferidos.
-        self::assertSame(3, Calculo::HASH_FORMATO_ATUAL);
+        // Aceites novos usam o formato 4 (com chave secreta e o arredondamento certo); os formatos 1 a 3 seguem conferidos.
+        self::assertSame(4, Calculo::HASH_FORMATO_ATUAL);
     }
 
     public function testFormato2IgnoraPontuacaoDoCnpj(): void
@@ -374,5 +374,69 @@ final class CalculoTest extends TestCase
         self::assertSame(['desconto_pct'], Calculo::errosDoItem(['desconto_pct' => '100.01'], false));
         self::assertSame([], Calculo::errosDoItem(['desconto_pct' => '100'], false));
         self::assertSame(['quantidade', 'desconto_pct'], Calculo::errosDoItem(['quantidade' => '-2', 'desconto_pct' => '-1'], false));
+    }
+
+    // ---- meio centavo (arredondamento) ----
+
+    /** @return list<array{tipo: string, name: string, quantidade: string, valor_unitario: string, desconto_pct: string}> */
+    private static function itensMeioCentavo(): array
+    {
+        return [
+            ['tipo' => 'recorrente', 'name' => 'Meio centavo', 'quantidade' => '1.00', 'valor_unitario' => '8.4500', 'desconto_pct' => '90.00'],
+            ['tipo' => 'recorrente', 'name' => 'Matrícula', 'quantidade' => '57.00', 'valor_unitario' => '855.3500', 'desconto_pct' => '90.00'],
+            ['tipo' => 'pontual', 'name' => 'Sem desconto', 'quantidade' => '2.00', 'valor_unitario' => '10.0000', 'desconto_pct' => '0.00'],
+        ];
+    }
+
+    /**
+     * Códigos calculados com o arredondamento antigo (antes do formato 4), com itens em meio centavo.
+     * Os aceites gravados nos formatos 1 a 3 têm de continuar conferindo: só mude de propósito.
+     */
+    public function testCodigosAntigosNaoMudam(): void
+    {
+        self::pularSemRoundDoPhp84();
+        $itens = self::itensMeioCentavo();
+        self::assertSame('5d74c5f506a9f99b88f7a1d7a0ac1190c1c82bb2f923e44fb25090e682b1d960', Calculo::hashValores(self::cabecalho(), $itens));
+        self::assertSame('01fd3296e4ec2efd72a35fccc76ef1653686437fa8f60eb2e2361402eba18287', Calculo::hashValoresFormato2(self::cabecalhoFormato2(), $itens, self::blocos(), 'Diretora'));
+        self::assertSame(
+            'c31a3b8fe1c0f44a9989efe670e5b96f77d9e8957a1821f04a050274a75bc49a',
+            Calculo::hashValoresFormato3(self::cabecalhoFormato3(), $itens, self::blocosFormato3(), 'Diretora', self::aceite(), 'k')
+        );
+    }
+
+    public function testSubtotalArredondaMeioCentavoParaCima(): void
+    {
+        self::assertSame(0.85, Calculo::subtotal(1, '8.45', 90));
+        self::assertSame(4875.50, Calculo::subtotal(57, '855.35', 90));
+        self::assertSame(2.16, Calculo::precoUnitarioFinal('4.31', 50));
+        self::assertSame(['recorrente' => 4876.35, 'pontual' => 20.0], Calculo::totais(self::itensMeioCentavo()));
+    }
+
+    public function testLegadoRepeteORoundDoPhp84(): void
+    {
+        self::pularSemRoundDoPhp84();
+        self::assertSame(0.84, Calculo::subtotal(1, '8.45', 90, true));
+        self::assertSame(4875.49, Calculo::subtotal(57, '855.35', 90, true));
+        self::assertSame(['recorrente' => 4876.33, 'pontual' => 20.0], Calculo::totais(self::itensMeioCentavo(), true));
+    }
+
+    /**
+     * O modo legado é o round() do PHP em uso, o mesmo que gravou os aceites antigos. Até o 8.3 ele pré-arredonda
+     * e dá o meio centavo para cima; os valores e códigos fixos destes testes foram calculados no 8.4.
+     */
+    private static function pularSemRoundDoPhp84(): void
+    {
+        if (PHP_VERSION_ID < 80400) {
+            self::markTestSkipped('Valores de referência calculados com o round() do PHP 8.4.');
+        }
+    }
+
+    public function testFormato4ExisteEDifereDo3(): void
+    {
+        $itens = self::itensMeioCentavo();
+        $f4 = Calculo::hashValoresFormato4(self::cabecalhoFormato3(), $itens, self::blocosFormato3(), 'Diretora', self::aceite(), 'k');
+        self::assertMatchesRegularExpression('/^[0-9a-f]{64}$/', $f4);
+        self::assertNotSame(Calculo::hashValoresFormato3(self::cabecalhoFormato3(), $itens, self::blocosFormato3(), 'Diretora', self::aceite(), 'k'), $f4);
+        self::assertSame(4, Calculo::HASH_FORMATO_ATUAL);
     }
 }

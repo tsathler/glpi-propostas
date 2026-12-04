@@ -91,7 +91,7 @@ class NotificationTargetProposta extends NotificationTarget
         $this->data['##lang.proposta.url##']      = __('Abrir no GLPI', 'propostas');
 
         $this->data['##proposta.numero##']   = $proposta->getNumero();
-        $this->data['##proposta.titulo##']   = (string) $proposta->fields['name'];
+        $this->data['##proposta.titulo##']   = self::textoPuro((string) $proposta->fields['name']);
         $this->data['##proposta.versao##']   = (string) $proposta->fields['versao'];
         $this->data['##proposta.status##']   = (string) $status;
         // Texto digitado pelo cliente: sem "<" e ">" o GLPI trata como texto puro, não como HTML
