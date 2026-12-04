@@ -47,6 +47,14 @@ final class RegrasTest extends TestCase
         }
     }
 
+    public function testMotivoQueExigeDetalheBarraDetalheVazio(): void
+    {
+        self::assertTrue(Regras::faltaDetalheRecusa(true, ''));
+        self::assertTrue(Regras::faltaDetalheRecusa(true, Regras::normalizarDetalheRecusa("  \u{200B}\n ")));
+        self::assertFalse(Regras::faltaDetalheRecusa(true, 'Fechou com a prefeitura'));
+        self::assertFalse(Regras::faltaDetalheRecusa(false, ''));
+    }
+
     public function testDetalheDaRecusaNormalizadoECortadoEm255(): void
     {
         self::assertSame('Achou caro demais', Regras::normalizarDetalheRecusa("  Achou\u{200B} caro\n\tdemais\u{0007} "));

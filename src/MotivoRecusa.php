@@ -34,6 +34,7 @@ class MotivoRecusa extends CommonDropdown
     {
         return [
             ['name' => 'is_active', 'label' => __('Active'), 'type' => 'bool'],
+            ['name' => 'exige_detalhe', 'label' => __('Exige detalhe na recusa', 'propostas'), 'type' => 'bool'],
         ];
     }
 
@@ -41,6 +42,7 @@ class MotivoRecusa extends CommonDropdown
     {
         $tab = parent::rawSearchOptions();
         $tab[] = ['id' => 8, 'table' => self::getTable(), 'field' => 'is_active', 'name' => __('Active'), 'datatype' => 'bool'];
+        $tab[] = ['id' => 9, 'table' => self::getTable(), 'field' => 'exige_detalhe', 'name' => __('Exige detalhe na recusa', 'propostas'), 'datatype' => 'bool'];
 
         return $tab;
     }
@@ -68,35 +70,45 @@ class MotivoRecusa extends CommonDropdown
     /**
      * Motivos para o formulário de recusa: só os ativos, na ordem de cadastro.
      *
-     * @return array<int, string>
+     * @return array<int, array{nome: string, exige_detalhe: bool}>
      */
     public static function ativos(): array
     {
-        return self::nomes(['is_active' => 1]);
+        global $DB;
+
+        $ativos = [];
+        foreach ($DB->request(['SELECT' => ['id', 'name', 'exige_detalhe'], 'FROM' => self::getTable(), 'WHERE' => ['is_active' => 1], 'ORDER' => 'id']) as $row) {
+            $ativos[(int) $row['id']] = ['nome' => (string) $row['name'], 'exige_detalhe' => (bool) $row['exige_detalhe']];
+        }
+
+        return $ativos;
     }
 
     /**
      * Nome de cada motivo (ativo ou não), na ordem de cadastro: o relatório mostra também os desativados.
      *
-     * @param array<string, mixed> $where
      * @return array<int, string>
      */
-    public static function nomes(array $where = []): array
+    public static function nomes(): array
     {
         global $DB;
 
         $nomes = [];
-        foreach ($DB->request(['SELECT' => ['id', 'name'], 'FROM' => self::getTable(), 'WHERE' => $where, 'ORDER' => 'id']) as $row) {
+        foreach ($DB->request(['SELECT' => ['id', 'name'], 'FROM' => self::getTable(), 'ORDER' => 'id']) as $row) {
             $nomes[(int) $row['id']] = (string) $row['name'];
         }
 
         return $nomes;
     }
 
-    /** O motivo existe e está ativo (o formulário só oferece ativos; o POST pode mandar qualquer id). */
-    public static function valido(int $id): bool
+    /**
+     * O motivo, se existe e está ativo (o formulário só oferece ativos; o POST pode mandar qualquer id).
+     *
+     * @return array{nome: string, exige_detalhe: bool}|null
+     */
+    public static function ativo(int $id): ?array
     {
-        return $id > 0 && countElementsInTable(self::getTable(), ['id' => $id, 'is_active' => 1]) === 1;
+        return $id > 0 ? (self::ativos()[$id] ?? null) : null;
     }
 
     /** @param array<string, mixed> $input */

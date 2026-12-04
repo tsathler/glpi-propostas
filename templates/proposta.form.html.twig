@@ -563,8 +563,8 @@
                            <label class="form-label" for="propostas-recusa-motivo">{{ __('Motivo da recusa', 'propostas') }}</label>
                            <select class="form-select" name="plugin_propostas_motivorecusas_id" id="propostas-recusa-motivo">
                               <option value="">-----</option>
-                              {% for id, nome in motivos_recusa %}
-                                 <option value="{{ id }}">{{ nome }}</option>
+                              {% for id, motivo in motivos_recusa %}
+                                 <option value="{{ id }}" data-exige-detalhe="{{ motivo.exige_detalhe ? 1 : 0 }}">{{ motivo.nome }}</option>
                               {% endfor %}
                            </select>
                         </div>
@@ -576,7 +576,7 @@
                         </div>
                         <div class="col-md-2">
                            <button type="submit" name="recusar" value="1" class="btn btn-danger w-100"
-                                   onclick="if (!document.getElementById('propostas-recusa-motivo').value) { alert('{{ __('Escolha o motivo da recusa.', 'propostas')|e('js') }}'); return false; } return confirm('{{ __('Registrar a recusa? O link deixa de aceitar respostas e o chamado é fechado.', 'propostas')|e('js') }}');">
+                                   onclick="var m = document.getElementById('propostas-recusa-motivo'); if (!m.value) { alert('{{ __('Escolha o motivo da recusa.', 'propostas')|e('js') }}'); return false; } if (m.selectedOptions[0].dataset.exigeDetalhe === '1' &amp;&amp; !document.getElementById('propostas-recusa-detalhe').value.trim()) { alert('{{ __('Este motivo exige o detalhe.', 'propostas')|e('js') }}'); return false; } return confirm('{{ __('Registrar a recusa? O link deixa de aceitar respostas e o chamado é fechado.', 'propostas')|e('js') }}');">
                               {{ __('Registrar', 'propostas') }}
                            </button>
                         </div>

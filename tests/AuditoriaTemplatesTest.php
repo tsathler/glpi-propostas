@@ -201,14 +201,14 @@ final class AuditoriaTemplatesTest extends TestCase
             'consultor_id' => 3, 'link_publico' => 'http://x/?t="><script>', 'pode_reabrir' => true, 'reabrir_nova_versao' => true,
             'pode_cancelar' => true, 'cnpj_consulta' => true, 'cnpj_url' => '/ajax/cnpj.php', 'modelo_url' => '/ajax/modelo.php',
             'exibicoes' => [], 'totais' => null, 'acessos' => null, 'link_expira' => 'x',
-            'pode_recusar' => true, 'motivos_recusa' => [1 => self::XSS],
+            'pode_recusar' => true, 'motivos_recusa' => [1 => ['nome' => self::XSS, 'exige_detalhe' => true]],
             'recusa' => ['motivo' => self::XSS, 'detalhe' => self::XSS, 'usuario' => self::XSS, 'data' => self::XSS],
         ]);
         self::semTagInjetada($html);
         self::assertStringNotContainsString('t="><script>', $html);
         self::assertStringContainsString('name="recusar"', $html);
         self::assertStringContainsString('name="plugin_propostas_motivorecusas_id"', $html);
-        self::assertStringContainsString('<option value="1">', $html);
+        self::assertStringContainsString('<option value="1" data-exige-detalhe="1">', $html);
         self::assertStringContainsString('maxlength="255"', $html);
     }
 

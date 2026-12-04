@@ -1229,12 +1229,18 @@ class Proposta extends CommonDBTM
      */
     public function registrarRecusa(int $motivo, string $detalhe): bool
     {
-        if (!MotivoRecusa::valido($motivo)) {
+        $dados = MotivoRecusa::ativo($motivo);
+        if ($dados === null) {
             Session::addMessageAfterRedirect(htmlescape(__('Escolha o motivo da recusa na lista.', 'propostas')), false, ERROR);
             return false;
         }
+        $detalhe = Regras::normalizarDetalheRecusa($detalhe);
+        if (Regras::faltaDetalheRecusa($dados['exige_detalhe'], $detalhe)) {
+            Session::addMessageAfterRedirect(htmlescape(sprintf(__('O motivo "%s" exige o detalhe.', 'propostas'), $dados['nome'])), false, ERROR);
+            return false;
+        }
 
-        return $this->comTrava(fn (): bool => $this->registrarRecusaTravado($motivo, Regras::normalizarDetalheRecusa($detalhe)));
+        return $this->comTrava(fn (): bool => $this->registrarRecusaTravado($motivo, $detalhe));
     }
 
     private function registrarRecusaTravado(int $motivo, string $detalhe): bool

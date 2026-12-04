@@ -54,6 +54,12 @@ final class Regras
         return self::normalizarLinha($detalhe, self::DETALHE_RECUSA_MAXIMO);
     }
 
+    /** Motivo marcado "Exige detalhe" (como o "Outro") sem detalhe depois da limpeza. */
+    public static function faltaDetalheRecusa(bool $exige_detalhe, string $detalhe_normalizado): bool
+    {
+        return $exige_detalhe && $detalhe_normalizado === '';
+    }
+
     /** Cancelada sem data de link nunca foi enviada: reabri-la é edição, não nova versão. O chamado não conta: pode ter sido vinculado à mão no rascunho. */
     public static function teveLink(string $status, ?string $link_gerado_em): bool
     {
