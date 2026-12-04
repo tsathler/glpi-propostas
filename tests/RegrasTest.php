@@ -36,15 +36,45 @@ final class RegrasTest extends TestCase
         ];
     }
 
-    /** O consultor registra a recusa só enquanto a proposta está com o cliente; rascunho só cancela. */
-    public function testRecusaSoComPropostaEmAberto(): void
+    /** Recusa com a proposta com o cliente ou expirada (o resultado não depende da hora do cron); rascunho só cancela. */
+    public function testRecusaComPropostaEmAbertoOuExpirada(): void
     {
-        foreach (['enviada', 'visualizada', 'duvida'] as $status) {
+        foreach (['enviada', 'visualizada', 'duvida', 'expirada'] as $status) {
             self::assertTrue(Regras::podeRecusar($status), $status);
         }
-        foreach (['rascunho', 'aceita', 'expirada', 'cancelada', 'recusada', ''] as $status) {
+        foreach (['rascunho', 'aceita', 'cancelada', 'recusada', ''] as $status) {
             self::assertFalse(Regras::podeRecusar($status), $status);
         }
+    }
+
+    public function testChamadoProntoConformeOEncerramento(): void
+    {
+        $solucionados = [5];
+        $fechados = [6];
+        self::assertTrue(Regras::chamadoPronto(6, false, $solucionados, $fechados));
+        self::assertFalse(Regras::chamadoPronto(5, false, $solucionados, $fechados), 'fechar: solucionado ainda falta fechar');
+        self::assertTrue(Regras::chamadoPronto(5, true, $solucionados, $fechados));
+        self::assertTrue(Regras::chamadoPronto(6, true, $solucionados, $fechados));
+        self::assertFalse(Regras::chamadoPronto(2, true, $solucionados, $fechados));
+    }
+
+    public function testDeclaracaoConfereSoComOMesmoTexto(): void
+    {
+        $texto = 'Declaro que li e aceito.';
+        self::assertTrue(Regras::declaracaoConfere($texto, hash('sha256', $texto)));
+        self::assertFalse(Regras::declaracaoConfere($texto . ' E a multa.', hash('sha256', $texto)));
+        self::assertFalse(Regras::declaracaoConfere($texto, ''));
+        self::assertFalse(Regras::declaracaoConfere('', ''));
+    }
+
+    public function testOrdemEPosicaoDoBlocoViramNumeroValido(): void
+    {
+        self::assertSame(['ordem' => 0], Regras::normalizarOrdem(['ordem' => 'abc']));
+        self::assertSame(['ordem' => 2147483647], Regras::normalizarOrdem(['ordem' => '99999999999']));
+        self::assertSame(['ordem' => 0], Regras::normalizarOrdem(['ordem' => '-5']));
+        self::assertSame(['ordem' => 7, 'depois_dos_valores' => 1], Regras::normalizarOrdem(['ordem' => '7', 'depois_dos_valores' => 'x']));
+        self::assertSame(['depois_dos_valores' => 0], Regras::normalizarOrdem(['depois_dos_valores' => '0']));
+        self::assertSame(['name' => 'a'], Regras::normalizarOrdem(['name' => 'a']));
     }
 
     public function testMotivoQueExigeDetalheBarraDetalheVazio(): void

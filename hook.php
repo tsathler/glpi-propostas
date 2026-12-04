@@ -15,6 +15,13 @@ function plugin_propostas_install(): bool
     $sign      = DBConnection::getDefaultPrimaryKeySignOption();
     $migration = new Migration(PLUGIN_PROPOSTAS_VERSION);
 
+    // Atualização só a partir da 1.18.0 (antes dela não havia a lista de motivos da recusa): as
+    // conversões das versões anteriores saíram do instalador.
+    if ($DB->tableExists('glpi_plugin_propostas_propostas') && !$DB->tableExists('glpi_plugin_propostas_motivorecusas')) {
+        Session::addMessageAfterRedirect(htmlescape(__('Atualize o plugin Propostas para a versão 1.18.0 antes de instalar esta versão.', 'propostas')), false, ERROR);
+        return false;
+    }
+
     // Proposta (cabeçalho). Os campos do token já existem para a etapa 2 (link público).
     $table = 'glpi_plugin_propostas_propostas';
     if (!$DB->tableExists($table)) {
@@ -170,28 +177,11 @@ function plugin_propostas_install(): bool
     // 1.14.0: momento do aceite (segundos desde 1970) que entra no código do formato 3. Fica numa coluna
     // própria porque date_creation, ao ser lida, muda com o fuso do MySQL e do PHP.
     $migration->addField($table, 'momento_aceite', 'int unsigned NOT NULL DEFAULT 0', ['after' => 'hash_formato']);
-    // Instalações com a coluna já criada como int (com sinal) são corrigidas aqui; em instalação nova, só o addField vale.
-    $migration->changeField($table, 'momento_aceite', 'momento_aceite', 'int unsigned NOT NULL DEFAULT 0');
     // 1.14.0: selo dos códigos dos formatos 1 e 2 (HMAC com a chave do GLPI), para que o formato 3 não possa ser rebaixado.
     $migration->addField($table, 'selo', 'varchar(64) DEFAULT NULL', ['after' => 'momento_aceite']);
     // 1.15.0: quem estava logado no GLPI ao aceitar ou mandar dúvida pela página pública (0 = ninguém).
     $migration->addField($table, 'users_id_logado', 'fkey', ['after' => 'user_agent']);
     $migration->migrationOneTable($table);
-
-    // shortcut: a marca fica no banco, então quem o edita apaga selo_legado_feito e espera uma reinstalação para selar um aceite rebaixado; corrigir exige guardar a marca fora do banco.
-    if (empty(Config::getConfigurationValues('plugin:propostas', ['selo_legado_feito']))) {
-        $chave = (new GLPIKey())->get();
-        if ($chave === null || $chave === '') {
-            Toolbox::logInFile('propostas', "Sem a chave do GLPI: aceites antigos não foram selados.\n");
-        } else {
-            foreach ($DB->request(['FROM' => $table, 'WHERE' => ['tipo' => 'aceite', 'hash_formato' => ['<', 3]]]) as $r) {
-                $DB->update($table, [
-                    'selo' => GlpiPlugin\Propostas\Calculo::seloLegado((int) $r['id'], (int) $r['hash_formato'], (string) $r['hash_valores'], $chave),
-                ], ['id' => $r['id']]);
-            }
-            Config::setConfigurationValues('plugin:propostas', ['selo_legado_feito' => 1]);
-        }
-    }
 
     // 1.1.0: modelos de proposta (dados, condições, itens e blocos copiados na criação da proposta).
     $table = 'glpi_plugin_propostas_modelos';
@@ -303,46 +293,6 @@ function plugin_propostas_install(): bool
         }
     }
 
-    // Níveis de leitura (as próprias, da equipe, todas). Uma vez só: quem já lia propostas
-    // continua vendo todas, até alguém ajustar o perfil em Administração > Perfis > Propostas.
-    $marca = Config::getConfigurationValues('plugin:propostas', ['instalado_niveis_leitura']);
-    if (empty($marca['instalado_niveis_leitura'])) {
-        foreach ($DB->request(['FROM' => 'glpi_profilerights', 'WHERE' => ['name' => PLUGIN_PROPOSTAS_RIGHT]]) as $row) {
-            $rights = (int) $row['rights'];
-            if (($rights & READ) === READ) {
-                $DB->update('glpi_profilerights', ['rights' => $rights | GlpiPlugin\Propostas\Visibilidade::TODAS], ['id' => $row['id']]);
-                if ((int) ($_SESSION['glpiactiveprofile']['id'] ?? 0) === (int) $row['profiles_id']) {
-                    $_SESSION['glpiactiveprofile'][PLUGIN_PROPOSTAS_RIGHT] = $rights | GlpiPlugin\Propostas\Visibilidade::TODAS;
-                }
-            }
-        }
-        Config::setConfigurationValues('plugin:propostas', ['instalado_niveis_leitura' => '1']);
-    }
-
-    // Direito "Ver dados pessoais do cliente". Uma vez só: quem gerencia modelos (que já via o CPF
-    // completo) ganha o direito; na instalação nova, são os perfis que acabaram de receber acesso total.
-    $marca = Config::getConfigurationValues('plugin:propostas', ['instalado_dados_pessoais']);
-    if (empty($marca['instalado_dados_pessoais'])) {
-        $gerenciam = [];
-        foreach ($DB->request(['FROM' => 'glpi_profilerights', 'WHERE' => ['name' => PLUGIN_PROPOSTAS_RIGHT_MODELO]]) as $row) {
-            if (((int) $row['rights'] & UPDATE) === UPDATE) {
-                $gerenciam[] = (int) $row['profiles_id'];
-            }
-        }
-        if ($gerenciam !== []) {
-            foreach ($DB->request(['FROM' => 'glpi_profilerights', 'WHERE' => ['name' => PLUGIN_PROPOSTAS_RIGHT, 'profiles_id' => $gerenciam]]) as $row) {
-                $rights = (int) $row['rights'] | GlpiPlugin\Propostas\Visibilidade::DADOS_PESSOAIS;
-                $DB->update('glpi_profilerights', ['rights' => $rights], ['id' => $row['id']]);
-                if ((int) ($_SESSION['glpiactiveprofile']['id'] ?? 0) === (int) $row['profiles_id']) {
-                    $_SESSION['glpiactiveprofile'][PLUGIN_PROPOSTAS_RIGHT] = $rights;
-                }
-            }
-            // Quem já está logado recarrega o perfil (o GLPI compara essa data a cada página).
-            $DB->update('glpi_profiles', ['last_rights_update' => Session::getCurrentTime() ?? date('Y-m-d H:i:s')], ['id' => $gerenciam]);
-        }
-        Config::setConfigurationValues('plugin:propostas', ['instalado_dados_pessoais' => '1']);
-    }
-
     // Gestores que o próprio plugin pôs como observadores nos chamados das propostas
     // (a sincronização só remove esses; observador incluído à mão fica).
     $table = GlpiPlugin\Propostas\Equipe::TABELA_OBSERVADORES;
@@ -359,10 +309,9 @@ function plugin_propostas_install(): bool
     }
 
     // 1.4.0: exibição dos valores ao cliente: 'total' (quantidade, subtotal e totais, o padrão) ou
-    // 'unidade' (preço por unidade, de/por). 1.12.0: sai o desconto sugerido do modelo.
+    // 'unidade' (preço por unidade, de/por).
     $table = 'glpi_plugin_propostas_modelos';
     $migration->addField($table, 'exibicao', "varchar(20) NOT NULL DEFAULT 'total'", ['after' => 'aviso_previo_dias']);
-    $migration->dropField($table, 'desconto_especial_pct');
     $migration->migrationOneTable($table);
 
     $table = 'glpi_plugin_propostas_propostas';
@@ -397,7 +346,6 @@ function plugin_propostas_install(): bool
     $migration->migrationOneTable($table);
 
     // 1.17.0: recusa registrada pelo consultor (o cliente disse "não" por fora): detalhe, quem e quando.
-    // O motivo era um código fixo (recusa_motivo); na 1.18.0 vira a lista editável abaixo.
     $table = 'glpi_plugin_propostas_propostas';
     $migration->addField($table, 'recusa_detalhe', 'varchar(255) DEFAULT NULL', ['after' => 'lembrete_vencendo']);
     $migration->addField($table, 'users_id_recusa', 'fkey', ['after' => 'recusa_detalhe']);
@@ -405,7 +353,7 @@ function plugin_propostas_install(): bool
     $migration->migrationOneTable($table);
 
     // 1.18.0: motivos da recusa numa lista editável (Configurar > Listas suspensas). A instalação traz a lista
-    // abaixo (nome => exige detalhe); a 1.17.0 gravava um código, que vira o motivo equivalente.
+    // abaixo (nome => exige detalhe).
     $motivos_iniciais = [
         'Preço / taxa acima do esperado' => false,
         'Fechou com outro agente de integração' => false,
@@ -414,12 +362,6 @@ function plugin_propostas_install(): bool
         'Sem vaga ou sem orçamento no momento' => false,
         'Condições do contrato' => false,
         'Outro' => true,
-    ];
-    $motivos_1_17 = [
-        'preco'       => 'Preço / taxa acima do esperado',
-        'concorrente' => 'Fechou com outro agente de integração',
-        'desistiu'    => 'Outro',
-        'outro'       => 'Outro',
     ];
     $table = 'glpi_plugin_propostas_motivorecusas';
     if (!$DB->tableExists($table)) {
@@ -442,22 +384,19 @@ function plugin_propostas_install(): bool
             ]);
         }
     }
-    $tabela_motivos = $table;
     $table = 'glpi_plugin_propostas_propostas';
     $migration->addField($table, 'plugin_propostas_motivorecusas_id', 'fkey', ['after' => 'lembrete_vencendo']);
     $migration->addKey($table, 'plugin_propostas_motivorecusas_id');
     $migration->migrationOneTable($table);
-    // Quem vem da 1.17.0: o código gravado vira o id do motivo de mesmo nome; depois a coluna antiga sai.
-    if ($DB->fieldExists($table, 'recusa_motivo')) {
-        foreach ($motivos_1_17 as $codigo => $nome) {
-            $motivo = $DB->request(['SELECT' => ['id'], 'FROM' => $tabela_motivos, 'WHERE' => ['name' => $nome], 'ORDER' => 'id', 'LIMIT' => 1])->current();
-            if ($motivo !== null) {
-                $DB->update($table, ['plugin_propostas_motivorecusas_id' => (int) $motivo['id']], ['recusa_motivo' => $codigo]);
-            }
-        }
-        $migration->dropField($table, 'recusa_motivo');
-        $migration->migrationOneTable($table);
-    }
+    // 1.19.0: categoria e grupo do chamado por modelo (0 = os da configuração) e o texto da declaração
+    // exibido ao cliente, gravado com o aceite (a frase passou a ser editável).
+    $table = 'glpi_plugin_propostas_modelos';
+    $migration->addField($table, 'chamado_itilcategories_id', 'fkey', ['after' => 'exibicao']);
+    $migration->addField($table, 'chamado_groups_id', 'fkey', ['after' => 'chamado_itilcategories_id']);
+    $migration->migrationOneTable($table);
+    $table = 'glpi_plugin_propostas_respostas';
+    $migration->addField($table, 'declaracao', 'text', ['after' => 'cargo']);
+    $migration->migrationOneTable($table);
 
     // Colunas padrão das listas, só se a lista ainda não tiver nenhuma.
     // Números = ids do rawSearchOptions() de cada classe.
@@ -483,19 +422,6 @@ function plugin_propostas_install(): bool
             ]);
         }
     }
-    // 1.1.0: quem atualiza ganha a coluna "Razão social" na lista de propostas. Uma vez só:
-    // se o administrador tirar a coluna depois, reinstalar não a devolve.
-    $marca = Config::getConfigurationValues('plugin:propostas', ['instalado_colunas_1_1']);
-    if (empty($marca['instalado_colunas_1_1'])) {
-        $proposta = 'GlpiPlugin\\Propostas\\Proposta';
-        if (countElementsInTable('glpi_displaypreferences', ['itemtype' => $proposta, 'users_id' => 0, 'num' => 10]) === 0) {
-            $DB->insert('glpi_displaypreferences', [
-                'itemtype' => $proposta, 'num' => 10, 'rank' => 99, 'users_id' => 0, 'interface' => 'central',
-            ]);
-        }
-        Config::setConfigurationValues('plugin:propostas', ['instalado_colunas_1_1' => '1']);
-    }
-
     $migration->executeMigration();
     return true;
 }
@@ -516,14 +442,18 @@ function plugin_propostas_criar_direito(string $direito): void
         return;
     }
 
+    // Nas propostas, o administrador também lê todas (não só as próprias) e vê os dados pessoais do cliente.
+    $direitos = $direito === PLUGIN_PROPOSTAS_RIGHT
+        ? ALLSTANDARDRIGHT | GlpiPlugin\Propostas\Visibilidade::TODAS | GlpiPlugin\Propostas\Visibilidade::DADOS_PESSOAIS
+        : ALLSTANDARDRIGHT;
     $DB->update(
         'glpi_profilerights',
-        ['rights' => ALLSTANDARDRIGHT],
+        ['rights' => $direitos],
         ['name' => $direito, 'profiles_id' => $admin_profiles]
     );
     $active = (int) ($_SESSION['glpiactiveprofile']['id'] ?? 0);
     if (in_array($active, $admin_profiles, true)) {
-        $_SESSION['glpiactiveprofile'][$direito] = ALLSTANDARDRIGHT;
+        $_SESSION['glpiactiveprofile'][$direito] = $direitos;
     }
 }
 
@@ -596,13 +526,8 @@ function plugin_propostas_uninstall(): bool
     ProfileRight::deleteProfileRights([PLUGIN_PROPOSTAS_RIGHT, PLUGIN_PROPOSTAS_RIGHT_MODELO]);
     unset($_SESSION['glpiactiveprofile'][PLUGIN_PROPOSTAS_RIGHT], $_SESSION['glpiactiveprofile'][PLUGIN_PROPOSTAS_RIGHT_MODELO]);
 
-    Config::deleteConfigurationValues('plugin:propostas', [
-        'url_publica', 'cnpj_consulta_ativa', 'cnpj_consulta_url', 'chamado_itilcategories_id', 'chamado_groups_id',
-        'instalado_notificacoes', 'instalado_colunas_1_1',
-        'equipes_groups_id', 'propostas_entities_id', 'instalado_niveis_leitura', 'instalado_dados_pessoais', 'instalado_notificacoes_equipes', 'instalado_notificacoes_lembretes',
-        'marca_cor_principal', 'marca_cor_destaque', 'marca_rodape', 'campo_nome_ativo', 'campo_condicoes_ativo', 'aviso_privacidade', 'retencao_dias',
-        'selo_legado_feito',
-    ]);
+    // Toda a configuração do plugin (o contexto é só dele), inclusive números e textos ajustados.
+    Config::deleteConfigurationValues('plugin:propostas', array_keys(Config::getConfigurationValues('plugin:propostas')));
     // Logotipo da página do cliente (pasta de arquivos do plugin).
     GlpiPlugin\Propostas\Marca::removerLogo();
     GlpiPlugin\Propostas\Marca::removerDecoracoes();

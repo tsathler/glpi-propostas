@@ -158,8 +158,20 @@ final class CalculoTest extends TestCase
     public function testFormato2EDiferenteDoFormato1(): void
     {
         self::assertNotSame(self::HASH_EXEMPLO, self::HASH_EXEMPLO_FORMATO2);
-        // Aceites novos usam o formato 4 (com chave secreta e o arredondamento certo); os formatos 1 a 3 seguem conferidos.
-        self::assertSame(4, Calculo::HASH_FORMATO_ATUAL);
+        // Aceites novos usam o formato 5 (o 4 mais a declaração marcada); os formatos 1 a 4 seguem conferidos.
+        self::assertSame(5, Calculo::HASH_FORMATO_ATUAL);
+    }
+
+    public function testFormato5CobreADeclaracaoEO4Nao(): void
+    {
+        $aceite = self::aceite() + ['declaracao' => 'Declaro que li e aceito.'];
+        $trocada = ['declaracao' => 'Declaro que li e aceito multa de 50%.'] + $aceite;
+        $f5 = static fn (array $a): string => Calculo::hashValoresFormato5(self::cabecalhoFormato3(), self::itens(), self::blocosFormato3(), 'Diretora', $a, 'k');
+        $f4 = static fn (array $a): string => Calculo::hashValoresFormato4(self::cabecalhoFormato3(), self::itens(), self::blocosFormato3(), 'Diretora', $a, 'k');
+
+        self::assertNotSame($f5($aceite), $f5($trocada));
+        self::assertSame($f4($aceite), $f4($trocada));
+        self::assertNotSame($f4($aceite), $f5($aceite));
     }
 
     public function testFormato2IgnoraPontuacaoDoCnpj(): void
@@ -329,6 +341,16 @@ final class CalculoTest extends TestCase
         }
     }
 
+    public function testLembretesComDiasDaConfiguracao(): void
+    {
+        $agora = new \DateTimeImmutable('2026-11-20 09:00:00');
+
+        // Enviada há 3 dias: com 5 dias configurados ainda não cabe o "não vista".
+        self::assertSame([], Calculo::lembretesDevidos(true, true, '2026-11-17 08:00:00', '2026-11-30 23:59:59', false, false, $agora, 5, 2));
+        // Vence em 4 dias: com 5 dias de antecedência, já cabe o "vencendo".
+        self::assertSame(['vencendo'], Calculo::lembretesDevidos(false, true, '2026-11-10 08:00:00', '2026-11-24 23:59:59', false, false, $agora, 2, 5));
+    }
+
     public function testLembretes(): void
     {
         $agora = new \DateTimeImmutable('2026-11-20 09:00:00');
@@ -437,6 +459,5 @@ final class CalculoTest extends TestCase
         $f4 = Calculo::hashValoresFormato4(self::cabecalhoFormato3(), $itens, self::blocosFormato3(), 'Diretora', self::aceite(), 'k');
         self::assertMatchesRegularExpression('/^[0-9a-f]{64}$/', $f4);
         self::assertNotSame(Calculo::hashValoresFormato3(self::cabecalhoFormato3(), $itens, self::blocosFormato3(), 'Diretora', self::aceite(), 'k'), $f4);
-        self::assertSame(4, Calculo::HASH_FORMATO_ATUAL);
     }
 }

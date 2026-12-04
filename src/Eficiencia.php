@@ -16,18 +16,15 @@ namespace GlpiPlugin\Propostas;
 
 final class Eficiencia
 {
-    // Os mesmos valores de Proposta::STATUS_* (Proposta depende do GLPI e não entra nos testes).
-    private const RASCUNHO  = 'rascunho';
-    private const ACEITA    = 'aceita';
-    private const CANCELADA = 'cancelada';
-    private const RECUSADA  = 'recusada';
-    private const EM_ABERTO = ['enviada', 'visualizada', 'duvida', 'rascunho'];
+    /** Em negociação no relatório: com o cliente ou reaberta para ajuste. */
+    private const EM_ABERTO = [...Regras::STATUS_EM_ABERTO, Regras::STATUS_RASCUNHO];
 
     private const VAZIA = [
         'enviadas'      => 0,
         'aceitas_envio' => 0,
         'em_aberto'     => 0,
         'recusadas'     => 0,
+        'encerradas'    => 0, // expiradas ou canceladas depois do envio
         'taxa'          => null,
         'aceitas'       => 0,
         'recorrente'    => 0.0,
@@ -45,8 +42,8 @@ final class Eficiencia
     {
         // shortcut: rascunho com chamado vinculado à mão e cancelado sem envio conta como enviado, e enviada cuja abertura de chamado falhou e foi cancelada na versão 1 não conta; guardar a data de envio numa coluna se isso incomodar
         return match ($p['status']) {
-            self::RASCUNHO  => (int) $p['versao'] > 1,
-            self::CANCELADA => (int) $p['tickets_id'] > 0 || (int) $p['versao'] > 1,
+            Regras::STATUS_RASCUNHO  => (int) $p['versao'] > 1,
+            Regras::STATUS_CANCELADA => (int) $p['tickets_id'] > 0 || (int) $p['versao'] > 1,
             default         => true,
         };
     }
@@ -65,18 +62,20 @@ final class Eficiencia
 
             if (self::enviada($p) && self::dentro($p['data_emissao'] ?? null, $inicio, $fim)) {
                 $l['enviadas']++;
-                if ($p['status'] === self::ACEITA) {
+                if ($p['status'] === Regras::STATUS_ACEITA) {
                     $l['aceitas_envio']++;
                 } elseif (in_array($p['status'], self::EM_ABERTO, true)) {
                     $l['em_aberto']++;
-                } elseif ($p['status'] === self::RECUSADA) {
+                } elseif ($p['status'] === Regras::STATUS_RECUSADA) {
                     $l['recusadas']++;
                     $motivo = (int) ($p['motivo_recusa'] ?? 0);
                     $l['motivos_recusa'][$motivo] = ($l['motivos_recusa'][$motivo] ?? 0) + 1;
+                } else {
+                    $l['encerradas']++;
                 }
             }
 
-            if ($p['status'] === self::ACEITA && self::dentro($p['data_aceite'] ?? null, $inicio, $fim)) {
+            if ($p['status'] === Regras::STATUS_ACEITA && self::dentro($p['data_aceite'] ?? null, $inicio, $fim)) {
                 $l['aceitas']++;
                 if ($p['por_unidade']) {
                     $l['por_unidade']++;
@@ -112,7 +111,7 @@ final class Eficiencia
                 if (!isset($por_consultor[$id])) {
                     continue;
                 }
-                foreach (['enviadas', 'aceitas_envio', 'em_aberto', 'recusadas', 'aceitas', 'recorrente', 'pontual', 'por_unidade'] as $campo) {
+                foreach (['enviadas', 'aceitas_envio', 'em_aberto', 'recusadas', 'encerradas', 'aceitas', 'recorrente', 'pontual', 'por_unidade'] as $campo) {
                     $soma[$campo] += $por_consultor[$id][$campo];
                 }
                 foreach ($por_consultor[$id]['motivos_recusa'] as $motivo => $n) {
@@ -172,13 +171,13 @@ final class Eficiencia
 
     /** Colunas de todos os formatos de exportação, na ordem de linhasExportacao(). */
     public const CABECALHO_EXPORTACAO = [
-        'Nome', 'Enviadas', 'Aceitas (das enviadas)', 'Em negociação', 'Recusadas', 'Taxa',
+        'Nome', 'Enviadas', 'Aceitas (das enviadas)', 'Em negociação', 'Recusadas', 'Expiradas ou canceladas', 'Taxa',
         'Aceitas no período', 'R$ mensal', 'R$ pontual', 'Por unidade', 'Motivos da recusa',
     ];
 
     /** Índices (base 0) das colunas que cada formato precisa formatar. */
-    public const COLUNA_TAXA = 5;
-    public const COLUNAS_VALOR = [7, 8];
+    public const COLUNA_TAXA = 6;
+    public const COLUNAS_VALOR = [8, 9];
 
     /**
      * Linhas nomeadas (linha de resultado + 'nome' e 'motivos_texto') na ordem do cabeçalho, com valores crus:
@@ -190,9 +189,41 @@ final class Eficiencia
     public static function linhasExportacao(array $linhas): array
     {
         return array_map(static fn (array $l): array => [
-            $l['nome'], $l['enviadas'], $l['aceitas_envio'], $l['em_aberto'], $l['recusadas'], $l['taxa'],
+            $l['nome'], $l['enviadas'], $l['aceitas_envio'], $l['em_aberto'], $l['recusadas'], $l['encerradas'], $l['taxa'],
             $l['aceitas'], $l['recorrente'], $l['pontual'], $l['por_unidade'], $l['motivos_texto'],
         ], $linhas);
+    }
+
+    /**
+     * Linha de exportação em texto (CSV e PDF): taxa em %, valores com vírgula decimal.
+     *
+     * @param list<mixed> $linha
+     * @return list<mixed>
+     */
+    public static function emTexto(array $linha, string $milhar): array
+    {
+        $linha[self::COLUNA_TAXA] = $linha[self::COLUNA_TAXA] === null
+            ? ''
+            : number_format($linha[self::COLUNA_TAXA] * 100, 1, ',', '') . '%';
+        foreach (self::COLUNAS_VALOR as $c) {
+            $linha[$c] = number_format($linha[$c], 2, ',', $milhar);
+        }
+
+        return $linha;
+    }
+
+    /**
+     * Linha do CSV: o tipo (Consultor/Equipe) e as colunas em texto. Nome e motivos são texto livre:
+     * nenhum sai como fórmula.
+     *
+     * @param list<mixed> $linha
+     * @return list<mixed>
+     */
+    public static function linhaCsv(string $tipo, array $linha): array
+    {
+        $linha = array_map(static fn ($c) => is_string($c) ? self::celulaCsv($c) : $c, $linha);
+
+        return [$tipo, ...self::emTexto($linha, '')];
     }
 
     /**

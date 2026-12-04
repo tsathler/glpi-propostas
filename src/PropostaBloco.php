@@ -46,6 +46,7 @@ class PropostaBloco extends CommonDBChild
 
     public function prepareInputForAdd($input)
     {
+        $input = Regras::normalizarOrdem($input);
         // "Da biblioteca": copia título e texto do bloco escolhido.
         $blocos_id = (int) ($input['_plugin_propostas_blocos_id'] ?? 0);
         if ($blocos_id > 0) {
@@ -74,6 +75,7 @@ class PropostaBloco extends CommonDBChild
 
     public function prepareInputForUpdate($input)
     {
+        $input = Regras::normalizarOrdem($input);
         // Sem título, a cópia para uma nova proposta deixaria o bloco de fora.
         if (array_key_exists('name', $input) && trim((string) $input['name']) === '') {
             Session::addMessageAfterRedirect(htmlescape(__('Informe o título do bloco.', 'propostas')), false, ERROR);

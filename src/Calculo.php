@@ -121,16 +121,16 @@ final class Calculo
         return $erros;
     }
 
-    /** Dias depois do envio sem o cliente ver a proposta até o lembrete "não vista". */
+    /** Dias depois do envio sem o cliente ver a proposta até o lembrete "não vista" (padrão; ajustável na configuração). */
     public const LEMBRETE_SEM_VISTA_DIAS = 2;
 
-    /** Dias antes do vencimento para o lembrete "vencendo". */
+    /** Dias antes do vencimento para o lembrete "vencendo" (padrão; ajustável na configuração). */
     public const LEMBRETE_VENCENDO_DIAS = 2;
 
     /**
      * Lembretes ao consultor que já cabem para uma proposta (ação automática diária "lembrar").
-     * - nao_vista: enviada há 2 dias ou mais e o cliente ainda não viu.
-     * - vencendo: ainda em aberto, faltam 2 dias ou menos, e o link foi gerado antes dessa janela.
+     * - nao_vista: enviada há $dias_sem_vista dias ou mais e o cliente ainda não viu.
+     * - vencendo: ainda em aberto, faltam $dias_vencendo dias ou menos, e o link foi gerado antes dessa janela.
      *
      * @param bool $aguardando_visto status Enviada (o cliente ainda não viu)
      * @param bool $em_aberto status Enviada, Visualizada ou Com dúvida
@@ -143,17 +143,19 @@ final class Calculo
         ?string $expira,
         bool $avisou_nao_vista,
         bool $avisou_vencendo,
-        \DateTimeImmutable $agora
+        \DateTimeImmutable $agora,
+        int $dias_sem_vista = self::LEMBRETE_SEM_VISTA_DIAS,
+        int $dias_vencendo = self::LEMBRETE_VENCENDO_DIAS
     ): array {
         if (!$em_aberto || $expira === null || new \DateTimeImmutable($expira) <= $agora) {
             return [];
         }
-        $janela = (new \DateTimeImmutable($expira))->modify(sprintf('-%d days', self::LEMBRETE_VENCENDO_DIAS));
+        $janela = (new \DateTimeImmutable($expira))->modify(sprintf('-%d days', $dias_vencendo));
         $gerado = $gerado_em !== null ? new \DateTimeImmutable($gerado_em) : null;
 
         $devidos = [];
         if ($aguardando_visto && !$avisou_nao_vista && $gerado !== null
-            && $gerado->modify(sprintf('+%d days', self::LEMBRETE_SEM_VISTA_DIAS)) <= $agora) {
+            && $gerado->modify(sprintf('+%d days', $dias_sem_vista)) <= $agora) {
             $devidos[] = 'nao_vista';
         }
         if (!$avisou_vencendo && $agora >= $janela && ($gerado === null || $gerado < $janela)) {
@@ -453,8 +455,8 @@ final class Calculo
         return $partes === [] ? 'Proposta' : mb_substr(implode(' – ', $partes), 0, 255);
     }
 
-    /** Formato do código gravado nos aceites novos. Os formatos 1 a 3 continuam valendo para os antigos. */
-    public const HASH_FORMATO_ATUAL = 4;
+    /** Formato do código gravado nos aceites novos. Os formatos 1 a 4 continuam valendo para os antigos. */
+    public const HASH_FORMATO_ATUAL = 5;
 
     /**
      * SHA-256 do que o cliente aceita, no formato 1 (aceites da versão 1.0.0).
@@ -511,10 +513,24 @@ final class Calculo
     }
 
     /**
+     * Código do aceite no formato 5: o do formato 4 mais a declaração que o cliente marcou, que é
+     * editável na configuração desde a 1.19.0.
+     *
+     * @param array<string, mixed> $cabecalho
+     * @param list<array<string, mixed>> $itens na ordem exibida
+     * @param list<array{titulo: string, conteudo: string, depois: bool}> $blocos na ordem exibida
+     * @param array{nome: string, cpf: string, momento: int, declaracao: string} $aceite
+     */
+    public static function hashValoresFormato5(array $cabecalho, array $itens, array $blocos, string $cargo, array $aceite, string $chave): string
+    {
+        return self::assinado(5, $cabecalho, $itens, $blocos, $cargo, $aceite, $chave, false);
+    }
+
+    /**
      * @param array<string, mixed> $cabecalho
      * @param list<array<string, mixed>> $itens
      * @param list<array{titulo: string, conteudo: string, depois: bool}> $blocos
-     * @param array{nome: string, cpf: string, momento: int} $aceite
+     * @param array{nome: string, cpf: string, momento: int, declaracao?: string} $aceite
      */
     private static function assinado(int $formato, array $cabecalho, array $itens, array $blocos, string $cargo, array $aceite, string $chave, bool $legado): string
     {
@@ -533,6 +549,9 @@ final class Calculo
                 'momento' => (int) $aceite['momento'],
             ],
         ];
+        if ($formato >= 5) {
+            $conteudo['aceite']['declaracao'] = (string) ($aceite['declaracao'] ?? '');
+        }
 
         return hash_hmac('sha256', json_encode($conteudo, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR), $chave);
     }

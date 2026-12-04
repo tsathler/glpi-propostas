@@ -114,7 +114,7 @@ class ModeloBloco extends CommonDBChild
             return false;
         }
 
-        return parent::prepareInputForAdd($input);
+        return parent::prepareInputForAdd(Regras::normalizarOrdem($input));
     }
 
     public function prepareInputForUpdate($input)
@@ -127,7 +127,7 @@ class ModeloBloco extends CommonDBChild
             return false;
         }
 
-        return parent::prepareInputForUpdate($input);
+        return parent::prepareInputForUpdate(Regras::normalizarOrdem($input));
     }
 
     public function getTabNameForItem(CommonGLPI $item, $withtemplate = 0)
