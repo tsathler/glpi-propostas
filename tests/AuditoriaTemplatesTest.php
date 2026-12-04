@@ -237,4 +237,15 @@ final class AuditoriaTemplatesTest extends TestCase
         preg_match_all('/<button type="submit" name="(\w+)"/', self::ler('proposta.form.html.twig'), $m);
         self::assertSame(['update', 'gerar_link'], array_slice($m[1], 0, 2));
     }
+
+    /** "Copiado" só depois que a área de transferência aceitou; sem ela, pede Ctrl+C. */
+    public function testCopiarSoConfirmaQuandoCopiou(): void
+    {
+        $texto = self::ler('proposta.form.html.twig');
+        $inicio = strpos($texto, "getElementById('propostas-copiar')");
+        self::assertNotFalse($inicio);
+        $script = substr($texto, $inicio, 900);
+        self::assertStringContainsString('.then(', $script);
+        self::assertStringContainsString("__('Link selecionado: use Ctrl+C', 'propostas')", $script);
+    }
 }

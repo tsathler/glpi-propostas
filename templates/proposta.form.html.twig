@@ -535,10 +535,20 @@
       {% if link_publico %}
          <script>
             document.getElementById('propostas-copiar')?.addEventListener('click', function () {
+               const botao = this;
                const campo = document.getElementById('propostas-link');
                campo.select();
-               navigator.clipboard?.writeText(campo.value);
-               this.innerHTML = '<i class="ti ti-check"></i> {{ __('Copiado', 'propostas')|e('js') }}';
+               // Sem a área de transferência (página sem HTTPS, permissão negada), o link fica selecionado.
+               const manual = function () {
+                  botao.textContent = '{{ __('Link selecionado: use Ctrl+C', 'propostas')|e('js') }}';
+               };
+               if (!navigator.clipboard) {
+                  manual();
+                  return;
+               }
+               navigator.clipboard.writeText(campo.value).then(function () {
+                  botao.innerHTML = '<i class="ti ti-check"></i> {{ __('Copiado', 'propostas')|e('js') }}';
+               }, manual);
             });
          </script>
       {% endif %}
