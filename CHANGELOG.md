@@ -522,7 +522,8 @@ Primeira versão publicada. Reúne o que foi desenvolvido nas versões 0.x (abai
 - Depois de criar uma proposta, o GLPI volta para ela, independentemente da preferência "voltar ao item criado".
 - Reinstalar (`plugin:install --force`) falhava com "Duplicate entry" em `glpi_profilerights`. Agora o direito só é criado na primeira instalação e os ajustes feitos nos perfis são mantidos.
 
-[Unreleased]: https://github.com/tsathler/glpi-propostas/compare/v1.16.0...HEAD
+[Unreleased]: https://github.com/tsathler/glpi-propostas/compare/v1.17.0...HEAD
+[1.17.0]: https://github.com/tsathler/glpi-propostas/compare/v1.16.0...v1.17.0
 [1.16.0]: https://github.com/tsathler/glpi-propostas/compare/v1.15.0...v1.16.0
 [1.15.0]: https://github.com/tsathler/glpi-propostas/compare/v1.14.0...v1.15.0
 [1.14.0]: https://github.com/tsathler/glpi-propostas/compare/v1.13.1...v1.14.0
