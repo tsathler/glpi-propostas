@@ -97,6 +97,10 @@ final class PublicController extends AbstractController
             (string) $request->headers->get('User-Agent', '')
         );
         if ($erros !== []) {
+            $encerrada = $this->recusadaAgora($proposta);
+            if ($encerrada !== null) {
+                return $encerrada;
+            }
             return $this->paginaProposta($proposta, $token, [
                 'form_aberto' => 'aceite',
                 'erros'       => $erros,
@@ -120,8 +124,8 @@ final class PublicController extends AbstractController
         if ($proposta === null) {
             return new JsonResponse(null, Response::HTTP_NOT_FOUND);
         }
-        // Link vencido não tem formulário para enviar (a página aceita não pede token).
-        if ($proposta->isLinkExpirado()) {
+        // Link vencido ou recusada não tem formulário para enviar (a página aceita não pede token).
+        if ($proposta->isLinkExpirado() || $proposta->fields['status'] === Proposta::STATUS_RECUSADA) {
             return new JsonResponse(null, Response::HTTP_GONE);
         }
         if ($this->estourouLimite($request, 'apoio|', self::LIMITE_APOIO_POR_HORA)) {
@@ -141,7 +145,10 @@ final class PublicController extends AbstractController
     public function visto(Request $request, string $token): Response
     {
         $proposta = Proposta::buscarPorToken($token);
-        if (!$request->isMethod(Request::METHOD_POST) || $proposta === null || $proposta->isLinkExpirado()) {
+        if (
+            !$request->isMethod(Request::METHOD_POST) || $proposta === null || $proposta->isLinkExpirado()
+            || $proposta->fields['status'] === Proposta::STATUS_RECUSADA
+        ) {
             return new Response(status: Response::HTTP_NOT_FOUND);
         }
         if ($this->estourouLimite($request, 'apoio|', self::LIMITE_APOIO_POR_HORA)) {
@@ -179,6 +186,10 @@ final class PublicController extends AbstractController
             (string) $request->headers->get('User-Agent', '')
         );
         if ($erros !== []) {
+            $encerrada = $this->recusadaAgora($proposta);
+            if ($encerrada !== null) {
+                return $encerrada;
+            }
             return $this->paginaProposta($proposta, $token, [
                 'form_aberto' => 'duvida',
                 'erros'       => $erros,
@@ -202,7 +213,20 @@ final class PublicController extends AbstractController
     }
 
     /**
-     * Link inexistente/revogado (404) ou expirado (410). Proposta aceita continua visível.
+     * Resposta recusada porque o consultor registrou a recusa no mesmo instante: relê o status e mostra
+     * a página de proposta encerrada, em vez do formulário com erro.
+     */
+    private function recusadaAgora(Proposta $proposta): ?Response
+    {
+        if (!$proposta->getFromDB($proposta->getID()) || $proposta->fields['status'] !== Proposta::STATUS_RECUSADA) {
+            return null;
+        }
+
+        return $this->verificarDisponivel($proposta);
+    }
+
+    /**
+     * Link inexistente/revogado (404), recusada ou expirado (410). Proposta aceita continua visível.
      */
     private function verificarDisponivel(?Proposta $proposta): ?Response
     {
@@ -212,6 +236,15 @@ final class PublicController extends AbstractController
                 'titulo'   => 'Proposta não encontrada',
                 'mensagem' => 'Este link não existe ou não é mais válido. Fale com o seu consultor para receber um link atualizado.',
             ], Response::HTTP_NOT_FOUND);
+        }
+
+        // Antes do vencimento: a recusa encerrou a proposta, mesmo que o prazo também tenha passado.
+        if ($proposta->fields['status'] === Proposta::STATUS_RECUSADA) {
+            return $this->pagina('@propostas/publico/indisponivel.html.twig', [
+                'tipo'     => 'encerrada',
+                'titulo'   => 'Proposta encerrada',
+                'mensagem' => 'Esta proposta foi encerrada. Fale com o seu consultor.',
+            ], Response::HTTP_GONE);
         }
 
         if ($proposta->isLinkExpirado() && $proposta->fields['status'] !== Proposta::STATUS_ACEITA) {

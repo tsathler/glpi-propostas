@@ -226,8 +226,9 @@ class Acesso extends CommonGLPI
         ]), false);
 
         TemplateRenderer::getInstance()->display('@propostas/acessos.html.twig', [
-            'linhas' => $linhas,
-            'limite' => self::LIMITE_LISTA,
+            'linhas'             => $linhas,
+            'limite'             => self::LIMITE_LISTA,
+            'ver_dados_pessoais' => Visibilidade::podeVerDadosPessoais(Equipe::direitosAtuais()),
         ]);
 
         return true;

@@ -31,7 +31,39 @@ final class RegrasTest extends TestCase
             'aceita'      => ['aceita',      false, false, false, false, false, false],
             'expirada'    => ['expirada',    false, false, true,  true,  false, false],
             'cancelada'   => ['cancelada',   false, false, true,  false, false, false],
+            // Recusada já está encerrada: não cancela de novo, mas pode voltar como versão nova.
+            'recusada'    => ['recusada',    false, false, true,  false, false, false],
         ];
+    }
+
+    /** O consultor registra a recusa só enquanto a proposta está com o cliente; rascunho só cancela. */
+    public function testRecusaSoComPropostaEmAberto(): void
+    {
+        foreach (['enviada', 'visualizada', 'duvida'] as $status) {
+            self::assertTrue(Regras::podeRecusar($status), $status);
+        }
+        foreach (['rascunho', 'aceita', 'expirada', 'cancelada', 'recusada', ''] as $status) {
+            self::assertFalse(Regras::podeRecusar($status), $status);
+        }
+    }
+
+    public function testMotivoDaRecusaSoDaLista(): void
+    {
+        self::assertSame(['preco', 'concorrente', 'desistiu', 'outro'], array_keys(Regras::MOTIVOS_RECUSA));
+        foreach (array_keys(Regras::MOTIVOS_RECUSA) as $motivo) {
+            self::assertTrue(Regras::motivoRecusaValido($motivo), $motivo);
+        }
+        foreach (['', 'PRECO', 'preco ', 'qualquer'] as $motivo) {
+            self::assertFalse(Regras::motivoRecusaValido($motivo), $motivo);
+        }
+    }
+
+    public function testDetalheDaRecusaNormalizadoECortadoEm255(): void
+    {
+        self::assertSame('Achou caro demais', Regras::normalizarDetalheRecusa("  Achou\u{200B} caro\n\tdemais\u{0007} "));
+        self::assertSame('', Regras::normalizarDetalheRecusa("\u{3164} \u{200B}"));
+        self::assertSame(255, mb_strlen(Regras::normalizarDetalheRecusa(str_repeat("é", 600))));
+        self::assertTrue(mb_check_encoding(Regras::normalizarDetalheRecusa("\xFFa"), 'UTF-8'), 'UTF-8 inválido não derruba');
     }
 
     #[DataProvider('tabela')]
@@ -78,7 +110,7 @@ final class RegrasTest extends TestCase
 
     public function testPodeExcluirSoForaDoCliente(): void
     {
-        foreach (['rascunho', 'expirada', 'cancelada'] as $status) {
+        foreach (['rascunho', 'expirada', 'cancelada', 'recusada'] as $status) {
             self::assertTrue(Regras::podeExcluir($status), $status);
         }
         foreach (['enviada', 'visualizada', 'duvida', 'aceita'] as $status) {

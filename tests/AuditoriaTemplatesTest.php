@@ -112,7 +112,7 @@ final class AuditoriaTemplatesTest extends TestCase
 
     public function testRespostasEscapaDadosDoCliente(): void
     {
-        $html = self::twig()->render('respostas.html.twig', ['linhas' => [[
+        $html = self::twig()->render('respostas.html.twig', ['ver_dados_pessoais' => true, 'linhas' => [[
             'data' => '2026-01-01', 'tipo' => self::XSS, 'aceite' => false, 'versao' => 1, 'nome' => self::XSS,
             'cargo' => self::XSS, 'cpf' => self::XSS, 'mensagem' => self::XSS, 'codigo' => self::XSS, 'hash' => self::XSS,
             'ip' => self::XSS, 'agente' => self::XSS, 'logado' => self::XSS, 'confere' => null,
@@ -135,10 +135,37 @@ final class AuditoriaTemplatesTest extends TestCase
 
     public function testAcessosEscapaUserAgentEIp(): void
     {
-        $html = self::twig()->render('acessos.html.twig', ['limite' => 100, 'linhas' => [[
+        $html = self::twig()->render('acessos.html.twig', ['limite' => 100, 'ver_dados_pessoais' => true, 'linhas' => [[
             'date_creation' => 'x', 'versao' => 1, 'ip' => self::XSS, 'user_agent' => self::XSS, 'visto' => 1,
         ]]]);
         self::semTagInjetada($html);
+    }
+
+    public function testSemDireitoAcessosNaoMostraIpNemNavegador(): void
+    {
+        $html = self::twig()->render('acessos.html.twig', ['limite' => 100, 'ver_dados_pessoais' => false, 'linhas' => [[
+            'date_creation' => '2026-01-01', 'versao' => 7, 'ip' => '203.0.113.9', 'user_agent' => 'NavegadorX/1.0', 'visto' => 1,
+        ]]]);
+        self::assertStringNotContainsString('203.0.113.9', $html);
+        self::assertStringNotContainsString('NavegadorX', $html);
+        self::assertStringNotContainsString('>IP<', $html);
+        self::assertStringNotContainsString('Navegador<', $html);
+        self::assertStringContainsString('<td>7</td>', $html);
+        self::assertStringContainsString('ti-check', $html);
+    }
+
+    public function testSemDireitoRespostasNaoMostraIpNemNavegador(): void
+    {
+        $html = self::twig()->render('respostas.html.twig', ['ver_dados_pessoais' => false, 'linhas' => [[
+            'data' => 'x', 'tipo' => 'Aceite', 'aceite' => true, 'versao' => 1, 'nome' => 'a', 'cargo' => '', 'cpf' => '***.456.789-**',
+            'mensagem' => '', 'codigo' => 'ABC123', 'hash' => 'h', 'ip' => '203.0.113.9', 'agente' => 'NavegadorX/1.0',
+            'logado' => 'fulano', 'confere' => true,
+        ]]]);
+        self::assertStringNotContainsString('203.0.113.9', $html);
+        self::assertStringNotContainsString('NavegadorX', $html);
+        // O resto continua: quem estava logado e o "Confere".
+        self::assertStringContainsString('fulano', $html);
+        self::assertStringContainsString('Confere com os valores atuais', $html);
     }
 
     public function testListaDeItensEscapaDescricaoEmTodoLugar(): void
@@ -174,9 +201,23 @@ final class AuditoriaTemplatesTest extends TestCase
             'consultor_id' => 3, 'link_publico' => 'http://x/?t="><script>', 'pode_reabrir' => true, 'reabrir_nova_versao' => true,
             'pode_cancelar' => true, 'cnpj_consulta' => true, 'cnpj_url' => '/ajax/cnpj.php', 'modelo_url' => '/ajax/modelo.php',
             'exibicoes' => [], 'totais' => null, 'acessos' => null, 'link_expira' => 'x',
+            'pode_recusar' => true, 'motivos_recusa' => ['preco' => self::XSS],
+            'recusa' => ['motivo' => self::XSS, 'detalhe' => self::XSS, 'usuario' => self::XSS, 'data' => self::XSS],
         ]);
         self::semTagInjetada($html);
         self::assertStringNotContainsString('t="><script>', $html);
+        self::assertStringContainsString('name="recusar"', $html);
+        self::assertStringContainsString('name="recusa_motivo"', $html);
+        self::assertStringContainsString('maxlength="255"', $html);
+    }
+
+    /** No relatório, "Em aberto" passou a "Em negociação"; a recusada tem coluna própria. */
+    public function testRelatorioMostraEmNegociacaoERecusadas(): void
+    {
+        $texto = self::ler('relatorio.html.twig');
+        self::assertStringContainsString("__('Em negociação', 'propostas')", $texto);
+        self::assertStringContainsString("__('Recusadas', 'propostas')", $texto);
+        self::assertStringNotContainsString('Em aberto', $texto);
     }
 
     public function testFormularioNovoEmbuteUrlComoLiteralJson(): void

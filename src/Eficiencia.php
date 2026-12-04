@@ -6,7 +6,8 @@
  * Sem dependência do GLPI: recebe as propostas já carregadas (testável sozinho).
  *
  * Linha de proposta (entrada): consultor int, status string, versao int, tickets_id int,
- * data_emissao 'Y-m-d', data_aceite ?'Y-m-d', por_unidade bool, recorrente float, pontual float.
+ * data_emissao 'Y-m-d', data_aceite ?'Y-m-d', por_unidade bool, recorrente float, pontual float,
+ * recusa_motivo ?string (só a recusada).
  *
  * @license GPL-3.0-or-later https://www.gnu.org/licenses/gpl-3.0.html
  */
@@ -19,17 +20,20 @@ final class Eficiencia
     private const RASCUNHO  = 'rascunho';
     private const ACEITA    = 'aceita';
     private const CANCELADA = 'cancelada';
+    private const RECUSADA  = 'recusada';
     private const EM_ABERTO = ['enviada', 'visualizada', 'duvida', 'rascunho'];
 
     private const VAZIA = [
         'enviadas'      => 0,
         'aceitas_envio' => 0,
         'em_aberto'     => 0,
+        'recusadas'     => 0,
         'taxa'          => null,
         'aceitas'       => 0,
         'recorrente'    => 0.0,
         'pontual'       => 0.0,
         'por_unidade'   => 0,
+        'motivos_recusa' => [], // código do motivo => quantidade
     ];
 
     /**
@@ -65,6 +69,10 @@ final class Eficiencia
                     $l['aceitas_envio']++;
                 } elseif (in_array($p['status'], self::EM_ABERTO, true)) {
                     $l['em_aberto']++;
+                } elseif ($p['status'] === self::RECUSADA) {
+                    $l['recusadas']++;
+                    $motivo = (string) ($p['recusa_motivo'] ?? '');
+                    $l['motivos_recusa'][$motivo] = ($l['motivos_recusa'][$motivo] ?? 0) + 1;
                 }
             }
 
@@ -104,8 +112,11 @@ final class Eficiencia
                 if (!isset($por_consultor[$id])) {
                     continue;
                 }
-                foreach (['enviadas', 'aceitas_envio', 'em_aberto', 'aceitas', 'recorrente', 'pontual', 'por_unidade'] as $campo) {
+                foreach (['enviadas', 'aceitas_envio', 'em_aberto', 'recusadas', 'aceitas', 'recorrente', 'pontual', 'por_unidade'] as $campo) {
                     $soma[$campo] += $por_consultor[$id][$campo];
+                }
+                foreach ($por_consultor[$id]['motivos_recusa'] as $motivo => $n) {
+                    $soma['motivos_recusa'][$motivo] = ($soma['motivos_recusa'][$motivo] ?? 0) + $n;
                 }
             }
             $soma['taxa'] = self::taxa($soma['aceitas_envio'], $soma['enviadas']);
@@ -113,6 +124,23 @@ final class Eficiencia
         }
 
         return $equipes;
+    }
+
+    /**
+     * "Preço: 8, Fechou com outro fornecedor: 3", na ordem de Regras::MOTIVOS_RECUSA; código fora da lista vai no fim.
+     *
+     * @param array<string, int> $motivos
+     */
+    public static function textoMotivos(array $motivos): string
+    {
+        $ordem = array_flip(array_keys(Regras::MOTIVOS_RECUSA));
+        uksort($motivos, static fn ($a, $b): int => [$ordem[$a] ?? PHP_INT_MAX, (string) $a] <=> [$ordem[$b] ?? PHP_INT_MAX, (string) $b]);
+        $partes = [];
+        foreach ($motivos as $motivo => $n) {
+            $partes[] = (Regras::MOTIVOS_RECUSA[$motivo] ?? $motivo) . ': ' . $n;
+        }
+
+        return implode(', ', $partes);
     }
 
     /** Fração 0–1; null sem nenhuma enviada. */
@@ -143,13 +171,13 @@ final class Eficiencia
 
     /** Colunas de todos os formatos de exportação, na ordem de linhasExportacao(). */
     public const CABECALHO_EXPORTACAO = [
-        'Nome', 'Enviadas', 'Aceitas (das enviadas)', 'Em aberto', 'Taxa',
-        'Aceitas no período', 'R$ mensal', 'R$ pontual', 'Por unidade',
+        'Nome', 'Enviadas', 'Aceitas (das enviadas)', 'Em negociação', 'Recusadas', 'Taxa',
+        'Aceitas no período', 'R$ mensal', 'R$ pontual', 'Por unidade', 'Motivos da recusa',
     ];
 
     /** Índices (base 0) das colunas que cada formato precisa formatar. */
-    public const COLUNA_TAXA = 4;
-    public const COLUNAS_VALOR = [6, 7];
+    public const COLUNA_TAXA = 5;
+    public const COLUNAS_VALOR = [7, 8];
 
     /**
      * Linhas nomeadas (linha de resultado + 'nome') na ordem do cabeçalho, com valores crus:
@@ -161,8 +189,8 @@ final class Eficiencia
     public static function linhasExportacao(array $linhas): array
     {
         return array_map(static fn (array $l): array => [
-            $l['nome'], $l['enviadas'], $l['aceitas_envio'], $l['em_aberto'], $l['taxa'],
-            $l['aceitas'], $l['recorrente'], $l['pontual'], $l['por_unidade'],
+            $l['nome'], $l['enviadas'], $l['aceitas_envio'], $l['em_aberto'], $l['recusadas'], $l['taxa'],
+            $l['aceitas'], $l['recorrente'], $l['pontual'], $l['por_unidade'], self::textoMotivos($l['motivos_recusa']),
         ], $linhas);
     }
 

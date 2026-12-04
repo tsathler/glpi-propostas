@@ -512,6 +512,15 @@
                   </div>
                {% endif %}
 
+               {% if recusa %}
+                  <p class="small mb-2">
+                     <i class="ti ti-thumb-down text-danger"></i>
+                     {{ __('Recusa registrada', 'propostas') }}{% if recusa.usuario %} {{ __('por', 'propostas') }} {{ recusa.usuario }}{% endif %}{% if recusa.data %} {{ __('em', 'propostas') }} {{ recusa.data|formatted_datetime }}{% endif %}.
+                     {{ __('Motivo:', 'propostas') }} {{ recusa.motivo }}{% if recusa.detalhe %} ({{ recusa.detalhe }}){% endif %}.
+                     {{ __('O link mostra ao cliente que a proposta foi encerrada.', 'propostas') }}
+                  </p>
+               {% endif %}
+
                <div class="d-flex flex-wrap gap-2">
                   {% if pode_gerar %}
                      {# Enter num campo usa o primeiro botão de envio do formulário: tem de ser Salvar, não Gerar link. #}
@@ -531,6 +540,12 @@
                         <i class="ti ti-copy"></i> {{ __('Duplicar', 'propostas') }}
                      </button>
                   {% endif %}
+                  {% if pode_recusar %}
+                     <button type="button" class="btn btn-outline-danger" data-bs-toggle="collapse" data-bs-target="#propostas-recusa"
+                             aria-expanded="false" aria-controls="propostas-recusa">
+                        <i class="ti ti-thumb-down"></i> {{ __('Registrar recusa', 'propostas') }}
+                     </button>
+                  {% endif %}
                   {% if pode_cancelar %}
                      <button type="submit" name="cancelar" value="1" class="btn btn-outline-danger"
                              onclick="return confirm('{{ __('Cancelar a proposta e invalidar o link?', 'propostas')|e('js') }}');">
@@ -538,6 +553,36 @@
                      </button>
                   {% endif %}
                </div>
+
+               {% if pode_recusar %}
+                  {# Sem "required": o campo escondido barraria o Salvar do formulário. O servidor confere o motivo. #}
+                  <div class="collapse mt-3" id="propostas-recusa">
+                     <p class="text-muted small mb-2">{{ __('O cliente disse não por fora (telefone, e-mail): a proposta passa a Recusada, o link deixa de aceitar respostas e o chamado é fechado.', 'propostas') }}</p>
+                     <div class="row g-2 align-items-end">
+                        <div class="col-md-4">
+                           <label class="form-label" for="propostas-recusa-motivo">{{ __('Motivo da recusa', 'propostas') }}</label>
+                           <select class="form-select" name="recusa_motivo" id="propostas-recusa-motivo">
+                              <option value="">-----</option>
+                              {% for valor, rotulo in motivos_recusa %}
+                                 <option value="{{ valor }}">{{ rotulo }}</option>
+                              {% endfor %}
+                           </select>
+                        </div>
+                        <div class="col-md-6">
+                           <label class="form-label" for="propostas-recusa-detalhe">{{ __('Detalhe (opcional)', 'propostas') }}</label>
+                           {# Enter aqui usaria o primeiro botão de envio do formulário, que não é o de registrar. #}
+                           <input type="text" class="form-control" name="recusa_detalhe" id="propostas-recusa-detalhe" maxlength="255"
+                                  onkeydown="if (event.key === 'Enter') { event.preventDefault(); }">
+                        </div>
+                        <div class="col-md-2">
+                           <button type="submit" name="recusar" value="1" class="btn btn-danger w-100"
+                                   onclick="if (!document.getElementById('propostas-recusa-motivo').value) { alert('{{ __('Escolha o motivo da recusa.', 'propostas')|e('js') }}'); return false; } return confirm('{{ __('Registrar a recusa? O link deixa de aceitar respostas e o chamado é fechado.', 'propostas')|e('js') }}');">
+                              {{ __('Registrar', 'propostas') }}
+                           </button>
+                        </div>
+                     </div>
+                  </div>
+               {% endif %}
             </div>
          </div>
       </div>

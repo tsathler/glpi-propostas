@@ -55,7 +55,7 @@ final class Relatorio extends CommonGLPI
 
         $propostas = [];
         foreach ($DB->request([
-            'SELECT' => ['id', 'users_id_consultor', 'status', 'versao', 'tickets_id', 'data_emissao', 'exibicao'],
+            'SELECT' => ['id', 'users_id_consultor', 'status', 'versao', 'tickets_id', 'data_emissao', 'exibicao', 'recusa_motivo'],
             'FROM'   => $tabela,
             'WHERE'  => Eficiencia::criteriosPeriodo(
                 Proposta::criteriosVisibilidade(),
@@ -76,6 +76,7 @@ final class Relatorio extends CommonGLPI
                 'por_unidade'  => ($row['exibicao'] ?? '') === Calculo::EXIBICAO_UNIDADE,
                 'recorrente'   => 0.0,
                 'pontual'      => 0.0,
+                'recusa_motivo' => $row['recusa_motivo'] === null ? null : (string) $row['recusa_motivo'],
             ];
         }
 

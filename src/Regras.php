@@ -18,9 +18,20 @@ final class Regras
     public const STATUS_DUVIDA      = 'duvida';
     public const STATUS_EXPIRADA    = 'expirada';
     public const STATUS_CANCELADA   = 'cancelada';
+    public const STATUS_RECUSADA    = 'recusada';
 
     /** Status que ainda esperam resposta do cliente: podem ser respondidos e podem expirar. */
     public const STATUS_EM_ABERTO = [self::STATUS_ENVIADA, self::STATUS_VISUALIZADA, self::STATUS_DUVIDA];
+
+    /** Motivos da recusa registrada pelo consultor (código gravado => rótulo). */
+    public const MOTIVOS_RECUSA = [
+        'preco'       => 'Preço',
+        'concorrente' => 'Fechou com outro fornecedor',
+        'desistiu'    => 'Desistiu ou não tem mais interesse',
+        'outro'       => 'Outro',
+    ];
+
+    public const DETALHE_RECUSA_MAXIMO = 255;
 
     /** Só o rascunho pode ter dados e itens alterados. */
     public static function editavel(string $status): bool
@@ -36,7 +47,24 @@ final class Regras
     /** Proposta aceita nunca é reaberta: a versão aceita é a prova do contrato. */
     public static function podeReabrir(string $status): bool
     {
-        return in_array($status, [...self::STATUS_EM_ABERTO, self::STATUS_EXPIRADA, self::STATUS_CANCELADA], true);
+        return in_array($status, [...self::STATUS_EM_ABERTO, self::STATUS_EXPIRADA, self::STATUS_CANCELADA, self::STATUS_RECUSADA], true);
+    }
+
+    /** O "não" do cliente por fora (telefone, e-mail) só vale com a proposta com ele; rascunho só cancela. */
+    public static function podeRecusar(string $status): bool
+    {
+        return self::emAberto($status);
+    }
+
+    public static function motivoRecusaValido(string $motivo): bool
+    {
+        return isset(self::MOTIVOS_RECUSA[$motivo]);
+    }
+
+    /** Detalhe opcional da recusa numa linha, com a mesma limpeza do nome, até 255 caracteres (o histórico do GLPI corta nesse tamanho). */
+    public static function normalizarDetalheRecusa(string $detalhe): string
+    {
+        return self::normalizarLinha($detalhe, self::DETALHE_RECUSA_MAXIMO);
     }
 
     /** Cancelada sem data de link nunca foi enviada: reabri-la é edição, não nova versão. O chamado não conta: pode ter sido vinculado à mão no rascunho. */
@@ -75,13 +103,13 @@ final class Regras
 
     public static function podeCancelar(string $status): bool
     {
-        return !in_array($status, [self::STATUS_ACEITA, self::STATUS_CANCELADA], true);
+        return !in_array($status, [self::STATUS_ACEITA, self::STATUS_CANCELADA, self::STATUS_RECUSADA], true);
     }
 
-    /** Com o cliente (link válido) a proposta não pode sumir: só rascunho, expirada e cancelada podem ser excluídas. */
+    /** Com o cliente (link válido) a proposta não pode sumir: só rascunho, expirada, cancelada e recusada podem ser excluídas. */
     public static function podeExcluir(string $status): bool
     {
-        return in_array($status, [self::STATUS_RASCUNHO, self::STATUS_EXPIRADA, self::STATUS_CANCELADA], true);
+        return in_array($status, [self::STATUS_RASCUNHO, self::STATUS_EXPIRADA, self::STATUS_CANCELADA, self::STATUS_RECUSADA], true);
     }
 
     public static function emAberto(string $status): bool
@@ -184,10 +212,15 @@ final class Regras
     /** Tira invisíveis (\p{Cf}) e controles (viram espaço), junta espaços e limita a 255 caracteres. */
     public static function normalizarNome(string $nome): string
     {
+        return self::normalizarLinha($nome, 255);
+    }
+
+    private static function normalizarLinha(string $texto, int $maximo): string
+    {
         // mb_scrub antes dos preg_replace com /u, que devolvem null para UTF-8 inválido.
         // Os preenchimentos Hangul e o braile em branco parecem espaço, mas não são \s nem \p{Cf}.
-        $nome = preg_replace(['/[\p{Cf}\x{115F}\x{1160}\x{3164}\x{FFA0}\x{2800}]/u', '/\p{Cc}/u', '/\s+/u'], ['', ' ', ' '], mb_scrub($nome, 'UTF-8')) ?? '';
+        $texto = preg_replace(['/[\p{Cf}\x{115F}\x{1160}\x{3164}\x{FFA0}\x{2800}]/u', '/\p{Cc}/u', '/\s+/u'], ['', ' ', ' '], mb_scrub($texto, 'UTF-8')) ?? '';
 
-        return mb_substr(trim($nome), 0, 255);
+        return mb_substr(trim($texto), 0, $maximo);
     }
 }
