@@ -23,14 +23,6 @@ final class Regras
     /** Status que ainda esperam resposta do cliente: podem ser respondidos e podem expirar. */
     public const STATUS_EM_ABERTO = [self::STATUS_ENVIADA, self::STATUS_VISUALIZADA, self::STATUS_DUVIDA];
 
-    /** Motivos da recusa registrada pelo consultor (código gravado => rótulo). */
-    public const MOTIVOS_RECUSA = [
-        'preco'       => 'Preço',
-        'concorrente' => 'Fechou com outro fornecedor',
-        'desistiu'    => 'Desistiu ou não tem mais interesse',
-        'outro'       => 'Outro',
-    ];
-
     public const DETALHE_RECUSA_MAXIMO = 255;
 
     /** Só o rascunho pode ter dados e itens alterados. */
@@ -56,15 +48,16 @@ final class Regras
         return self::emAberto($status);
     }
 
-    public static function motivoRecusaValido(string $motivo): bool
-    {
-        return isset(self::MOTIVOS_RECUSA[$motivo]);
-    }
-
     /** Detalhe opcional da recusa numa linha, com a mesma limpeza do nome, até 255 caracteres (o histórico do GLPI corta nesse tamanho). */
     public static function normalizarDetalheRecusa(string $detalhe): string
     {
         return self::normalizarLinha($detalhe, self::DETALHE_RECUSA_MAXIMO);
+    }
+
+    /** Motivo marcado "Exige detalhe" (como o "Outro") sem detalhe depois da limpeza. */
+    public static function faltaDetalheRecusa(bool $exige_detalhe, string $detalhe_normalizado): bool
+    {
+        return $exige_detalhe && $detalhe_normalizado === '';
     }
 
     /** Cancelada sem data de link nunca foi enviada: reabri-la é edição, não nova versão. O chamado não conta: pode ter sido vinculado à mão no rascunho. */

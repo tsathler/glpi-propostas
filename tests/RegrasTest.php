@@ -47,15 +47,12 @@ final class RegrasTest extends TestCase
         }
     }
 
-    public function testMotivoDaRecusaSoDaLista(): void
+    public function testMotivoQueExigeDetalheBarraDetalheVazio(): void
     {
-        self::assertSame(['preco', 'concorrente', 'desistiu', 'outro'], array_keys(Regras::MOTIVOS_RECUSA));
-        foreach (array_keys(Regras::MOTIVOS_RECUSA) as $motivo) {
-            self::assertTrue(Regras::motivoRecusaValido($motivo), $motivo);
-        }
-        foreach (['', 'PRECO', 'preco ', 'qualquer'] as $motivo) {
-            self::assertFalse(Regras::motivoRecusaValido($motivo), $motivo);
-        }
+        self::assertTrue(Regras::faltaDetalheRecusa(true, ''));
+        self::assertTrue(Regras::faltaDetalheRecusa(true, Regras::normalizarDetalheRecusa("  \u{200B}\n ")));
+        self::assertFalse(Regras::faltaDetalheRecusa(true, 'Fechou com a prefeitura'));
+        self::assertFalse(Regras::faltaDetalheRecusa(false, ''));
     }
 
     public function testDetalheDaRecusaNormalizadoECortadoEm255(): void

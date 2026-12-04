@@ -13,6 +13,7 @@ use GlpiPlugin\Propostas\Equipe;
 use GlpiPlugin\Propostas\Modelo;
 use GlpiPlugin\Propostas\ModeloBloco;
 use GlpiPlugin\Propostas\ModeloItem;
+use GlpiPlugin\Propostas\MotivoRecusa;
 use GlpiPlugin\Propostas\Profile;
 use GlpiPlugin\Propostas\Proposta;
 use GlpiPlugin\Propostas\PropostaBloco;
@@ -20,7 +21,7 @@ use GlpiPlugin\Propostas\PropostaItem;
 use GlpiPlugin\Propostas\Relatorio;
 use GlpiPlugin\Propostas\Resposta;
 
-define('PLUGIN_PROPOSTAS_VERSION', '1.17.0');
+define('PLUGIN_PROPOSTAS_VERSION', '1.18.0');
 define('PLUGIN_PROPOSTAS_MIN_GLPI', '11.0.0');
 define('PLUGIN_PROPOSTAS_MAX_GLPI', '11.99.99');
 define('PLUGIN_PROPOSTAS_RIGHT', 'plugin_propostas_proposta');
@@ -67,6 +68,7 @@ function plugin_init_propostas(): void
     Plugin::registerClass(ModeloItem::class);
     Plugin::registerClass(ModeloBloco::class);
     Plugin::registerClass(Bloco::class);
+    Plugin::registerClass(MotivoRecusa::class);
     // Administração > Perfis > Propostas: direitos "Propostas" e "Gerenciar modelos".
     Plugin::registerClass(Profile::class, ['addtabon' => \Profile::class]);
 

@@ -7,7 +7,7 @@
  *
  * Linha de proposta (entrada): consultor int, status string, versao int, tickets_id int,
  * data_emissao 'Y-m-d', data_aceite ?'Y-m-d', por_unidade bool, recorrente float, pontual float,
- * recusa_motivo ?string (só a recusada).
+ * motivo_recusa ?int (id do MotivoRecusa, só a recusada).
  *
  * @license GPL-3.0-or-later https://www.gnu.org/licenses/gpl-3.0.html
  */
@@ -71,7 +71,7 @@ final class Eficiencia
                     $l['em_aberto']++;
                 } elseif ($p['status'] === self::RECUSADA) {
                     $l['recusadas']++;
-                    $motivo = (string) ($p['recusa_motivo'] ?? '');
+                    $motivo = (int) ($p['motivo_recusa'] ?? 0);
                     $l['motivos_recusa'][$motivo] = ($l['motivos_recusa'][$motivo] ?? 0) + 1;
                 }
             }
@@ -127,17 +127,18 @@ final class Eficiencia
     }
 
     /**
-     * "Preço: 8, Fechou com outro fornecedor: 3", na ordem de Regras::MOTIVOS_RECUSA; código fora da lista vai no fim.
+     * "Preço: 8, Fechou com outro fornecedor: 3", na ordem de cadastro dos motivos (id); motivo sem nome
+     * (excluído no banco) aparece como "Motivo nº id".
      *
-     * @param array<string, int> $motivos
+     * @param array<int, int> $motivos id do motivo => quantidade
+     * @param array<int, string> $nomes id do motivo => nome
      */
-    public static function textoMotivos(array $motivos): string
+    public static function textoMotivos(array $motivos, array $nomes): string
     {
-        $ordem = array_flip(array_keys(Regras::MOTIVOS_RECUSA));
-        uksort($motivos, static fn ($a, $b): int => [$ordem[$a] ?? PHP_INT_MAX, (string) $a] <=> [$ordem[$b] ?? PHP_INT_MAX, (string) $b]);
+        ksort($motivos);
         $partes = [];
         foreach ($motivos as $motivo => $n) {
-            $partes[] = (Regras::MOTIVOS_RECUSA[$motivo] ?? $motivo) . ': ' . $n;
+            $partes[] = ($nomes[$motivo] ?? 'Motivo nº ' . $motivo) . ': ' . $n;
         }
 
         return implode(', ', $partes);
@@ -180,7 +181,7 @@ final class Eficiencia
     public const COLUNAS_VALOR = [7, 8];
 
     /**
-     * Linhas nomeadas (linha de resultado + 'nome') na ordem do cabeçalho, com valores crus:
+     * Linhas nomeadas (linha de resultado + 'nome' e 'motivos_texto') na ordem do cabeçalho, com valores crus:
      * taxa em fração 0–1 ou null, valores em float. Cada formato de saída formata do seu jeito.
      *
      * @param list<array> $linhas
@@ -190,7 +191,7 @@ final class Eficiencia
     {
         return array_map(static fn (array $l): array => [
             $l['nome'], $l['enviadas'], $l['aceitas_envio'], $l['em_aberto'], $l['recusadas'], $l['taxa'],
-            $l['aceitas'], $l['recorrente'], $l['pontual'], $l['por_unidade'], self::textoMotivos($l['motivos_recusa']),
+            $l['aceitas'], $l['recorrente'], $l['pontual'], $l['por_unidade'], $l['motivos_texto'],
         ], $linhas);
     }
 

@@ -9,6 +9,7 @@
 use Glpi\Application\View\TemplateRenderer;
 use GlpiPlugin\Propostas\Eficiencia;
 use GlpiPlugin\Propostas\Equipe;
+use GlpiPlugin\Propostas\MotivoRecusa;
 use GlpiPlugin\Propostas\Proposta;
 use GlpiPlugin\Propostas\Relatorio;
 use GlpiPlugin\Propostas\Visibilidade;
@@ -39,10 +40,11 @@ if ($equipe > 0) {
 }
 $por_equipe = Eficiencia::porEquipe($por_consultor, $membros);
 
-$nomear = static function (array $linhas, callable $nome): array {
+$motivos = MotivoRecusa::nomes();
+$nomear = static function (array $linhas, callable $nome) use ($motivos): array {
     $saida = [];
     foreach ($linhas as $id => $linha) {
-        $saida[] = ['nome' => (string) $nome($id), 'motivos_texto' => Eficiencia::textoMotivos($linha['motivos_recusa'] ?? [])] + $linha;
+        $saida[] = ['nome' => (string) $nome($id), 'motivos_texto' => Eficiencia::textoMotivos($linha['motivos_recusa'] ?? [], $motivos)] + $linha;
     }
     usort($saida, static fn (array $a, array $b): int => strcasecmp($a['nome'], $b['nome']));
 
