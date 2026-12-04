@@ -183,7 +183,8 @@ final class Regras
     public static function normalizarNome(string $nome): string
     {
         // mb_scrub antes dos preg_replace com /u, que devolvem null para UTF-8 inválido.
-        $nome = preg_replace(['/\p{Cf}/u', '/\p{Cc}/u', '/\s+/u'], ['', ' ', ' '], mb_scrub($nome, 'UTF-8')) ?? '';
+        // Os preenchimentos Hangul e o braile em branco parecem espaço, mas não são \s nem \p{Cf}.
+        $nome = preg_replace(['/[\p{Cf}\x{115F}\x{1160}\x{3164}\x{FFA0}\x{2800}]/u', '/\p{Cc}/u', '/\s+/u'], ['', ' ', ' '], mb_scrub($nome, 'UTF-8')) ?? '';
 
         return mb_substr(trim($nome), 0, 255);
     }

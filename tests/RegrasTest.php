@@ -153,4 +153,15 @@ final class RegrasTest extends TestCase
         self::assertTrue(Regras::trocaDeBloco(['plugin_propostas_blocos_id' => '6'], 5));
         self::assertTrue(Regras::trocaDeBloco(['plugin_propostas_blocos_id' => ['6']], 5), 'lista conta como troca');
     }
+
+    public function testNomeECargoInvisiveisSaoRecusados(): void
+    {
+        // Preenchimento Hangul (U+3164) parece espaço e não é \s nem \p{Cf}.
+        $branco = Regras::normalizarNome("\u{3164}\u{3164} \u{3164}\u{3164}");
+        self::assertSame('', $branco);
+        $erros = Regras::errosDoAceite($branco, '529.982.247-25', Regras::normalizarNome("\u{115F}\u{FFA0}\u{2800}"), true);
+        self::assertContains('Informe o nome completo.', $erros);
+        self::assertContains('Informe o seu cargo na empresa.', $erros);
+        self::assertSame('José Ñúñez 李雷', Regras::normalizarNome('José Ñúñez 李雷'));
+    }
 }
