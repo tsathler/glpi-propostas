@@ -16,6 +16,7 @@ use GlpiPlugin\Propostas\Calculo;
 use GlpiPlugin\Propostas\Cpf;
 use GlpiPlugin\Propostas\Origem;
 use GlpiPlugin\Propostas\Regras;
+use GlpiPlugin\Propostas\Resposta;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -203,5 +204,18 @@ final class AuditoriaPublicoTest extends TestCase
         // Copiar o selo de um aceite antigo para outra linha (outro id) não confere.
         $selo = Calculo::seloLegado(10, 2, str_repeat('a', 64), 'k');
         self::assertFalse(hash_equals($selo, Calculo::seloLegado(11, 2, str_repeat('a', 64), 'k')));
+    }
+
+    public function testDataExibidaEhOMomentoSelado(): void
+    {
+        // A data mostrada do aceite é o momento que o código de verificação sela, não o date_creation.
+        $fuso = date_default_timezone_get();
+        date_default_timezone_set('America/Sao_Paulo');
+        try {
+            self::assertSame('2025-12-04 09:00:00', Resposta::dataExibida(['momento_aceite' => 1764849600, 'date_creation' => '2020-01-01 00:00:00']));
+            self::assertSame('2026-11-28 10:00:00', Resposta::dataExibida(['momento_aceite' => 0, 'date_creation' => '2026-11-28 10:00:00']));
+        } finally {
+            date_default_timezone_set($fuso);
+        }
     }
 }

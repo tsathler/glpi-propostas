@@ -1646,7 +1646,7 @@ class Proposta extends CommonDBTM
         if ($this->fields['status'] === self::STATUS_ACEITA) {
             $row = Resposta::getAceite($this->getID(), (int) $this->fields['versao']);
             if ($row !== null) {
-                $quando = new \DateTimeImmutable((string) $row['date_creation']);
+                $quando = new \DateTimeImmutable(Resposta::dataExibida($row));
                 $aceite = [
                     'data'   => $quando->format('d/m/Y') . ' às ' . $quando->format('H:i'),
                     'codigo' => Calculo::codigo($row['hash_valores']),
