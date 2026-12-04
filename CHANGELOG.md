@@ -23,10 +23,12 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 - **Meio centavo:** o desconto que cai exatamente na metade de um centavo arredonda para cima (1 × 8,45 com 90% dá 0,85, não 0,84), no subtotal, nos totais e no valor final. A prévia da criação usa o mesmo arredondamento do servidor. Os aceites novos usam o código de verificação no formato 4; os dos formatos 1 a 3 continuam conferindo com o arredondamento antigo.
 - **Cancelar e reabrir sem link:** rascunho cancelado sem ter sido enviado (nem na versão atual) reabre na mesma versão, mesmo com chamado vinculado à mão. O acompanhamento do cancelamento só diz que o link deixou de funcionar quando havia link valendo, e chamado fechado não recebe mais acompanhamentos.
 - **Tela desatualizada:** Gerar link, Reabrir e Cancelar numa proposta que outra pessoa já mudou de status mostram uma mensagem com o status atual, em vez de não fazer nada em silêncio.
+- **Troca do logotipo:** o logotipo (e o elemento decorativo) novo é gravado ao lado e só então substitui o anterior; se a gravação falhar, o anterior continua. A mensagem de imagem grande demais fala no limite real, 4 milhões de pixels.
 
 ### Security
 
 - **Data do aceite:** a aba Respostas, a página do cliente e o relatório mostram o momento do aceite que o código de verificação protege; antes mostravam a data de criação da linha, que quem altera o banco podia mudar sem a aba deixar de mostrar "Confere".
+- **Título no e-mail:** o título da proposta vai para as notificações sem `<` e `>`, como o nome e a mensagem do cliente.
 
 ## [1.14.0] - 2026-12-03
 
