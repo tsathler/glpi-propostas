@@ -394,6 +394,7 @@ final class CalculoTest extends TestCase
      */
     public function testCodigosAntigosNaoMudam(): void
     {
+        self::pularSemRoundDoPhp84();
         $itens = self::itensMeioCentavo();
         self::assertSame('5d74c5f506a9f99b88f7a1d7a0ac1190c1c82bb2f923e44fb25090e682b1d960', Calculo::hashValores(self::cabecalho(), $itens));
         self::assertSame('01fd3296e4ec2efd72a35fccc76ef1653686437fa8f60eb2e2361402eba18287', Calculo::hashValoresFormato2(self::cabecalhoFormato2(), $itens, self::blocos(), 'Diretora'));
@@ -407,11 +408,27 @@ final class CalculoTest extends TestCase
     {
         self::assertSame(0.85, Calculo::subtotal(1, '8.45', 90));
         self::assertSame(4875.50, Calculo::subtotal(57, '855.35', 90));
-        self::assertSame(0.84, Calculo::subtotal(1, '8.45', 90, true));
-        self::assertSame(4875.49, Calculo::subtotal(57, '855.35', 90, true));
         self::assertSame(2.16, Calculo::precoUnitarioFinal('4.31', 50));
         self::assertSame(['recorrente' => 4876.35, 'pontual' => 20.0], Calculo::totais(self::itensMeioCentavo()));
+    }
+
+    public function testLegadoRepeteORoundDoPhp84(): void
+    {
+        self::pularSemRoundDoPhp84();
+        self::assertSame(0.84, Calculo::subtotal(1, '8.45', 90, true));
+        self::assertSame(4875.49, Calculo::subtotal(57, '855.35', 90, true));
         self::assertSame(['recorrente' => 4876.33, 'pontual' => 20.0], Calculo::totais(self::itensMeioCentavo(), true));
+    }
+
+    /**
+     * O modo legado é o round() do PHP em uso, o mesmo que gravou os aceites antigos. Até o 8.3 ele pré-arredonda
+     * e dá o meio centavo para cima; os valores e códigos fixos destes testes foram calculados no 8.4.
+     */
+    private static function pularSemRoundDoPhp84(): void
+    {
+        if (PHP_VERSION_ID < 80400) {
+            self::markTestSkipped('Valores de referência calculados com o round() do PHP 8.4.');
+        }
     }
 
     public function testFormato4ExisteEDifereDo3(): void
