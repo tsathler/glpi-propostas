@@ -47,8 +47,10 @@
                         {% endif %}
                      </td>
                      <td class="small text-muted">
-                        {{ l.ip }}
-                        <div class="text-truncate" style="max-width: 220px;" title="{{ l.agente }}">{{ l.agente }}</div>
+                        {% if ver_dados_pessoais %}
+                           {{ l.ip }}
+                           <div class="text-truncate" style="max-width: 220px;" title="{{ l.agente }}">{{ l.agente }}</div>
+                        {% endif %}
                         {% if l.logado %}
                            <div class="badge bg-yellow-lt mt-1"><i class="ti ti-user-exclamation"></i> {{ __('Enviado com o GLPI logado como %s', 'propostas')|format(l.logado) }}</div>
                         {% endif %}

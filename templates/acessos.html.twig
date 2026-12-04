@@ -14,8 +14,10 @@
                <tr>
                   <th>{{ __('Data') }}</th>
                   <th>{{ __('Versão', 'propostas') }}</th>
-                  <th>{{ __('IP', 'propostas') }}</th>
-                  <th>{{ __('Navegador', 'propostas') }}</th>
+                  {% if ver_dados_pessoais %}
+                     <th>{{ __('IP', 'propostas') }}</th>
+                     <th>{{ __('Navegador', 'propostas') }}</th>
+                  {% endif %}
                   <th title="{{ __('A página confirmou que ficou na tela ou foi rolada. Sem isso, pode ter sido o filtro de links do e-mail ou uma prévia.', 'propostas') }}">{{ __('Visto', 'propostas') }}</th>
                </tr>
             </thead>
@@ -24,8 +26,10 @@
                   <tr>
                      <td class="text-nowrap">{{ l.date_creation|formatted_datetime }}</td>
                      <td>{{ l.versao }}</td>
-                     <td>{{ l.ip }}</td>
-                     <td class="small text-muted">{{ l.user_agent }}</td>
+                     {% if ver_dados_pessoais %}
+                        <td>{{ l.ip }}</td>
+                        <td class="small text-muted">{{ l.user_agent }}</td>
+                     {% endif %}
                      <td>{% if l.visto %}<i class="ti ti-check text-success"></i> {{ __('Sim') }}{% else %}<span class="text-muted">—</span>{% endif %}</td>
                   </tr>
                {% endfor %}

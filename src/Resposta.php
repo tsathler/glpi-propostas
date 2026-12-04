@@ -119,12 +119,11 @@ class Resposta extends CommonGLPI
             return false;
         }
 
-        // CPF completo só para quem gerencia modelos e blocos (a supervisão); os outros veem a máscara.
-        $ver_cpf = Session::haveRight(PLUGIN_PROPOSTAS_RIGHT_MODELO, UPDATE);
+        $ver_dados = Visibilidade::podeVerDadosPessoais(Equipe::direitosAtuais());
         $linhas = [];
         foreach (self::getDaProposta($item->getID()) as $row) {
             $cpf = $row['cpf_mascarado'];
-            if ($ver_cpf && !empty($row['cpf_cifrado'])) {
+            if ($ver_dados && !empty($row['cpf_cifrado'])) {
                 $cpf = Cpf::formatar((new GLPIKey())->decrypt($row['cpf_cifrado']) ?? '') ?: $cpf;
             }
             $aceite = $row['tipo'] === self::TIPO_ACEITE;
@@ -177,7 +176,8 @@ class Resposta extends CommonGLPI
         }
 
         TemplateRenderer::getInstance()->display('@propostas/respostas.html.twig', [
-            'linhas' => $linhas,
+            'linhas'             => $linhas,
+            'ver_dados_pessoais' => $ver_dados,
         ]);
 
         return true;

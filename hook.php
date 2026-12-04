@@ -319,6 +319,30 @@ function plugin_propostas_install(): bool
         Config::setConfigurationValues('plugin:propostas', ['instalado_niveis_leitura' => '1']);
     }
 
+    // Direito "Ver dados pessoais do cliente". Uma vez só: quem gerencia modelos (que já via o CPF
+    // completo) ganha o direito; na instalação nova, são os perfis que acabaram de receber acesso total.
+    $marca = Config::getConfigurationValues('plugin:propostas', ['instalado_dados_pessoais']);
+    if (empty($marca['instalado_dados_pessoais'])) {
+        $gerenciam = [];
+        foreach ($DB->request(['FROM' => 'glpi_profilerights', 'WHERE' => ['name' => PLUGIN_PROPOSTAS_RIGHT_MODELO]]) as $row) {
+            if (((int) $row['rights'] & UPDATE) === UPDATE) {
+                $gerenciam[] = (int) $row['profiles_id'];
+            }
+        }
+        if ($gerenciam !== []) {
+            foreach ($DB->request(['FROM' => 'glpi_profilerights', 'WHERE' => ['name' => PLUGIN_PROPOSTAS_RIGHT, 'profiles_id' => $gerenciam]]) as $row) {
+                $rights = (int) $row['rights'] | GlpiPlugin\Propostas\Visibilidade::DADOS_PESSOAIS;
+                $DB->update('glpi_profilerights', ['rights' => $rights], ['id' => $row['id']]);
+                if ((int) ($_SESSION['glpiactiveprofile']['id'] ?? 0) === (int) $row['profiles_id']) {
+                    $_SESSION['glpiactiveprofile'][PLUGIN_PROPOSTAS_RIGHT] = $rights;
+                }
+            }
+            // Quem já está logado recarrega o perfil (o GLPI compara essa data a cada página).
+            $DB->update('glpi_profiles', ['last_rights_update' => Session::getCurrentTime() ?? date('Y-m-d H:i:s')], ['id' => $gerenciam]);
+        }
+        Config::setConfigurationValues('plugin:propostas', ['instalado_dados_pessoais' => '1']);
+    }
+
     // Gestores que o próprio plugin pôs como observadores nos chamados das propostas
     // (a sincronização só remove esses; observador incluído à mão fica).
     $table = GlpiPlugin\Propostas\Equipe::TABELA_OBSERVADORES;
@@ -370,6 +394,14 @@ function plugin_propostas_install(): bool
     $table = 'glpi_plugin_propostas_propostaitems';
     $migration->addField($table, 'regra_preco', "varchar(10) NOT NULL DEFAULT 'livre'", ['after' => 'desconto_pct']);
     $migration->addField($table, 'valor_modelo', 'decimal(20,4) DEFAULT NULL', ['after' => 'regra_preco']);
+    $migration->migrationOneTable($table);
+
+    // 1.17.0: recusa registrada pelo consultor (o cliente disse "não" por fora): motivo, detalhe, quem e quando.
+    $table = 'glpi_plugin_propostas_propostas';
+    $migration->addField($table, 'recusa_motivo', 'varchar(20) DEFAULT NULL', ['after' => 'lembrete_vencendo']);
+    $migration->addField($table, 'recusa_detalhe', 'varchar(255) DEFAULT NULL', ['after' => 'recusa_motivo']);
+    $migration->addField($table, 'users_id_recusa', 'fkey', ['after' => 'recusa_detalhe']);
+    $migration->addField($table, 'recusa_em', 'timestamp', ['after' => 'users_id_recusa']);
     $migration->migrationOneTable($table);
 
     // Colunas padrão das listas, só se a lista ainda não tiver nenhuma.
@@ -511,7 +543,7 @@ function plugin_propostas_uninstall(): bool
     Config::deleteConfigurationValues('plugin:propostas', [
         'url_publica', 'cnpj_consulta_ativa', 'cnpj_consulta_url', 'chamado_itilcategories_id', 'chamado_groups_id',
         'instalado_notificacoes', 'instalado_colunas_1_1',
-        'equipes_groups_id', 'propostas_entities_id', 'instalado_niveis_leitura', 'instalado_notificacoes_equipes', 'instalado_notificacoes_lembretes',
+        'equipes_groups_id', 'propostas_entities_id', 'instalado_niveis_leitura', 'instalado_dados_pessoais', 'instalado_notificacoes_equipes', 'instalado_notificacoes_lembretes',
         'marca_cor_principal', 'marca_cor_destaque', 'marca_rodape', 'campo_nome_ativo', 'campo_condicoes_ativo', 'aviso_privacidade', 'retencao_dias',
         'selo_legado_feito',
     ]);

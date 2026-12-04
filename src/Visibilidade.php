@@ -24,9 +24,17 @@ final class Visibilidade
     /** Qualquer um dos níveis de leitura. */
     public const LEITURA = [self::MINHAS, self::EQUIPE, self::TODAS];
 
+    /** Ver CPF completo, IP e navegador do cliente (fora dos bits padrão do GLPI e dos níveis acima). */
+    public const DADOS_PESSOAIS = 4096;
+
     public static function temLeitura(int $direitos): bool
     {
         return ($direitos & (self::MINHAS | self::EQUIPE | self::TODAS)) !== 0;
+    }
+
+    public static function podeVerDadosPessoais(int $direitos): bool
+    {
+        return ($direitos & self::DADOS_PESSOAIS) !== 0;
     }
 
     /**

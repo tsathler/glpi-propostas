@@ -17,7 +17,7 @@ use PHPUnit\Framework\TestCase;
  */
 final class AuditoriaRegrasTest extends TestCase
 {
-    private const TODOS = ['rascunho', 'enviada', 'visualizada', 'duvida', 'aceita', 'expirada', 'cancelada'];
+    private const TODOS = ['rascunho', 'enviada', 'visualizada', 'duvida', 'aceita', 'expirada', 'cancelada', 'recusada'];
 
     /** Campos que entram no código de verificação do aceite (Proposta::calcularHashValores). */
     private const CAMPOS_DO_CODIGO = [
@@ -29,6 +29,7 @@ final class AuditoriaRegrasTest extends TestCase
     private const CAMPOS_INTERNOS = [
         'status', 'versao', 'token_hash', 'token_cifrado', 'token_expira',
         'link_gerado_em', 'lembrete_nao_vista', 'lembrete_vencendo', 'data_emissao',
+        'recusa_motivo', 'recusa_detalhe', 'users_id_recusa', 'recusa_em',
     ];
 
     /** @return array<string, array{string}> */
@@ -178,7 +179,7 @@ final class AuditoriaRegrasTest extends TestCase
     /** Status estranho (gravado à mão no banco) não abre edição, resposta, link nem exclusão. */
     public function testStatusDesconhecidoNaoLiberaNada(): void
     {
-        foreach (['', 'ACEITA', 'Rascunho', 'recusada'] as $status) {
+        foreach (['', 'ACEITA', 'Rascunho', 'arquivada'] as $status) {
             self::assertFalse(Regras::editavel($status), $status);
             self::assertFalse(Regras::podeGerarLink($status), $status);
             self::assertFalse(Regras::podeResponder($status, false), $status);

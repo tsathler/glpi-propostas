@@ -42,7 +42,7 @@ $por_equipe = Eficiencia::porEquipe($por_consultor, $membros);
 $nomear = static function (array $linhas, callable $nome): array {
     $saida = [];
     foreach ($linhas as $id => $linha) {
-        $saida[] = ['nome' => (string) $nome($id)] + $linha;
+        $saida[] = ['nome' => (string) $nome($id), 'motivos_texto' => Eficiencia::textoMotivos($linha['motivos_recusa'] ?? [])] + $linha;
     }
     usort($saida, static fn (array $a, array $b): int => strcasecmp($a['nome'], $b['nome']));
 
@@ -123,7 +123,7 @@ if (in_array($formato, ['csv', 'xlsx', 'ods', 'pdf'], true)) {
         $aba = $planilha->createSheet();
         $aba->setTitle($titulo);
         $aba->fromArray($cabecalho, null, 'A1');
-        $aba->getStyle('A1:I1')->getFont()->setBold(true);
+        $aba->getStyle('A1:K1')->getFont()->setBold(true);
         foreach ($linhas as $n => $linha) {
             $l = $n + 2;
             foreach ($linha as $c => $celula) {
@@ -135,9 +135,9 @@ if (in_array($formato, ['csv', 'xlsx', 'ods', 'pdf'], true)) {
             }
         }
         $ultima = count($linhas) + 1;
-        $aba->getStyle('E2:E' . $ultima)->getNumberFormat()->setFormatCode('0.0%');
-        $aba->getStyle('G2:H' . $ultima)->getNumberFormat()->setFormatCode('#,##0.00');
-        foreach (range('A', 'I') as $coluna) {
+        $aba->getStyle('F2:F' . $ultima)->getNumberFormat()->setFormatCode('0.0%');
+        $aba->getStyle('H2:I' . $ultima)->getNumberFormat()->setFormatCode('#,##0.00');
+        foreach (range('A', 'K') as $coluna) {
             $aba->getColumnDimension($coluna)->setAutoSize(true);
         }
     }

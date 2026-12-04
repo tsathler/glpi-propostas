@@ -5,6 +5,23 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Unreleased]
 
+## [1.17.0] - 2026-12-04
+
+### Added
+
+- **Ver dados pessoais do cliente:** direito novo em Administração > Perfis > Propostas. Com ele, o usuário vê o CPF completo de quem aceitou e o IP e o navegador de quem abriu o link ou respondeu. A atualização dá o direito aos perfis que gerenciam modelos e blocos; na instalação nova, aos perfis que recebem acesso total.
+- **Registrar recusa:** quando o cliente diz "não" por fora (telefone, e-mail), o consultor registra a recusa na proposta Enviada, Visualizada ou Com dúvida, com o motivo (Preço, Fechou com outro fornecedor, Desistiu ou não tem mais interesse, Outro) e um detalhe opcional de até 255 caracteres. A mesma permissão do Cancelar. A proposta passa ao novo status **Recusada**: o link deixa de aceitar respostas e mostra ao cliente "Esta proposta foi encerrada" (HTTP 410), o chamado recebe um acompanhamento privado com o motivo e é fechado (com aviso se o GLPI recusar), e lembretes e expiração automática param. Motivo, detalhe, quem e quando ficam na proposta e no histórico; o motivo e o detalhe também entram na busca. A recusada pode ser reaberta como nova versão (a recusa é limpa; o histórico guarda a anterior) e pode ser excluída, como a expirada. A atualização cria as colunas `recusa_motivo`, `recusa_detalhe`, `users_id_recusa` e `recusa_em` nas propostas.
+- **Relatório:** coluna **Recusadas** na conversão, separada das canceladas, com a contagem por motivo (na tela, embaixo do número; nas exportações, na coluna "Motivos da recusa"). A recusada conta como enviada (baixa a taxa, como a expirada) e não conta em negociação.
+
+### Changed
+
+- **CPF completo:** deixa de depender de "Gerenciar modelos e blocos de texto" e passa a depender de "Ver dados pessoais do cliente".
+- **Relatório:** a coluna "Em aberto" passa a se chamar **Em negociação** (na tela e nas exportações).
+
+### Security
+
+- **IP e navegador do cliente:** sem "Ver dados pessoais do cliente", a aba Acessos não mostra as colunas IP e Navegador e a aba Respostas não mostra o IP e o navegador na coluna Origem. O código de verificação e o "Confere" continuam iguais.
+
 ## [1.16.0] - 2026-12-04
 
 ### Added
@@ -505,7 +522,8 @@ Primeira versão publicada. Reúne o que foi desenvolvido nas versões 0.x (abai
 - Depois de criar uma proposta, o GLPI volta para ela, independentemente da preferência "voltar ao item criado".
 - Reinstalar (`plugin:install --force`) falhava com "Duplicate entry" em `glpi_profilerights`. Agora o direito só é criado na primeira instalação e os ajustes feitos nos perfis são mantidos.
 
-[Unreleased]: https://github.com/tsathler/glpi-propostas/compare/v1.16.0...HEAD
+[Unreleased]: https://github.com/tsathler/glpi-propostas/compare/v1.17.0...HEAD
+[1.17.0]: https://github.com/tsathler/glpi-propostas/compare/v1.16.0...v1.17.0
 [1.16.0]: https://github.com/tsathler/glpi-propostas/compare/v1.15.0...v1.16.0
 [1.15.0]: https://github.com/tsathler/glpi-propostas/compare/v1.14.0...v1.15.0
 [1.14.0]: https://github.com/tsathler/glpi-propostas/compare/v1.13.1...v1.14.0

@@ -215,10 +215,10 @@ final class AuditoriaUtilTest extends TestCase
 
     public function testLinhasExportacaoNaOrdemDoCabecalho(): void
     {
-        $linha = ['nome' => 'Ana', 'enviadas' => 4, 'aceitas_envio' => 1, 'em_aberto' => 2, 'taxa' => 0.25,
-            'aceitas' => 3, 'recorrente' => 10.5, 'pontual' => 20.0, 'por_unidade' => 1];
+        $linha = ['nome' => 'Ana', 'enviadas' => 4, 'aceitas_envio' => 1, 'em_aberto' => 2, 'recusadas' => 1, 'taxa' => 0.25,
+            'aceitas' => 3, 'recorrente' => 10.5, 'pontual' => 20.0, 'por_unidade' => 1, 'motivos_recusa' => ['desistiu' => 1]];
         $saida = E::linhasExportacao([$linha]);
-        self::assertSame(['Ana', 4, 1, 2, 0.25, 3, 10.5, 20.0, 1], $saida[0]);
+        self::assertSame(['Ana', 4, 1, 2, 1, 0.25, 3, 10.5, 20.0, 1, 'Desistiu ou não tem mais interesse: 1'], $saida[0]);
         self::assertCount(count(E::CABECALHO_EXPORTACAO), $saida[0]);
         self::assertSame(0.25, $saida[0][E::COLUNA_TAXA]);
         foreach (E::COLUNAS_VALOR as $c) {

@@ -29,7 +29,7 @@ if (isset($_POST['add'])) {
         Html::redirect(Proposta::getFormURLWithID($id));
     }
     Html::back();
-} elseif (isset($_POST['gerar_link']) || isset($_POST['reabrir']) || isset($_POST['cancelar'])) {
+} elseif (isset($_POST['gerar_link']) || isset($_POST['reabrir']) || isset($_POST['cancelar']) || isset($_POST['recusar'])) {
     $proposta->check($_POST['id'], UPDATE);
     // Gerar o link com o que está na tela (razão social, CNPJ...), não com o último salvo.
     if (isset($_POST['gerar_link']) && $proposta->update($_POST) === false) {
@@ -39,6 +39,10 @@ if (isset($_POST['add'])) {
         isset($_POST['gerar_link']) => $proposta->gerarLink(),
         isset($_POST['reabrir'])    => $proposta->reabrir(),
         isset($_POST['cancelar'])   => $proposta->cancelar(),
+        isset($_POST['recusar'])    => $proposta->registrarRecusa(
+            is_string($_POST['recusa_motivo'] ?? null) ? $_POST['recusa_motivo'] : '',
+            is_string($_POST['recusa_detalhe'] ?? null) ? $_POST['recusa_detalhe'] : ''
+        ),
     };
     Html::back();
 } elseif (isset($_POST['update'])) {

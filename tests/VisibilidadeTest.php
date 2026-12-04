@@ -184,4 +184,21 @@ final class VisibilidadeTest extends TestCase
         $this->assertSame([], V::equipesVisiveis(V::MINHAS, true, $todas, $geridas));
         $this->assertSame([], V::equipesVisiveis(0, true, $todas, $geridas));
     }
+
+    public function testDadosPessoaisSoComOBitProprio(): void
+    {
+        $this->assertTrue(V::podeVerDadosPessoais(V::DADOS_PESSOAIS));
+        $this->assertTrue(V::podeVerDadosPessoais(V::MINHAS | V::DADOS_PESSOAIS));
+        // Ler todas, ou todos os direitos padrão do GLPI (ALLSTANDARDRIGHT = 31), não bastam.
+        $this->assertFalse(V::podeVerDadosPessoais(V::MINHAS | V::EQUIPE | V::TODAS | 31));
+        $this->assertFalse(V::podeVerDadosPessoais(0));
+    }
+
+    public function testBitDeDadosPessoaisNaoColide(): void
+    {
+        // Padrão do GLPI: READ..PURGE (1-16), READNOTE 32, UPDATENOTE 64, UNLOCK 128.
+        $ocupados = 1 | 2 | 4 | 8 | 16 | 32 | 64 | 128 | V::MINHAS | V::EQUIPE | V::TODAS;
+        $this->assertSame(0, V::DADOS_PESSOAIS & $ocupados);
+        $this->assertSame(1, substr_count(decbin(V::DADOS_PESSOAIS), '1'), 'um bit só');
+    }
 }

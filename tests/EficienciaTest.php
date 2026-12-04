@@ -32,7 +32,47 @@ final class EficienciaTest extends TestCase
             $this->p(['consultor' => 10, 'status' => 'visualizada', 'tickets_id' => 6, 'data_emissao' => '2026-11-10']),
             $this->p(['consultor' => 10, 'status' => 'expirada', 'tickets_id' => 7, 'data_emissao' => '2026-11-02']),
         ], '2026-11-01', '2026-11-30');
-        $this->assertSame(['enviadas' => 3, 'aceitas_envio' => 1, 'em_aberto' => 1, 'taxa' => 1 / 3, 'aceitas' => 1, 'recorrente' => 1000.0, 'pontual' => 500.0, 'por_unidade' => 0], $r[10]);
+        $this->assertSame(['enviadas' => 3, 'aceitas_envio' => 1, 'em_aberto' => 1, 'recusadas' => 0, 'taxa' => 1 / 3, 'aceitas' => 1, 'recorrente' => 1000.0, 'pontual' => 500.0, 'por_unidade' => 0, 'motivos_recusa' => []], $r[10]);
+    }
+
+    /** Recusada foi enviada (baixa a taxa como a expirada), não está em negociação e conta por motivo. */
+    public function testRecusadaContaComoEnviadaEPorMotivo(): void
+    {
+        $r = E::porConsultor([
+            $this->p(['status' => 'recusada', 'tickets_id' => 5, 'data_emissao' => '2026-11-03', 'recusa_motivo' => 'preco']),
+            $this->p(['status' => 'recusada', 'tickets_id' => 6, 'data_emissao' => '2026-11-04', 'recusa_motivo' => 'concorrente']),
+            $this->p(['status' => 'recusada', 'tickets_id' => 7, 'data_emissao' => '2026-11-05', 'recusa_motivo' => 'preco']),
+            $this->p(['status' => 'recusada', 'tickets_id' => 8, 'data_emissao' => '2026-10-05', 'recusa_motivo' => 'preco']),
+            $this->p(['status' => 'enviada', 'tickets_id' => 9, 'data_emissao' => '2026-11-06']),
+            $this->p(['status' => 'aceita', 'tickets_id' => 10, 'data_emissao' => '2026-11-06']),
+        ], '2026-11-01', '2026-11-30');
+
+        $this->assertTrue(E::enviada($this->p(['status' => 'recusada', 'data_emissao' => '2026-11-03'])));
+        $this->assertSame(5, $r[10]['enviadas']);
+        $this->assertSame(3, $r[10]['recusadas']);
+        $this->assertSame(1, $r[10]['em_aberto']);
+        $this->assertSame(1 / 5, $r[10]['taxa']);
+        $this->assertSame(['preco' => 2, 'concorrente' => 1], $r[10]['motivos_recusa']);
+    }
+
+    public function testEquipeSomaRecusadasEMotivos(): void
+    {
+        $por = E::porConsultor([
+            $this->p(['consultor' => 10, 'status' => 'recusada', 'data_emissao' => '2026-11-03', 'recusa_motivo' => 'preco']),
+            $this->p(['consultor' => 11, 'status' => 'recusada', 'data_emissao' => '2026-11-03', 'recusa_motivo' => 'preco']),
+            $this->p(['consultor' => 11, 'status' => 'recusada', 'data_emissao' => '2026-11-03', 'recusa_motivo' => 'outro']),
+        ], '2026-11-01', '2026-11-30');
+        $eq = E::porEquipe($por, [1 => [10, 11]]);
+        $this->assertSame(3, $eq[1]['recusadas']);
+        $this->assertSame(['preco' => 2, 'outro' => 1], $eq[1]['motivos_recusa']);
+    }
+
+    public function testTextoDosMotivosNaOrdemDaLista(): void
+    {
+        $this->assertSame('Preço: 8, Fechou com outro fornecedor: 3', E::textoMotivos(['concorrente' => 3, 'preco' => 8]));
+        $this->assertSame('', E::textoMotivos([]));
+        // Motivo gravado fora da lista (banco mexido à mão) aparece pelo código, no fim.
+        $this->assertSame('Outro: 1, xyz: 2', E::textoMotivos(['xyz' => 2, 'outro' => 1]));
     }
 
     public function testRascunhoNuncaEnviadoNaoConta(): void
@@ -68,7 +108,7 @@ final class EficienciaTest extends TestCase
 
     public function testEquipeSomaMembrosERecalculaTaxa(): void
     {
-        $linha = static fn (int $env, int $ac): array => ['enviadas' => $env, 'aceitas_envio' => $ac, 'em_aberto' => 0, 'taxa' => E::taxa($ac, $env), 'aceitas' => $ac, 'recorrente' => 100.0 * $ac, 'pontual' => 0.0, 'por_unidade' => 0];
+        $linha = static fn (int $env, int $ac): array => ['enviadas' => $env, 'aceitas_envio' => $ac, 'em_aberto' => 0, 'recusadas' => 0, 'taxa' => E::taxa($ac, $env), 'aceitas' => $ac, 'recorrente' => 100.0 * $ac, 'pontual' => 0.0, 'por_unidade' => 0, 'motivos_recusa' => []];
         $r = E::porEquipe([10 => $linha(40, 12), 11 => $linha(10, 6)], [1 => [10, 11], 2 => [11], 3 => [99]]);
         $this->assertSame(50, $r[1]['enviadas']);
         $this->assertSame(18 / 50, $r[1]['taxa']);
@@ -98,15 +138,23 @@ final class EficienciaTest extends TestCase
     public function testLinhasDeExportacaoSeguemOCabecalho(): void
     {
         $linhas = E::linhasExportacao([
-            ['nome' => 'Ana', 'enviadas' => 10, 'aceitas_envio' => 6, 'em_aberto' => 1, 'taxa' => 0.6, 'aceitas' => 5, 'recorrente' => 18400.0, 'pontual' => 2000.5, 'por_unidade' => 1],
-            ['nome' => 'Bruno', 'enviadas' => 0, 'aceitas_envio' => 0, 'em_aberto' => 0, 'taxa' => null, 'aceitas' => 0, 'recorrente' => 0.0, 'pontual' => 0.0, 'por_unidade' => 0],
+            ['nome' => 'Ana', 'enviadas' => 10, 'aceitas_envio' => 6, 'em_aberto' => 1, 'recusadas' => 2, 'taxa' => 0.6, 'aceitas' => 5, 'recorrente' => 18400.0, 'pontual' => 2000.5, 'por_unidade' => 1, 'motivos_recusa' => ['preco' => 2]],
+            ['nome' => 'Bruno', 'enviadas' => 0, 'aceitas_envio' => 0, 'em_aberto' => 0, 'recusadas' => 0, 'taxa' => null, 'aceitas' => 0, 'recorrente' => 0.0, 'pontual' => 0.0, 'por_unidade' => 0, 'motivos_recusa' => []],
         ]);
 
         $this->assertCount(count(E::CABECALHO_EXPORTACAO), $linhas[0]);
         // Valores crus: quem formata é cada formato de saída (a planilha precisa de números).
-        $this->assertSame(['Ana', 10, 6, 1, 0.6, 5, 18400.0, 2000.5, 1], $linhas[0]);
-        $this->assertSame(['Bruno', 0, 0, 0, null, 0, 0.0, 0.0, 0], $linhas[1]);
+        $this->assertSame(['Ana', 10, 6, 1, 2, 0.6, 5, 18400.0, 2000.5, 1, 'Preço: 2'], $linhas[0]);
+        $this->assertSame(['Bruno', 0, 0, 0, 0, null, 0, 0.0, 0.0, 0, ''], $linhas[1]);
         $this->assertSame(E::COLUNA_TAXA, array_search(0.6, $linhas[0], true));
+    }
+
+    /** O rótulo "Em aberto" do relatório passou a "Em negociação" (a recusada sai dessa conta). */
+    public function testCabecalhoTemEmNegociacaoERecusadas(): void
+    {
+        $this->assertContains('Em negociação', E::CABECALHO_EXPORTACAO);
+        $this->assertContains('Recusadas', E::CABECALHO_EXPORTACAO);
+        $this->assertNotContains('Em aberto', E::CABECALHO_EXPORTACAO);
     }
 
     public function testCriteriosDoPeriodoNaoPerdemFiltroComOrDasEntidades(): void
