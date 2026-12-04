@@ -21,6 +21,8 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 - **Campos enviados como lista:** tipo ou regra de preço mandados como lista num POST dão a mensagem de campo inválido, em vez de erro na tela; valor, desconto ou quantidade da criação em lista são ignorados, sem aviso do PHP.
 - **Aviso prévio:** vem do modelo e não muda mais por um POST direto no rascunho (o formulário nunca teve o campo).
 - **Meio centavo:** o desconto que cai exatamente na metade de um centavo arredonda para cima (1 × 8,45 com 90% dá 0,85, não 0,84), no subtotal, nos totais e no valor final. A prévia da criação usa o mesmo arredondamento do servidor. Os aceites novos usam o código de verificação no formato 4; os dos formatos 1 a 3 continuam conferindo com o arredondamento antigo.
+- **Cancelar e reabrir sem link:** rascunho cancelado sem ter sido enviado (nem na versão atual) reabre na mesma versão, mesmo com chamado vinculado à mão. O acompanhamento do cancelamento só diz que o link deixou de funcionar quando havia link valendo, e chamado fechado não recebe mais acompanhamentos.
+- **Tela desatualizada:** Gerar link, Reabrir e Cancelar numa proposta que outra pessoa já mudou de status mostram uma mensagem com o status atual, em vez de não fazer nada em silêncio.
 
 ### Security
 

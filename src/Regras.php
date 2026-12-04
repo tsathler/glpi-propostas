@@ -39,14 +39,20 @@ final class Regras
         return in_array($status, [...self::STATUS_EM_ABERTO, self::STATUS_EXPIRADA, self::STATUS_CANCELADA], true);
     }
 
-    /** Cancelada sem data de link nem chamado nunca foi enviada: reabri-la é edição, não nova versão. O chamado conta porque propostas antigas, sem a data, só ganharam chamado ao gerar o link. */
-    public static function teveLink(string $status, ?string $link_gerado_em, int $tickets_id): bool
+    /** Cancelada sem data de link nunca foi enviada: reabri-la é edição, não nova versão. O chamado não conta: pode ter sido vinculado à mão no rascunho. */
+    public static function teveLink(string $status, ?string $link_gerado_em): bool
     {
         if ($status !== self::STATUS_CANCELADA) {
             return true;
         }
 
-        return ($link_gerado_em !== null && $link_gerado_em !== '') || $tickets_id > 0;
+        return $link_gerado_em !== null && $link_gerado_em !== '';
+    }
+
+    /** Rascunho reaberto guarda a data do link da versão anterior; cancelado sem ser enviado de novo, perde a data. */
+    public static function cancelamentoApagaLink(string $status): bool
+    {
+        return $status === self::STATUS_RASCUNHO;
     }
 
     public static function podeCancelar(string $status): bool

@@ -88,19 +88,26 @@ final class RegrasTest extends TestCase
 
     public function testCanceladaSemLinkNemChamadoNaoTeveLink(): void
     {
-        self::assertFalse(Regras::teveLink('cancelada', null, 0));
-        self::assertFalse(Regras::teveLink('cancelada', '', 0));
+        self::assertFalse(Regras::teveLink('cancelada', null));
+        self::assertFalse(Regras::teveLink('cancelada', ''));
     }
 
     public function testExpiradaSemDataDeLinkTeveLink(): void
     {
-        self::assertTrue(Regras::teveLink('expirada', null, 0));
+        self::assertTrue(Regras::teveLink('expirada', null));
     }
 
     public function testCanceladaComDataDeLinkTeveLink(): void
     {
-        self::assertTrue(Regras::teveLink('cancelada', '2026-11-01 10:00:00', 0));
-        self::assertTrue(Regras::teveLink('cancelada', null, 7), 'chamado aberto junto com o link');
+        self::assertTrue(Regras::teveLink('cancelada', '2026-11-01 10:00:00'));
+    }
+
+    public function testCancelamentoSoApagaOLinkDoRascunho(): void
+    {
+        // Rascunho reaberto guarda a data do link da versão anterior; cancelado sem envio, não teve link.
+        self::assertTrue(Regras::cancelamentoApagaLink('rascunho'));
+        self::assertFalse(Regras::cancelamentoApagaLink('enviada'));
+        self::assertFalse(Regras::cancelamentoApagaLink('expirada'));
     }
 
     public function testErrosDoAceite(): void

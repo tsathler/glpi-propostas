@@ -191,7 +191,7 @@ final class AuditoriaRegrasTest extends TestCase
     public function testReabrirDeStatusEnviadoSempreCriaVersaoNova(): void
     {
         foreach (['enviada', 'visualizada', 'duvida', 'expirada'] as $status) {
-            self::assertTrue(Regras::teveLink($status, null, 0), $status);
+            self::assertTrue(Regras::teveLink($status, null), $status);
         }
     }
 

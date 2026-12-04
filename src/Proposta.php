@@ -653,7 +653,7 @@ class Proposta extends CommonDBTM
             'pode_gerar'    => $pode_editar && $this->podeGerarLink(),
             'pode_reabrir'  => $pode_editar && $this->podeReabrir(),
             // Mesma regra de reabrirTravado(): só cria versão nova se a proposta já teve link.
-            'reabrir_nova_versao' => !$this->isNewItem() && Regras::teveLink((string) $this->fields['status'], $this->fields['link_gerado_em'] ?? null, (int) $this->fields['tickets_id']),
+            'reabrir_nova_versao' => !$this->isNewItem() && Regras::teveLink((string) $this->fields['status'], $this->fields['link_gerado_em'] ?? null),
             'pode_cancelar' => $pode_editar && $this->podeCancelar(),
             'pode_duplicar' => !$this->isNewItem() && Session::haveRight(self::$rightname, CREATE) && self::podeCriarAgora(),
             'modelo'        => $this->getModelo(),
@@ -986,6 +986,7 @@ class Proposta extends CommonDBTM
     private function gerarLinkTravado(): bool
     {
         if (!$this->podeGerarLink()) {
+            $this->avisarStatusMudou();
             return false;
         }
         if (PropostaItem::getItensDaProposta($this->getID()) === []) {
@@ -1095,11 +1096,12 @@ class Proposta extends CommonDBTM
     private function reabrirTravado(): bool
     {
         if (!$this->podeReabrir()) {
+            $this->avisarStatusMudou();
             return false;
         }
 
         // Antes do update: ele muda o status para rascunho.
-        $teve = Regras::teveLink((string) $this->fields['status'], $this->fields['link_gerado_em'] ?? null, (int) $this->fields['tickets_id']);
+        $teve = Regras::teveLink((string) $this->fields['status'], $this->fields['link_gerado_em'] ?? null);
 
         $ok = $this->atualizarInterno([
             'id'            => $this->getID(),
@@ -1116,13 +1118,11 @@ class Proposta extends CommonDBTM
                 __('Proposta reaberta como versão %d. O link anterior não funciona mais.', 'propostas'),
                 (int) $this->fields['versao']
             )));
-            if (!$this->chamadoFechado()) {
-                $this->adicionarAcompanhamento(sprintf(
-                    '<p><strong>Proposta nº %s reaberta para edição como versão %d.</strong> O link anterior deixou de funcionar.</p>',
-                    htmlescape($this->getNumero()),
-                    (int) $this->fields['versao']
-                ));
-            }
+            $this->adicionarAcompanhamento(sprintf(
+                '<p><strong>Proposta nº %s reaberta para edição como versão %d.</strong> O link anterior deixou de funcionar.</p>',
+                htmlescape($this->getNumero()),
+                (int) $this->fields['versao']
+            ));
         }
 
         return $ok;
@@ -1136,21 +1136,29 @@ class Proposta extends CommonDBTM
     private function cancelarTravado(): bool
     {
         if (!$this->podeCancelar()) {
+            $this->avisarStatusMudou();
             return false;
         }
         // Rascunho nunca enviado com chamado vinculado à mão (ex.: o pedido do cliente): o chamado fica aberto.
         $foi_enviada = Eficiencia::enviada($this->fields);
+        $anterior    = (string) $this->fields['status'];
 
-        $ok = $this->atualizarInterno([
+        $input = [
             'id'            => $this->getID(),
             'status'        => self::STATUS_CANCELADA,
             'token_hash'    => 'NULL',
             'token_cifrado' => 'NULL',
             'token_expira'  => 'NULL',
-        ]);
+        ];
+        if (Regras::cancelamentoApagaLink($anterior)) {
+            $input['link_gerado_em'] = 'NULL';
+        }
+        $ok = $this->atualizarInterno($input);
         if ($ok) {
             $this->adicionarAcompanhamento(sprintf(
-                '<p><strong>Proposta nº %s (versão %d) cancelada.</strong> O link deixou de funcionar.</p>',
+                Regras::emAberto($anterior)
+                    ? '<p><strong>Proposta nº %s (versão %d) cancelada.</strong> O link deixou de funcionar.</p>'
+                    : '<p><strong>Proposta nº %s (versão %d) cancelada.</strong></p>',
                 htmlescape($this->getNumero()),
                 (int) $this->fields['versao']
             ));
@@ -1500,7 +1508,7 @@ class Proposta extends CommonDBTM
     private function adicionarAcompanhamento(string $html): void
     {
         $tickets_id = (int) $this->fields['tickets_id'];
-        if ($tickets_id <= 0) {
+        if ($tickets_id <= 0 || $this->chamadoFechado()) {
             return;
         }
 
@@ -1518,6 +1526,15 @@ class Proposta extends CommonDBTM
         } catch (\Throwable $e) {
             \Toolbox::logInFile('propostas', sprintf("Acompanhamento no chamado %d falhou: %s\n", $tickets_id, $e->getMessage()));
         }
+    }
+
+    /** Ação recusada porque a tela estava desatualizada (outra pessoa mudou o status): diz o status atual. */
+    private function avisarStatusMudou(): void
+    {
+        Session::addMessageAfterRedirect(htmlescape(sprintf(
+            __('A proposta mudou de status (agora: %s). Recarregue a página e tente de novo.', 'propostas'),
+            self::getStatusList()[(string) $this->fields['status']] ?? (string) $this->fields['status']
+        )), false, ERROR);
     }
 
     /**
