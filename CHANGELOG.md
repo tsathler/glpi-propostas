@@ -7,6 +7,7 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ### Added
 
+- **Quantidade na criação:** o quadro "Valores" da nova proposta tem a coluna Qtd. para cada item, inclusive os de preço travado (por exemplo, várias matrículas). O servidor aceita só quantidade maior que zero; vazio ou inválido mantém a do modelo. Com quantidade diferente de 1, o quadro mostra o total da linha.
 - **Quem estava logado ao responder:** quando alguém logado no GLPI aceita ou manda dúvida pela página pública, a resposta é gravada normalmente e a aba Respostas mostra o usuário logado. A atualização cria a coluna `users_id_logado` nas respostas.
 
 ### Changed

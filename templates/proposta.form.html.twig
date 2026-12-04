@@ -27,13 +27,14 @@
          helper: __('Validade, condições, itens e blocos de texto do modelo são copiados para a proposta. O modelo não pode ser trocado depois.', 'propostas')
       }) }}
 
-      {# Ao escolher o modelo: valor e desconto (%) de cada item (editáveis) e o valor final.
+      {# Ao escolher o modelo: quantidade, valor e desconto (%) de cada item (editáveis) e o valor final.
          Campo de largura total do GLPI: o rótulo fica na coluna dos rótulos e a tabela na dos campos. #}
       {% set quadro_valores %}
          <table class="propostas-valores">
             <thead>
                <tr>
                   <th scope="col">{{ __('Item', 'propostas') }}</th>
+                  <th scope="col" class="col-qtd">{{ __('Qtd.', 'propostas') }}</th>
                   <th scope="col" class="col-valor">{{ __('Valor', 'propostas') }}</th>
                   <th scope="col" class="col-desconto">{{ __('Desconto', 'propostas') }}</th>
                   <th scope="col" class="col-final">{{ __('Valor final', 'propostas') }}</th>
@@ -42,12 +43,12 @@
             <tbody id="propostas-modelo-itens"></tbody>
             <tfoot>
                <tr>
-                  <td colspan="3"></td>
+                  <td colspan="4"></td>
                   <td class="col-final" id="propostas-economia" data-rotulo="{{ __('Diferença:', 'propostas') }}"></td>
                </tr>
             </tfoot>
          </table>
-         <div class="form-text" id="propostas-modelo-dica">{{ __('Os valores e descontos vêm do modelo. Ajuste item a item se precisar.', 'propostas') }}</div>
+         <div class="form-text" id="propostas-modelo-dica">{{ __('Quantidades, valores e descontos vêm do modelo. Ajuste item a item se precisar.', 'propostas') }}</div>
          <div class="form-text text-danger" id="propostas-modelo-msg"></div>
       {% endset %}
       {{ fields.htmlField('', quadro_valores, __('Valores', 'propostas'), {
@@ -72,20 +73,21 @@
             .propostas-valores tbody td:first-child, .propostas-valores tbody .col-final { padding-top: 14px; }
          }
          .propostas-valores tfoot td { border-bottom: 0; padding-top: 8px; }
-         .propostas-valores .col-valor { width: 180px; padding-left: 16px; }
+         .propostas-valores .col-qtd { width: 96px; padding-left: 16px; }
+         .propostas-valores .col-valor { width: 180px; padding-left: 12px; }
          .propostas-valores .col-desconto { width: 130px; padding-left: 12px; }
          .propostas-valores .col-final { width: 140px; padding-left: 16px; text-align: right; font-weight: 600; white-space: nowrap; }
          .propostas-valores th.col-final { text-align: right; }
          .propostas-valores .badge { margin-left: 8px; vertical-align: middle; }
          @media (max-width: 767.98px) {
             .propostas-valores thead { display: none; }
-            /* Nome em cima; valor e desconto lado a lado; valor final embaixo, com rótulo. */
-            .propostas-valores tr { display: grid; grid-template-columns: minmax(0, 1fr) 120px; gap: 6px; padding: 10px 0;
+            /* Nome em cima; quantidade, valor e desconto lado a lado; valor final embaixo, com rótulo. */
+            .propostas-valores tr { display: grid; grid-template-columns: 80px minmax(0, 1fr) 110px; gap: 6px; padding: 10px 0;
                border-bottom: 1px solid var(--tblr-border-color-translucent, rgba(4, 32, 69, .1)); }
             .propostas-valores tfoot tr { border-bottom: 0; }
             .propostas-valores td { height: auto; border: 0; padding: 0; }
             .propostas-valores td:first-child, .propostas-valores .col-final, .propostas-valores tfoot td { grid-column: 1 / -1; }
-            .propostas-valores .col-valor, .propostas-valores .col-desconto { width: auto; padding-left: 0; }
+            .propostas-valores .col-qtd, .propostas-valores .col-valor, .propostas-valores .col-desconto { width: auto; padding-left: 0; }
             .propostas-valores .col-final { width: auto; padding-left: 0; text-align: left; }
             .propostas-valores .col-final:not(:empty)::before { content: attr(data-rotulo) " "; font-weight: 400;
                color: var(--tblr-secondary, #667382); }
@@ -107,7 +109,9 @@
                vazio: {{ __('Este modelo não tem itens com valor.', 'propostas')|json_encode|raw }},
                erro: {{ __('Não foi possível carregar os itens do modelo.', 'propostas')|json_encode|raw }},
                travado: {{ __('Valor travado pelo modelo', 'propostas')|json_encode|raw }},
-               minimo: {{ __('mín.', 'propostas')|json_encode|raw }}
+               minimo: {{ __('mín.', 'propostas')|json_encode|raw }},
+               quantidade: {{ __('Quantidade de', 'propostas')|json_encode|raw }},
+               total: {{ __('Total:', 'propostas')|json_encode|raw }}
             };
 
             // Mesmo arredondamento do servidor (round do PHP, metade longe do zero, Calculo::subtotal): pela forma decimal
@@ -148,7 +152,9 @@
                   if (tr.dataset.regra === 'travado' || (tr.dataset.regra === 'minimo' && valor < modelo)) { valor = modelo; }
                   const pDigitado = decimal(tr.querySelector('.propostas-campo-desconto').value);
                   const p = arredondar2(Math.min(pDigitado >= 0 && pDigitado < VALOR_MAXIMO ? pDigitado : Number(tr.dataset.desconto), 100));
-                  const qtd = Number(tr.dataset.quantidade) || 1;
+                  // Quantidade como Calculo::itensDaCopia: só vale acima de zero (2 casas); senão, a do modelo.
+                  const qDigitada = decimal(tr.querySelector('.propostas-campo-qtd').value);
+                  const qtd = qDigitada < VALOR_MAXIMO && arredondar2(qDigitada) > 0 ? arredondar2(qDigitada) : (Number(tr.dataset.quantidade) || 1);
                   // Como Calculo::subtotal: multiplica pela quantidade e só então arredonda o total.
                   diferenca += arredondar2(qtd * valor) - arredondar2(qtd * valor * (1 - p / 100));
                   // Uma unidade com o desconto, nas casas do preço (Calculo::precoUnitarioFinal).
@@ -156,6 +162,12 @@
                   const final = Math.round(valor * (1 - p / 100) * 10 ** c) / 10 ** c;
                   const celula = tr.querySelector('.col-final');
                   celula.textContent = 'R$ ' + final.toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: c});
+                  if (qtd !== 1) {
+                     const total = document.createElement('div');
+                     total.className = 'small fw-normal';
+                     total.textContent = textos.total + ' ' + moeda.format(arredondar2(qtd * valor * (1 - p / 100)));
+                     celula.append(total);
+                  }
                   celula.classList.toggle('text-success', p > 0);
                   celula.classList.toggle('text-secondary', p === 0);
                });
@@ -222,6 +234,13 @@
                tipo.textContent = item.tipo === 'pontual' ? textos.unico : textos.mensal;
                nome.append(rotulo, tipo);
 
+               // Quantidade editável em qualquer regra de preço (o servidor confere de novo).
+               const quantidade = document.createElement('td');
+               quantidade.className = 'col-qtd';
+               quantidade.append(campoNumero('propostas-campo-qtd', '_modelo_quantidades[' + item.id + ']',
+                  String(Number(item.quantidade) || 1), textos.quantidade + ' ' + item.nome, '', ''));
+               quantidade.querySelector('input').min = '0.01';
+
                const valor = document.createElement('td');
                valor.className = 'col-valor';
                valor.append(campoNumero('propostas-campo-valor', '_modelo_valores[' + item.id + ']',
@@ -254,7 +273,7 @@
                final.className = 'col-final';
                final.dataset.rotulo = textos.final;
 
-               tr.append(nome, valor, desconto, final);
+               tr.append(nome, quantidade, valor, desconto, final);
                return tr;
             }
 

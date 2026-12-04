@@ -352,9 +352,10 @@ final class Calculo
      * @param list<array<string, mixed>> $itens_modelo linhas de ModeloItem (com id)
      * @param array<int|string, mixed> $valores valor digitado por id do item do modelo
      * @param array<int|string, mixed> $descontos desconto (%) digitado por id do item do modelo
+     * @param array<int|string, mixed> $quantidades quantidade digitada por id do item do modelo (maior que zero)
      * @return list<array<string, mixed>>
      */
-    public static function itensDaCopia(array $itens_modelo, array $valores, array $descontos = []): array
+    public static function itensDaCopia(array $itens_modelo, array $valores, array $descontos = [], array $quantidades = []): array
     {
         // Os campos do quadro são numéricos: o navegador manda ponto decimal ("1.125" é 1,125). Só
         // texto com vírgula passa pela leitura brasileira (ponto de milhar).
@@ -379,6 +380,11 @@ final class Calculo
             $desconto = $ler($descontos[$id] ?? null);
             if ($desconto !== null) {
                 $item['desconto_pct'] = round(min(100.0, $desconto), 2);
+            }
+            // Quantidade vale para qualquer regra de preço (a matrícula é travada, mas a empresa pode querer várias).
+            $quantidade = $ler($quantidades[$id] ?? null);
+            if ($quantidade !== null && round($quantidade, 2) > 0) {
+                $item['quantidade'] = round($quantidade, 2);
             }
             $copia[] = $item;
         }

@@ -402,13 +402,15 @@ class Proposta extends CommonDBTM
         if ($modelos_id > 0 && !$this->copia_de_proposta) {
             $modelo = new Modelo();
             if ($modelo->getFromDB($modelos_id)) {
-                // Campos mostrados ao escolher o modelo: valor e desconto (%) de cada item.
-                $valores   = $this->input['_modelo_valores'] ?? [];
-                $descontos = $this->input['_modelo_descontos'] ?? [];
+                // Campos mostrados ao escolher o modelo: quantidade, valor e desconto (%) de cada item.
+                $valores     = $this->input['_modelo_valores'] ?? [];
+                $descontos   = $this->input['_modelo_descontos'] ?? [];
+                $quantidades = $this->input['_modelo_quantidades'] ?? [];
                 $modelo->copiarParaProposta(
                     $this->getID(),
                     is_array($valores) ? $valores : [],
-                    is_array($descontos) ? $descontos : []
+                    is_array($descontos) ? $descontos : [],
+                    is_array($quantidades) ? $quantidades : []
                 );
             }
         }

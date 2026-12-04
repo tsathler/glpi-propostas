@@ -141,6 +141,28 @@ final class ModeloValoresTest extends TestCase
         self::assertSame('0.00', Calculo::itensDaCopia($modelo, [], [1 => '1e1'])[0]['desconto_pct']);
     }
 
+    public function testQuantidadeDigitadaNaCopia(): void
+    {
+        $copia = Calculo::itensDaCopia(self::itensModelo(), [], [], [1 => '3', 2 => '2.5', 3 => '']);
+
+        self::assertSame(3.0, $copia[0]['quantidade']);
+        self::assertSame(2.5, $copia[1]['quantidade']);
+        self::assertSame('1.00', $copia[2]['quantidade'], 'vazio mantém o modelo');
+        foreach (['0', '0.004', '-2', '1e3', 'abc'] as $invalida) {
+            self::assertSame('1.00', Calculo::itensDaCopia(self::itensModelo(), [], [], [1 => $invalida])[0]['quantidade'], $invalida);
+        }
+    }
+
+    /** Preço travado (ex.: matrícula): a quantidade muda, o valor continua o do modelo. */
+    public function testQuantidadeMudaNoItemTravado(): void
+    {
+        $modelo = [['id' => 1, 'tipo' => 'pontual', 'name' => 'Matrícula', 'quantidade' => '1.00', 'valor_unitario' => '250.0000', 'desconto_pct' => '0.00', 'regra_preco' => 'travado']];
+        $copia = Calculo::itensDaCopia($modelo, [1 => '999'], [], [1 => '4'])[0];
+
+        self::assertSame(4.0, $copia['quantidade']);
+        self::assertSame('250.0000', $copia['valor_unitario']);
+    }
+
     public function testCopiaIgnoraNegativo(): void
     {
         $modelo = [['id' => 1, 'tipo' => 'recorrente', 'name' => 'Item', 'quantidade' => '1.00', 'valor_unitario' => '50.0000', 'desconto_pct' => '0.00']];
