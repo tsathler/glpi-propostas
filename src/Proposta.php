@@ -477,8 +477,8 @@ class Proposta extends CommonDBTM
         foreach (self::CAMPOS_INTERNOS as $campo) {
             unset($input[$campo]);
         }
-        // O modelo de origem não muda depois da criação.
-        unset($input['plugin_propostas_modelos_id']);
+        // O modelo de origem e o aviso prévio (que vem dele; o formulário não tem o campo) não mudam depois da criação.
+        unset($input['plugin_propostas_modelos_id'], $input['aviso_previo_dias']);
         // Sem o campo na configuração, as condições ficam as do modelo.
         if (!self::pedeCondicoes()) {
             unset($input['condicoes']);

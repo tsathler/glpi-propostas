@@ -16,6 +16,9 @@ final class Calculo
     /** Limite do valor digitado: cabe em DECIMAL(20,4) com folga. */
     public const VALOR_MAXIMO = 1e15;
 
+    /** Limite da quantidade: cabe em DECIMAL(15,2) com folga (acima disso o banco recusa e a tela dá erro). */
+    public const QUANTIDADE_MAXIMA = 1e12;
+
     public const TIPO_RECORRENTE = 'recorrente';
     public const TIPO_PONTUAL    = 'pontual';
 
@@ -94,7 +97,7 @@ final class Calculo
     public static function errosDoItem(array $input, bool $is_add): array
     {
         $erros = [];
-        if (isset($input['quantidade']) && (!self::decimalSimples($input['quantidade']) || round((float) $input['quantidade'], 2) <= 0)) {
+        if (isset($input['quantidade']) && (!self::decimalSimples($input['quantidade']) || round((float) $input['quantidade'], 2) <= 0 || (float) $input['quantidade'] >= self::QUANTIDADE_MAXIMA)) {
             $erros[] = 'quantidade';
         }
         if (isset($input['valor_unitario']) && (!self::decimalSimples($input['valor_unitario']) || $input['valor_unitario'] < 0 || (float) $input['valor_unitario'] >= self::VALOR_MAXIMO)) {
@@ -309,6 +312,10 @@ final class Calculo
         if (is_int($valor) || is_float($valor)) {
             return $valor >= 0 ? (float) $valor : null;
         }
+        // Campo mandado como lista (campo[]=...) não é valor.
+        if (!is_scalar($valor) && $valor !== null) {
+            return null;
+        }
         $texto = self::normalizarNumero((string) $valor);
         if ($texto === '') {
             return null;
@@ -383,7 +390,7 @@ final class Calculo
             }
             // Quantidade vale para qualquer regra de preço (a matrícula é travada, mas a empresa pode querer várias).
             $quantidade = $ler($quantidades[$id] ?? null);
-            if ($quantidade !== null && round($quantidade, 2) > 0) {
+            if ($quantidade !== null && round($quantidade, 2) > 0 && $quantidade < self::QUANTIDADE_MAXIMA) {
                 $item['quantidade'] = round($quantidade, 2);
             }
             $copia[] = $item;

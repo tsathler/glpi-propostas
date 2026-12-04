@@ -14,6 +14,13 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 - **Consultor de proposta aceita:** depois do aceite, o consultor não pode mais ser trocado (na tela, no formulário e nas ações em massa), para a venda não mudar de dono no relatório. Antes do aceite, a troca continua liberada.
 
+### Fixed
+
+- **Enter no rascunho:** apertar Enter num campo da proposta em rascunho agora salva, em vez de gerar o link (que trava a proposta e a envia ao cliente sem confirmação).
+- **Quantidade muito grande:** quantidade de 1 trilhão ou mais é recusada na aba Itens (antes dava erro na tela) e, na criação pelo modelo, mantém a do modelo (antes a proposta era criada sem o item).
+- **Campos enviados como lista:** tipo ou regra de preço mandados como lista num POST dão a mensagem de campo inválido, em vez de erro na tela; valor, desconto ou quantidade da criação em lista são ignorados, sem aviso do PHP.
+- **Aviso prévio:** vem do modelo e não muda mais por um POST direto no rascunho (o formulário nunca teve o campo).
+
 ## [1.14.0] - 2026-12-03
 
 ### Added

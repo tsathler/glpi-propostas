@@ -108,14 +108,14 @@ trait ValidaItem
         if ($is_add && trim((string) ($input['name'] ?? '')) === '') {
             $erros[] = __('Informe a descrição do item.', 'propostas');
         }
-        if (isset($input['tipo']) && !array_key_exists($input['tipo'], self::getTipos())) {
+        if (isset($input['tipo']) && (!is_string($input['tipo']) || !array_key_exists($input['tipo'], self::getTipos()))) {
             $erros[] = __('Tipo de item inválido.', 'propostas');
         }
-        if (isset($input['regra_preco']) && !array_key_exists($input['regra_preco'], Calculo::getRegras())) {
+        if (isset($input['regra_preco']) && (!is_string($input['regra_preco']) || !array_key_exists($input['regra_preco'], Calculo::getRegras()))) {
             $erros[] = __('Regra de preço inválida.', 'propostas');
         }
         $mensagens = [
-            'quantidade'     => __('A quantidade deve ser maior que zero.', 'propostas'),
+            'quantidade'     => __('A quantidade deve ser maior que zero e menor que 1 trilhão.', 'propostas'),
             'valor_unitario' => __('Valor unitário inválido.', 'propostas'),
             'desconto_pct'   => __('O desconto deve ficar entre 0 e 100%.', 'propostas'),
         ];

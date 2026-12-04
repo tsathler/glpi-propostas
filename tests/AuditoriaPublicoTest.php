@@ -1,0 +1,207 @@
+<?php
+
+/**
+ * Auditoria da página pública: o que o cliente digita (nome, cargo, CPF, dúvida), de onde vem o envio
+ * (limite por IP), robôs de prévia e o código de verificação do aceite.
+ *
+ * @license GPL-3.0-or-later https://www.gnu.org/licenses/gpl-3.0.html
+ */
+
+declare(strict_types=1);
+
+namespace GlpiPlugin\Propostas\Tests;
+
+use GlpiPlugin\Propostas\Acesso;
+use GlpiPlugin\Propostas\Calculo;
+use GlpiPlugin\Propostas\Cpf;
+use GlpiPlugin\Propostas\Origem;
+use GlpiPlugin\Propostas\Regras;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+
+// Acesso estende uma classe do GLPI; basta uma casca vazia para carregar o método estático.
+if (!class_exists('CommonGLPI')) {
+    eval('class CommonGLPI {}');
+}
+
+final class AuditoriaPublicoTest extends TestCase
+{
+    /* ---------------- Nome e cargo ---------------- */
+
+    /** @return iterable<string, array{string}> */
+    public static function nomesSujos(): iterable
+    {
+        yield 'quebra de linha (cabeçalho de e-mail)' => ["Ana\r\nBcc: x@y.z Souza"];
+        yield 'invertido (RLO)'                       => ["Ana \u{202E}azuoS"];
+        yield 'BOM e hífen invisível'                 => ["\u{FEFF}Ana So\u{00AD}uza"];
+        yield 'espaço não separável e tab'            => ["Ana\u{00A0}\u{00A0}\tSouza"];
+        yield 'nulo e escape'                         => ["Ana\x00\x1B[31m Souza"];
+        yield 'UTF-8 inválido'                        => ["Ana \xC3\x28 Souza \xFF"];
+    }
+
+    #[DataProvider('nomesSujos')]
+    public function testNormalizarNomeNaoDeixaControleNemInvisivel(string $sujo): void
+    {
+        $nome = Regras::normalizarNome($sujo);
+
+        self::assertTrue(mb_check_encoding($nome, 'UTF-8'), 'UTF-8 inválido faria o INSERT falhar (erro 500)');
+        self::assertDoesNotMatchRegularExpression('/[\p{Cc}\p{Cf}]/u', $nome);
+        self::assertStringNotContainsString('  ', $nome);
+        self::assertSame(trim($nome), $nome);
+    }
+
+    #[DataProvider('nomesSujos')]
+    public function testNormalizarNomeEIdempotente(string $sujo): void
+    {
+        // A aba Respostas recalcula o código com o nome lido do banco, sem normalizar de novo.
+        $uma = Regras::normalizarNome($sujo);
+        self::assertSame($uma, Regras::normalizarNome($uma));
+    }
+
+    public function testNormalizarNomeCortaEm255CaracteresNaoBytes(): void
+    {
+        $nome = Regras::normalizarNome(str_repeat('ç', 300));
+
+        // VARCHAR(255) conta caracteres: 255 "ç" cabem (510 bytes), sem corte no meio de um caractere.
+        self::assertSame(255, mb_strlen($nome));
+        self::assertTrue(mb_check_encoding($nome, 'UTF-8'));
+    }
+
+    public function testNomeCompletoPedeDuasPartesComLetras(): void
+    {
+        self::assertTrue(Regras::isNomeCompleto('Zé Ávila'));
+        self::assertTrue(Regras::isNomeCompleto('Ana Maria de Souza'));
+        self::assertFalse(Regras::isNomeCompleto('A B'));
+        self::assertFalse(Regras::isNomeCompleto('Ana'));
+        self::assertFalse(Regras::isNomeCompleto('Ana 12'));
+        // Invisíveis saem antes da conferência: sobra uma parte só.
+        self::assertFalse(Regras::isNomeCompleto(Regras::normalizarNome("Ana \u{200B}\u{200B}")));
+    }
+
+    public function testCargoSoComInvisiveisERecusado(): void
+    {
+        $cargo = Regras::normalizarNome("\u{200B}\u{200C}\u{2060}");
+        self::assertContains('Informe o seu cargo na empresa.', Regras::errosDoAceite('Maria Silva', '529.982.247-25', $cargo, true));
+    }
+
+    public function testAceiteSemDeclaracaoERecusado(): void
+    {
+        self::assertSame(['Marque a declaração para confirmar o aceite.'], Regras::errosDoAceite('Maria Silva', '52998224725', 'Diretora', false));
+    }
+
+    /* ---------------- CPF ---------------- */
+
+    public function testCpfAceitaComESemPontuacao(): void
+    {
+        self::assertTrue(Cpf::validar('529.982.247-25'));
+        self::assertTrue(Cpf::validar('52998224725'));
+        self::assertSame('52998224725', Cpf::somenteDigitos('529.982.247-25'));
+    }
+
+    public function testCpfRecusaTamanhoErradoERepetido(): void
+    {
+        self::assertFalse(Cpf::validar('5299822472'));
+        self::assertFalse(Cpf::validar('529982247250'));
+        self::assertFalse(Cpf::validar('000.000.000-00'));
+        self::assertFalse(Cpf::validar(''));
+        self::assertFalse(Cpf::validar(str_repeat('9', 5000)));
+    }
+
+    public function testMascaraNaoMostraOsDigitosDasPontas(): void
+    {
+        $mascara = Cpf::mascarar('52998224725');
+        self::assertSame('***.982.247-**', $mascara);
+        self::assertStringNotContainsString('529', $mascara);
+        self::assertSame('', Cpf::mascarar('123'));
+    }
+
+    /* ---------------- Dúvida ---------------- */
+
+    public function testDuvidaContaCaracteresNaoBytes(): void
+    {
+        // 3.000 "ç" são 6.000 bytes: ainda dentro do limite.
+        self::assertSame([], Regras::errosDaDuvida('Ana', str_repeat('ç', 3000)));
+        self::assertSame(['A dúvida pode ter até 3.000 caracteres.'], Regras::errosDaDuvida('Ana', str_repeat('ç', 3001)));
+    }
+
+    public function testDuvidaComNomeSoDeInvisiveisERecusada(): void
+    {
+        self::assertSame(['Informe o seu nome.'], Regras::errosDaDuvida(Regras::normalizarNome("\u{200B}\u{200B}\u{200B}"), 'Qual o prazo?'));
+    }
+
+    /* ---------------- Origem do envio (limite por hora) ---------------- */
+
+    public function testIpv6EmGrafiasDiferentesCaiNaMesmaRede(): void
+    {
+        $rede = Origem::deIp('2001:db8:a:b::1');
+        self::assertSame($rede, Origem::deIp('2001:0DB8:000A:000B:0000:0000:0000:0001'));
+        self::assertSame($rede, Origem::deIp('2001:db8:a:b:ffff:ffff:ffff:ffff'));
+        self::assertNotSame($rede, Origem::deIp('2001:db8:a:c::1'));
+    }
+
+    public function testIpv4MapeadoEmHexaVoltaASerIpv4(): void
+    {
+        // ::ffff:cb00:7105 é o mesmo 203.0.113.5: não pode virar outra "origem".
+        self::assertSame('203.0.113.5', Origem::deIp('::ffff:cb00:7105'));
+    }
+
+    public function testIpv4NaoEAgrupado(): void
+    {
+        self::assertNotSame(Origem::deIp('203.0.113.5'), Origem::deIp('203.0.113.6'));
+    }
+
+    /* ---------------- Robôs de prévia ---------------- */
+
+    public function testRoboNaoDependeDeMaiusculas(): void
+    {
+        self::assertTrue(Acesso::ehRobo('WHATSAPP/2.0'));
+        self::assertTrue(Acesso::ehRobo('   '));
+        self::assertTrue(Acesso::ehRobo('Wget/1.21'));
+    }
+
+    /* ---------------- Código de verificação ---------------- */
+
+    /** @return array{numero: string, versao: int, titulo: string, emissao: string, validade_dias: int, aviso_previo: int, condicoes: string, razao_social: string, cnpj: string, nome_fantasia: string, solicitante: string, exibicao: string} */
+    private static function cabecalho(): array
+    {
+        return [
+            'numero' => '00042', 'versao' => 1, 'titulo' => 'Proposta', 'emissao' => '2026-12-01',
+            'validade_dias' => 15, 'aviso_previo' => 30, 'condicoes' => '<p>Condições</p>',
+            'razao_social' => 'Empresa Ltda', 'cnpj' => '11222333000181', 'nome_fantasia' => '',
+            'solicitante' => '', 'exibicao' => 'total',
+        ];
+    }
+
+    /** @return list<array{tipo: string, name: string, quantidade: string, valor_unitario: string, desconto_pct: string}> */
+    private static function itens(): array
+    {
+        return [['tipo' => 'recorrente', 'name' => 'Item', 'quantidade' => '1', 'valor_unitario' => '100', 'desconto_pct' => '0']];
+    }
+
+    public function testCodigoDoAceiteComNomeEstranhoNaoQuebra(): void
+    {
+        // O que o aceite grava (nome normalizado) tem que virar JSON sem erro, senão o aceite dá 500.
+        $nome = Regras::normalizarNome("Ana \xFF\u{202E} \u{1F600} Souza");
+        $hash = Calculo::hashValoresFormato3(self::cabecalho(), self::itens(), [], 'Diretora', ['nome' => $nome, 'cpf' => '52998224725', 'momento' => 1764547200], 'k');
+
+        self::assertMatchesRegularExpression('/^[0-9a-f]{64}$/', $hash);
+        self::assertMatchesRegularExpression('/^[0-9A-F]{4}(-[0-9A-F]{4}){3}$/', Calculo::codigo($hash));
+    }
+
+    public function testCodigoDoAceiteNaoAceitaNomeComEspacoAMais(): void
+    {
+        // Um espaço a mais (ex.: alguém "corrigindo" o nome no banco) já não confere.
+        $aceite = ['nome' => 'Ana Souza', 'cpf' => '52998224725', 'momento' => 1764547200];
+        self::assertNotSame(
+            Calculo::hashValoresFormato3(self::cabecalho(), self::itens(), [], 'Diretora', $aceite, 'k'),
+            Calculo::hashValoresFormato3(self::cabecalho(), self::itens(), [], 'Diretora', ['nome' => 'Ana  Souza'] + $aceite, 'k')
+        );
+    }
+
+    public function testSeloLegadoNaoPassaDeUmaLinhaParaOutra(): void
+    {
+        // Copiar o selo de um aceite antigo para outra linha (outro id) não confere.
+        $selo = Calculo::seloLegado(10, 2, str_repeat('a', 64), 'k');
+        self::assertFalse(hash_equals($selo, Calculo::seloLegado(11, 2, str_repeat('a', 64), 'k')));
+    }
+}

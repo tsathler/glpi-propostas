@@ -1,0 +1,224 @@
+<?php
+
+/**
+ * @license GPL-3.0-or-later https://www.gnu.org/licenses/gpl-3.0.html
+ */
+
+namespace GlpiPlugin\Propostas\Tests;
+
+use GlpiPlugin\Propostas\Calculo;
+use GlpiPlugin\Propostas\Regras;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+
+/**
+ * Auditoria do ciclo de vida: transições proibidas, campos que um POST direto tenta mudar numa
+ * proposta travada (mass assignment) e a normalização do que o cliente digita no aceite.
+ */
+final class AuditoriaRegrasTest extends TestCase
+{
+    private const TODOS = ['rascunho', 'enviada', 'visualizada', 'duvida', 'aceita', 'expirada', 'cancelada'];
+
+    /** Campos que entram no código de verificação do aceite (Proposta::calcularHashValores). */
+    private const CAMPOS_DO_CODIGO = [
+        'name', 'versao', 'data_emissao', 'validade_dias', 'aviso_previo_dias', 'condicoes',
+        'empresa_razao_social', 'empresa_cnpj', 'empresa_nome_fantasia', 'solicitante', 'exibicao',
+    ];
+
+    /** Campos que só as ações do plugin mudam (Proposta::CAMPOS_INTERNOS). */
+    private const CAMPOS_INTERNOS = [
+        'status', 'versao', 'token_hash', 'token_cifrado', 'token_expira',
+        'link_gerado_em', 'lembrete_nao_vista', 'lembrete_vencendo', 'data_emissao',
+    ];
+
+    /** @return array<string, array{string}> */
+    public static function travados(): array
+    {
+        $casos = [];
+        foreach (self::TODOS as $status) {
+            if ($status !== 'rascunho') {
+                $casos[$status] = [$status];
+            }
+        }
+
+        return $casos;
+    }
+
+    /** @return array<string, mixed> proposta gravada (enviada há pouco) */
+    private static function gravada(string $status): array
+    {
+        return [
+            'id' => 7, 'entities_id' => 1, 'is_recursive' => 0, 'name' => 'Proposta X', 'versao' => 2,
+            'status' => $status, 'solicitante' => 'Ana', 'users_id_consultor' => 10, 'tickets_id' => 50,
+            'plugin_propostas_modelos_id' => 3, 'empresa_razao_social' => 'ACME LTDA', 'empresa_nome_fantasia' => 'ACME',
+            'empresa_cnpj' => '11.222.333/0001-81', 'data_emissao' => '2026-12-01', 'validade_dias' => 15,
+            'aviso_previo_dias' => 60, 'exibicao' => 'total', 'condicoes' => '<p>30 dias</p>', 'comment' => '',
+            'token_hash' => str_repeat('a', 64), 'token_cifrado' => 'cifrado', 'token_expira' => '2026-12-16 23:59:59',
+            'link_gerado_em' => '2026-12-01 10:00:00', 'lembrete_nao_vista' => null, 'lembrete_vencendo' => null,
+            'date_creation' => '2026-11-30 09:00:00', 'date_mod' => '2026-12-01 10:00:00',
+        ];
+    }
+
+    /** POST forjado: muda todas as colunas de uma vez (o que a API ou um formulário editado mandariam). */
+    private static function postForjado(): array
+    {
+        return [
+            'id' => 7, 'entities_id' => 2, 'is_recursive' => 1, 'name' => 'Outro', 'versao' => 1,
+            'status' => 'rascunho', 'solicitante' => 'Bia', 'users_id_consultor' => 11, 'tickets_id' => 51,
+            'plugin_propostas_modelos_id' => 4, 'empresa_razao_social' => 'OUTRA LTDA', 'empresa_nome_fantasia' => 'OUTRA',
+            'empresa_cnpj' => '11.444.777/0001-61', 'data_emissao' => '2027-01-01', 'validade_dias' => 365,
+            'aviso_previo_dias' => 0, 'exibicao' => 'unidade', 'condicoes' => '<p>grátis</p>', 'comment' => 'nota',
+            'token_hash' => str_repeat('b', 64), 'token_cifrado' => 'x', 'token_expira' => '2030-01-01 00:00:00',
+            'link_gerado_em' => null, 'lembrete_nao_vista' => '2026-12-02 00:00:00', 'lembrete_vencendo' => null,
+            'date_creation' => '2020-01-01 00:00:00',
+        ];
+    }
+
+    #[DataProvider('travados')]
+    public function testPostForjadoNaPropostaTravadaSoMudaOsCamposLivres(string $status): void
+    {
+        $livres = Regras::camposLivresTravada($status);
+        [$input] = Calculo::filtrarTravada(self::postForjado(), self::gravada($status), $livres);
+
+        self::assertSame([], array_diff(array_keys($input), $livres), 'nenhuma coluna fora da lista livre passa');
+    }
+
+    /** Nenhum status deixa livre o que o código de verificação confere nem os campos internos. */
+    public function testCamposDoCodigoEInternosNuncaSaoLivres(): void
+    {
+        foreach (self::TODOS as $status) {
+            $livres = Regras::camposLivresTravada($status);
+            self::assertSame([], array_intersect($livres, self::CAMPOS_DO_CODIGO), $status);
+            self::assertSame([], array_intersect($livres, self::CAMPOS_INTERNOS), $status);
+            self::assertNotContains('entities_id', $livres, $status);
+            self::assertNotContains('plugin_propostas_modelos_id', $livres, $status);
+        }
+    }
+
+    /** Decisão de 03/12: depois do aceite não muda consultor nem chamado, e o aviso diz o que foi ignorado. */
+    public function testAceitaIgnoraConsultorEChamadoEAvisa(): void
+    {
+        [$input, $ignorados] = Calculo::filtrarTravada(
+            ['id' => 7, 'users_id_consultor' => 11, 'tickets_id' => 51, 'comment' => 'ok'],
+            self::gravada('aceita'),
+            Regras::camposLivresTravada('aceita')
+        );
+
+        self::assertSame(['id' => 7, 'comment' => 'ok'], $input);
+        self::assertSame(['users_id_consultor', 'tickets_id'], $ignorados);
+    }
+
+    /** "Ler as próprias" manda o consultor num campo oculto: igual ao gravado não é tentativa de troca. */
+    public function testConsultorOcultoIgualNaoGeraAvisoNaAceita(): void
+    {
+        [$input, $ignorados] = Calculo::filtrarTravada(
+            ['id' => 7, 'users_id_consultor' => '10', 'comment' => 'ok'],
+            self::gravada('aceita'),
+            Regras::camposLivresTravada('aceita')
+        );
+
+        self::assertSame([], $ignorados);
+        self::assertArrayNotHasKey('users_id_consultor', $input);
+    }
+
+    public function testChamadoSoMudaEmAbertoEConsultorAteOAceite(): void
+    {
+        foreach (self::TODOS as $status) {
+            $livres = Regras::camposLivresTravada($status);
+            self::assertSame(Regras::emAberto($status), in_array('tickets_id', $livres, true), "chamado em $status");
+            self::assertSame($status !== 'aceita', in_array('users_id_consultor', $livres, true), "consultor em $status");
+        }
+    }
+
+    /** Aceita é final: nenhuma ação interna nem do cliente sai dela. */
+    public function testAceitaNaoTemSaida(): void
+    {
+        self::assertFalse(Regras::editavel('aceita'));
+        self::assertFalse(Regras::podeGerarLink('aceita'));
+        self::assertFalse(Regras::podeReabrir('aceita'));
+        self::assertFalse(Regras::podeCancelar('aceita'));
+        self::assertFalse(Regras::podeExcluir('aceita'));
+        self::assertFalse(Regras::emAberto('aceita'));
+        self::assertFalse(Regras::podeResponder('aceita', false));
+        self::assertFalse(Regras::mesmaVersaoRespondivel('aceita', false, 't', 't', 1, 1), 'aceitar duas vezes');
+    }
+
+    /** Link vencido: ninguém responde, em nenhum status, mesmo antes da ação automática marcar Expirada. */
+    public function testLinkVencidoNuncaRecebeResposta(): void
+    {
+        foreach (self::TODOS as $status) {
+            self::assertFalse(Regras::podeResponder($status, true), $status);
+            self::assertFalse(Regras::mesmaVersaoRespondivel($status, true, 't', 't', 1, 1), $status);
+        }
+    }
+
+    /** Só quem está com o cliente responde; e quem responde não pode ser excluído nem ter o link regerado. */
+    public function testRespondivelEExclusaoSaoExclusivos(): void
+    {
+        foreach (self::TODOS as $status) {
+            self::assertSame(Regras::emAberto($status), Regras::podeResponder($status, false), $status);
+            if (Regras::emAberto($status)) {
+                self::assertFalse(Regras::podeExcluir($status), $status);
+                self::assertFalse(Regras::podeGerarLink($status), $status);
+                self::assertFalse(Regras::editavel($status), $status);
+            }
+        }
+    }
+
+    /** Expirada e cancelada não respondem, mas podem voltar (reabrir) com versão nova. */
+    public function testExpiradaECanceladaNaoRespondemMasReabrem(): void
+    {
+        foreach (['expirada', 'cancelada'] as $status) {
+            self::assertFalse(Regras::mesmaVersaoRespondivel($status, false, 't', 't', 1, 1), $status);
+            self::assertTrue(Regras::podeReabrir($status), $status);
+        }
+        self::assertFalse(Regras::podeCancelar('cancelada'), 'cancelar duas vezes');
+    }
+
+    /** Status estranho (gravado à mão no banco) não abre edição, resposta, link nem exclusão. */
+    public function testStatusDesconhecidoNaoLiberaNada(): void
+    {
+        foreach (['', 'ACEITA', 'Rascunho', 'recusada'] as $status) {
+            self::assertFalse(Regras::editavel($status), $status);
+            self::assertFalse(Regras::podeGerarLink($status), $status);
+            self::assertFalse(Regras::podeResponder($status, false), $status);
+            self::assertFalse(Regras::podeExcluir($status), $status);
+            self::assertFalse(Regras::podeReabrir($status), $status);
+        }
+    }
+
+    /** Qualquer status já enviado (não cancelado) conta como "teve link" ao reabrir: versão nova. */
+    public function testReabrirDeStatusEnviadoSempreCriaVersaoNova(): void
+    {
+        foreach (['enviada', 'visualizada', 'duvida', 'expirada'] as $status) {
+            self::assertTrue(Regras::teveLink($status, null, 0), $status);
+        }
+    }
+
+    public function testNormalizarNomeTiraInversaoDeTextoECorta(): void
+    {
+        // U+202E (inverte o texto na tela) é \p{Cf}: sai.
+        self::assertSame('Ana Souza', Regras::normalizarNome("Ana \u{202E}Souza"));
+        // Tab, espaço sem quebra e vários espaços viram um só.
+        self::assertSame('Ana Souza', Regras::normalizarNome("  Ana\t\u{00A0} Souza  "));
+        self::assertSame(255, mb_strlen(Regras::normalizarNome(str_repeat('á', 300))));
+        // UTF-8 inválido não vira null nem erro.
+        self::assertSame('Ana?Souza', Regras::normalizarNome("Ana\xC3Souza"));
+    }
+
+    public function testNomeSoDeInvisiveisNaoPassaNoAceite(): void
+    {
+        $nome = Regras::normalizarNome("\u{200B}\u{200B} \u{200B}\u{200B}");
+        self::assertSame('', $nome);
+        self::assertContains('Informe o nome completo.', Regras::errosDoAceite($nome, '529.982.247-25', 'Diretora', true));
+        self::assertContains('Informe o seu cargo na empresa.', Regras::errosDoAceite('Ana Souza', '529.982.247-25', Regras::normalizarNome("\u{200B}\u{200B}"), true));
+    }
+
+    public function testDuvidaNosLimites(): void
+    {
+        self::assertSame([], Regras::errosDaDuvida('Ana', 'Prazo'), '5 caracteres');
+        self::assertSame(['Escreva a sua dúvida.'], Regras::errosDaDuvida('Ana', 'Praz'));
+        // Conta caracteres, não bytes: 3.000 letras acentuadas passam.
+        self::assertSame([], Regras::errosDaDuvida('Ana', str_repeat('ç', 3000)));
+    }
+}

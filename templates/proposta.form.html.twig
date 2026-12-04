@@ -128,6 +128,7 @@
 
             // Mesmo limite de Calculo::VALOR_MAXIMO.
             const VALOR_MAXIMO = 1e15;
+            const QUANTIDADE_MAXIMA = 1e12; // Calculo::QUANTIDADE_MAXIMA
 
             // Só decimal simples, como Calculo::decimalSimples: sem expoente, sinal, ".5" nem "5.".
             function decimal(texto) {
@@ -154,7 +155,7 @@
                   const p = arredondar2(Math.min(pDigitado >= 0 && pDigitado < VALOR_MAXIMO ? pDigitado : Number(tr.dataset.desconto), 100));
                   // Quantidade como Calculo::itensDaCopia: só vale acima de zero (2 casas); senão, a do modelo.
                   const qDigitada = decimal(tr.querySelector('.propostas-campo-qtd').value);
-                  const qtd = qDigitada < VALOR_MAXIMO && arredondar2(qDigitada) > 0 ? arredondar2(qDigitada) : (Number(tr.dataset.quantidade) || 1);
+                  const qtd = qDigitada < QUANTIDADE_MAXIMA && arredondar2(qDigitada) > 0 ? arredondar2(qDigitada) : (Number(tr.dataset.quantidade) || 1);
                   // Como Calculo::subtotal: multiplica pela quantidade e só então arredonda o total.
                   diferenca += arredondar2(qtd * valor) - arredondar2(qtd * valor * (1 - p / 100));
                   // Uma unidade com o desconto, nas casas do preço (Calculo::precoUnitarioFinal).
@@ -501,6 +502,8 @@
 
                <div class="d-flex flex-wrap gap-2">
                   {% if pode_gerar %}
+                     {# Enter num campo usa o primeiro botão de envio do formulário: tem de ser Salvar, não Gerar link. #}
+                     <button type="submit" name="update" value="1" class="visually-hidden" tabindex="-1" aria-hidden="true"></button>
                      <button type="submit" name="gerar_link" value="1" class="btn btn-primary">
                         <i class="ti ti-send"></i> {{ __('Gerar link', 'propostas') }}
                      </button>
