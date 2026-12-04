@@ -114,16 +114,18 @@
                total: {{ __('Total:', 'propostas')|json_encode|raw }}
             };
 
-            // Mesmo arredondamento do servidor (round do PHP, metade longe do zero, Calculo::subtotal): pela forma decimal
-            // mais curta do número, metade para cima. Ex.: 1,15 × 50% = 0,575 → 0,58; 8,45 × 90% → 7,60.
-            function arredondar2(x) {
-               const texto = Math.abs(x).toString();
-               if (texto.includes('e')) { return Math.round(x * 100) / 100; }
+            // Mesmo arredondamento do servidor (Calculo::arredondar): descarta o resíduo do float (8 casas) e
+            // arredonda metade para cima pela forma decimal. Ex.: 8,45 × 10% = 0,845 → 0,85; 4,31 × 50% → 2,16.
+            function arredondar(x, casas) {
+               const limpo = Number(x.toFixed(8));
+               const fator = 10 ** casas;
+               const texto = Math.abs(limpo).toString();
+               if (texto.includes('e')) { return Math.round(limpo * fator) / fator; }
                const partes = texto.split('.');
-               const decimais = (partes[1] || '') + '000';
-               let centavos = Number(partes[0]) * 100 + Number(decimais.slice(0, 2));
-               if (Number(decimais[2]) >= 5) { centavos += 1; }
-               return (x < 0 ? -centavos : centavos) / 100;
+               const decimais = (partes[1] || '') + '0'.repeat(casas + 1);
+               let unidades = Number(partes[0]) * fator + Number(decimais.slice(0, casas));
+               if (Number(decimais[casas]) >= 5) { unidades += 1; }
+               return (limpo < 0 ? -unidades : unidades) / fator;
             }
 
             // Mesmo limite de Calculo::VALOR_MAXIMO.
@@ -152,27 +154,27 @@
                   let valor = digitado >= 0 && digitado < VALOR_MAXIMO ? digitado : modelo;
                   if (tr.dataset.regra === 'travado' || (tr.dataset.regra === 'minimo' && valor < modelo)) { valor = modelo; }
                   const pDigitado = decimal(tr.querySelector('.propostas-campo-desconto').value);
-                  const p = arredondar2(Math.min(pDigitado >= 0 && pDigitado < VALOR_MAXIMO ? pDigitado : Number(tr.dataset.desconto), 100));
+                  const p = arredondar(Math.min(pDigitado >= 0 && pDigitado < VALOR_MAXIMO ? pDigitado : Number(tr.dataset.desconto), 100), 2);
                   // Quantidade como Calculo::itensDaCopia: só vale acima de zero (2 casas); senão, a do modelo.
                   const qDigitada = decimal(tr.querySelector('.propostas-campo-qtd').value);
-                  const qtd = qDigitada < QUANTIDADE_MAXIMA && arredondar2(qDigitada) > 0 ? arredondar2(qDigitada) : (Number(tr.dataset.quantidade) || 1);
+                  const qtd = qDigitada < QUANTIDADE_MAXIMA && arredondar(qDigitada, 2) > 0 ? arredondar(qDigitada, 2) : (Number(tr.dataset.quantidade) || 1);
                   // Como Calculo::subtotal: multiplica pela quantidade e só então arredonda o total.
-                  diferenca += arredondar2(qtd * valor) - arredondar2(qtd * valor * (1 - p / 100));
+                  diferenca += arredondar(qtd * valor, 2) - arredondar(qtd * valor * (1 - p / 100), 2);
                   // Uma unidade com o desconto, nas casas do preço (Calculo::precoUnitarioFinal).
                   const c = casas(valor);
-                  const final = Math.round(valor * (1 - p / 100) * 10 ** c) / 10 ** c;
+                  const final = arredondar(valor * (1 - p / 100), c);
                   const celula = tr.querySelector('.col-final');
                   celula.textContent = 'R$ ' + final.toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: c});
                   if (qtd !== 1) {
                      const total = document.createElement('div');
                      total.className = 'small fw-normal';
-                     total.textContent = textos.total + ' ' + moeda.format(arredondar2(qtd * valor * (1 - p / 100)));
+                     total.textContent = textos.total + ' ' + moeda.format(arredondar(qtd * valor * (1 - p / 100), 2));
                      celula.append(total);
                   }
                   celula.classList.toggle('text-success', p > 0);
                   celula.classList.toggle('text-secondary', p === 0);
                });
-               diferenca = Math.round(diferenca * 100) / 100;
+               diferenca = arredondar(diferenca, 2);
                economia.textContent = diferenca > 0 ? '−' + moeda.format(diferenca) : '';
                economia.className = 'col-final' + (diferenca > 0 ? ' text-success' : '');
             }

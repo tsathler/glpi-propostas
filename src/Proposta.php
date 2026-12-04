@@ -1326,7 +1326,9 @@ class Proposta extends CommonDBTM
             'exibicao'      => (string) $this->fields['exibicao'],
         ];
 
-        return Calculo::hashValoresFormato3($cabecalho, $itens, $blocos, $cargo, $aceite, $chave);
+        return $formato === 3
+            ? Calculo::hashValoresFormato3($cabecalho, $itens, $blocos, $cargo, $aceite, $chave)
+            : Calculo::hashValoresFormato4($cabecalho, $itens, $blocos, $cargo, $aceite, $chave);
     }
 
     /** Dúvidas aceitas por proposta a cada 24 horas (evita encher o chamado e o e-mail do consultor). */
@@ -1606,7 +1608,6 @@ class Proposta extends CommonDBTM
      */
     public function getDadosPublicos(): array
     {
-        $moeda = static fn (float $v): string => 'R$ ' . number_format($v, 2, ',', '.');
         $numero = static fn (float $v): string => rtrim(rtrim(number_format($v, 2, ',', '.'), '0'), ',');
         $cores = ['#2563eb', '#0ea5e9', '#8b5cf6', '#10b981', '#f59e0b', '#ef4444', '#14b8a6', '#6366f1'];
 
@@ -1621,7 +1622,7 @@ class Proposta extends CommonDBTM
                 // Preço de uma unidade com as casas do próprio preço (R$ 0,0125), como fica no aceite.
                 'unitario'    => Calculo::moeda($item['valor_unitario']),
                 'desconto'    => (float) $item['desconto_pct'] > 0 ? $numero((float) $item['desconto_pct']) . '%' : null,
-                'subtotal'    => $moeda($subtotal),
+                'subtotal'    => Calculo::moeda($subtotal),
                 // Exibição por unidade: com quantidade diferente de 1, o cartão mostra a conta.
                 'quantidade_um' => abs((float) $item['quantidade'] - 1.0) < 0.00001,
                 // Exibição por unidade: o preço de uma unidade já com o desconto (de/por).
@@ -1688,8 +1689,8 @@ class Proposta extends CommonDBTM
             'exibicao'      => Calculo::exibicaoValida($this->fields['exibicao'] ?? null),
             'recorrentes'   => $grupos[PropostaItem::TIPO_RECORRENTE],
             'pontuais'      => $grupos[PropostaItem::TIPO_PONTUAL],
-            'total_mensal'  => $moeda($totais[PropostaItem::TIPO_RECORRENTE]),
-            'total_unico'   => $moeda($totais[PropostaItem::TIPO_PONTUAL]),
+            'total_mensal'  => Calculo::moeda($totais[PropostaItem::TIPO_RECORRENTE]),
+            'total_unico'   => Calculo::moeda($totais[PropostaItem::TIPO_PONTUAL]),
         ];
     }
 

@@ -20,6 +20,7 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 - **Quantidade muito grande:** quantidade de 1 trilhão ou mais é recusada na aba Itens (antes dava erro na tela) e, na criação pelo modelo, mantém a do modelo (antes a proposta era criada sem o item).
 - **Campos enviados como lista:** tipo ou regra de preço mandados como lista num POST dão a mensagem de campo inválido, em vez de erro na tela; valor, desconto ou quantidade da criação em lista são ignorados, sem aviso do PHP.
 - **Aviso prévio:** vem do modelo e não muda mais por um POST direto no rascunho (o formulário nunca teve o campo).
+- **Meio centavo:** o desconto que cai exatamente na metade de um centavo arredonda para cima (1 × 8,45 com 90% dá 0,85, não 0,84), no subtotal, nos totais e no valor final. A prévia da criação usa o mesmo arredondamento do servidor. Os aceites novos usam o código de verificação no formato 4; os dos formatos 1 a 3 continuam conferindo com o arredondamento antigo.
 
 ## [1.14.0] - 2026-12-03
 
