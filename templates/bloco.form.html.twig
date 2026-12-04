@@ -6,11 +6,7 @@
 {% import 'components/form/fields_macros.html.twig' as fields %}
 
 {% block more_fields %}
-   {% if ultima %}
-      <div class="col-12 text-muted small"><i class="ti ti-history"></i>
-         {% if ultima.usuario %}{{ __('Última modificação: %s, %s', 'propostas')|format(ultima.usuario, ultima.data|formatted_datetime) }}{% else %}{{ __('Última modificação: %s (ação automática ou cliente)', 'propostas')|format(ultima.data|formatted_datetime) }}{% endif %}
-      </div>
-   {% endif %}
+   {{ include('@propostas/_ultima.html.twig') }}
    {# "Ativo" já vem do formulário genérico do GLPI (o campo existe na tabela). #}
    {{ fields.dropdownYesNo('depois_dos_valores', item.fields['depois_dos_valores'] ?? 0, __('Mostrar depois dos valores', 'propostas'), {
       helper: __('Sim: na página do cliente, o bloco aparece no fim, depois do investimento e das condições comerciais (ex.: agradecimento, assinatura, contato).', 'propostas')

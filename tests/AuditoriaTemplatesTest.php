@@ -10,6 +10,7 @@
 
 namespace GlpiPlugin\Propostas\Tests;
 
+use GlpiPlugin\Propostas\Ajustes;
 use PHPUnit\Framework\TestCase;
 use Twig\Environment;
 use Twig\Loader\ArrayLoader;
@@ -61,6 +62,10 @@ final class AuditoriaTemplatesTest extends TestCase
         ];
         foreach (['proposta.form', 'respostas', 'acessos', 'propostaitem.list'] as $nome) {
             $modelos[$nome . '.html.twig'] = self::ler($nome . '.html.twig');
+        }
+        $modelos['@propostas/_ultima.html.twig'] = self::ler('_ultima.html.twig');
+        foreach (['_base', '_marca', 'proposta', 'indisponivel'] as $nome) {
+            $modelos['@propostas/publico/' . $nome . '.html.twig'] = self::ler('publico/' . $nome . '.html.twig');
         }
 
         $twig = new Environment(new ArrayLoader($modelos), ['autoescape' => 'html', 'strict_variables' => false]);
@@ -121,6 +126,43 @@ final class AuditoriaTemplatesTest extends TestCase
         // O atributo title="{{ l.agente }}" não pode ser fechado pelas aspas do payload.
         self::assertStringNotContainsString('title="<img', $html);
         self::assertStringContainsString('&quot;', $html);
+    }
+
+    public function testPaginaDoClienteUsaOsTextosConfiguradosEscapados(): void
+    {
+        $t = Ajustes::PADROES;
+        $t['decisao_titulo'] = 'Fechamos? <b>agora</b>';
+        $t['botao_aceitar'] = '<img src=x onerror=alert(1)>';
+        $t['rotulo_condicoes'] = 'Termos';
+        $html = self::twig()->render('@propostas/publico/proposta.html.twig', [
+            't' => $t,
+            'marca' => ['decoracao' => [], 'logo' => null, 'rodape' => '', 'privacidade' => 'aviso', 'cor_principal' => '#000000', 'cor_destaque' => '#000000', 'cor_destaque_forte' => '#000000'],
+            'p' => [
+                'numero' => '00012', 'versao' => 1, 'titulo' => 'T', 'empresa' => ['razao_social' => 'ACME', 'cnpj' => '1', 'nome_fantasia' => ''],
+                'blocos' => [], 'recorrentes' => [], 'pontuais' => [], 'pode_responder' => true, 'aceite' => null,
+                'declaracao' => "Declaro <script>x</script>\nem nome da ACME",
+            ],
+            'erros' => [], 'valores' => [], 'csp_nonce' => 'n',
+        ]);
+
+        self::assertStringContainsString('Fechamos? &lt;b&gt;agora&lt;/b&gt;', $html);
+        self::assertStringContainsString('&lt;img src=x onerror=alert(1)&gt;', $html);
+        self::assertStringContainsString('<h2>Termos</h2>', $html);
+        self::assertStringContainsString('Declaro &lt;script&gt;x&lt;/script&gt;<br />', $html);
+        self::semTagInjetada($html);
+    }
+
+    public function testPaginaDeAvisoMostraAMensagemConfiguradaEscapada(): void
+    {
+        $html = self::twig()->render('@propostas/publico/indisponivel.html.twig', [
+            't' => Ajustes::PADROES,
+            'marca' => ['decoracao' => [], 'logo' => null, 'rodape' => '', 'cor_principal' => '#000000', 'cor_destaque' => '#000000', 'cor_destaque_forte' => '#000000'],
+            'titulo' => 'Proposta expirada', 'tipo' => 'expirada', 'csp_nonce' => 'n',
+            'mensagem' => "Fale com <i>vendas</i>\n(31) 0000-0000",
+        ]);
+
+        self::assertStringContainsString('Fale com &lt;i&gt;vendas&lt;/i&gt;<br />', $html);
+        self::assertStringContainsString(Ajustes::PADROES['rotulo_documento'], $html);
     }
 
     public function testRespostasAceiteEscapaCodigoEHash(): void
@@ -250,7 +292,7 @@ final class AuditoriaTemplatesTest extends TestCase
     {
         $encontrados = 0;
         foreach (glob(self::raiz() . '*.twig') ?: [] as $arquivo) {
-            preg_match_all('/\{\{\s*(.*?)\|raw\s*\}\}/s', (string) file_get_contents($arquivo), $m);
+            preg_match_all('/\{\{\s*((?:(?!\}\}).)*?)\|raw\s*\}\}/s', (string) file_get_contents($arquivo), $m);
             foreach ($m[1] as $expressao) {
                 $encontrados++;
                 $ok = str_ends_with($expressao, '|json_encode')

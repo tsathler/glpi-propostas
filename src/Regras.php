@@ -42,10 +42,49 @@ final class Regras
         return in_array($status, [...self::STATUS_EM_ABERTO, self::STATUS_EXPIRADA, self::STATUS_CANCELADA, self::STATUS_RECUSADA], true);
     }
 
-    /** O "não" do cliente por fora (telefone, e-mail) só vale com a proposta com ele; rascunho só cancela. */
+    /**
+     * O "não" do cliente por fora (telefone, e-mail) vale com a proposta com ele ou já expirada (a expiração
+     * roda uma vez por dia, e o mesmo fato não pode virar recusa ou não conforme a hora); rascunho só cancela.
+     */
     public static function podeRecusar(string $status): bool
     {
-        return self::emAberto($status);
+        return self::emAberto($status) || $status === self::STATUS_EXPIRADA;
+    }
+
+    /**
+     * O chamado já está como o plugin deixa: fechado ou, no modo "só solucionar", solucionado ou fechado.
+     *
+     * @param list<int> $solucionados status de solucionado do GLPI
+     * @param list<int> $fechados status de fechado do GLPI
+     */
+    public static function chamadoPronto(int $status, bool $solucionar, array $solucionados, array $fechados): bool
+    {
+        return in_array($status, $solucionar ? [...$solucionados, ...$fechados] : $fechados, false);
+    }
+
+    /** A declaração que o cliente leu (hash enviado pela página) é a que vale agora. */
+    public static function declaracaoConfere(string $texto, string $hash): bool
+    {
+        return $hash !== '' && hash_equals(hash('sha256', $texto), $hash);
+    }
+
+    /**
+     * Ordem e posição do bloco vindas de fora viram número que o banco aceita (texto ou número enorme
+     * davam erro 500).
+     *
+     * @param array<string, mixed> $input
+     * @return array<string, mixed>
+     */
+    public static function normalizarOrdem(array $input): array
+    {
+        if (array_key_exists('ordem', $input)) {
+            $input['ordem'] = max(0, min(2147483647, (int) $input['ordem']));
+        }
+        if (array_key_exists('depois_dos_valores', $input)) {
+            $input['depois_dos_valores'] = (int) !empty($input['depois_dos_valores']);
+        }
+
+        return $input;
     }
 
     /** Detalhe opcional da recusa numa linha, com a mesma limpeza do nome, até 255 caracteres (o histórico do GLPI corta nesse tamanho). */

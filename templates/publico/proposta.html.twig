@@ -22,7 +22,7 @@
       <div class="topo-marca">
          {% if marca.logo %}<img src="{{ marca.logo }}" alt="">{% endif %}
          {# A revisão só aparece a partir da segunda versão: na primeira não há outra para confundir. #}
-         <div class="rotulo">Proposta comercial · nº {{ p.numero }}{% if p.versao > 1 %} · revisão {{ p.versao }}{% endif %}</div>
+         <div class="rotulo">{{ t.rotulo_documento }} · nº {{ p.numero }}{% if p.versao > 1 %} · revisão {{ p.versao }}{% endif %}</div>
       </div>
       {% if p.empresa.razao_social %}
          <p class="para">Proposta para</p>
@@ -61,13 +61,14 @@
    </div>
 
    {% if sucesso == 'duvida' %}
-      <div class="faixa ok" role="status">Sua dúvida foi enviada. O consultor foi avisado e vai responder.</div>
+      <div class="faixa ok" role="status">{{ t.duvida_enviada|nl2br }}</div>
    {% endif %}
    {% if p.aceite %}
       <div class="faixa ok" role="status">
          {# Sem nome e cargo de quem aceitou: o link pode ser repassado (LGPD). Estão na aba Respostas do GLPI. #}
          <strong>Proposta aceita</strong> em {{ p.aceite.data }}.
          Código de verificação: <code>{{ p.aceite.codigo }}</code>
+         {% if t.aceite_agradecimento %}<div>{{ t.aceite_agradecimento|nl2br }}</div>{% endif %}
       </div>
    {% endif %}
 
@@ -81,7 +82,7 @@
 
    {% if tem_itens %}
       <section class="sec" id="investimento">
-         <h2>Investimento</h2>
+         <h2>{{ t.rotulo_investimento }}</h2>
 
          {% if por_unidade %}
             {# Por unidade, os preços são de coisas diferentes (por pessoa, por mês...): não há total a somar. #}
@@ -91,15 +92,15 @@
                   {% set mensal = loop.index0 < p.recorrentes|length %}
                   <article class="preco{{ mensal ? '' : ' unico' }}">
                      <div class="preco-topo">
-                        <span class="tipo">{{ mensal ? 'Valor mensal' : 'Pagamento único' }}</span>
+                        <span class="tipo">{{ mensal ? t.rotulo_recorrente_unidade : t.rotulo_pontual_nota }}</span>
                         {% if i.desconto %}<span class="selo">{{ i.desconto }} de desconto</span>{% endif %}
                      </div>
                      <h3 class="nome">{{ i.nome }}</h3>
                      <div class="precificacao">
                         {% if i.desconto %}<div class="de">de <s>{{ i.unitario }}</s> por</div>{% endif %}
-                        <div class="valor">{{ i.final }}{% if mensal %} <small>/mês</small>{% endif %}</div>
+                        <div class="valor">{{ i.final }}{% if mensal %} <small>{{ t.rotulo_por_mes }}</small>{% endif %}</div>
                         {% if not i.quantidade_um %}
-                           <div class="qtd">{{ i.quantidade }} unidades: <strong>{{ i.subtotal }}</strong>{% if mensal %}/mês{% endif %}</div>
+                           <div class="qtd">{{ i.quantidade }} unidades: <strong>{{ i.subtotal }}</strong>{% if mensal %}{{ t.rotulo_por_mes }}{% endif %}</div>
                         {% endif %}
                      </div>
                   </article>
@@ -109,22 +110,22 @@
             <div class="totais">
                {% if p.recorrentes %}
                   <div class="tile forte">
-                     <div class="k">Investimento mensal</div>
-                     <div class="valor">{{ p.total_mensal }} <small>/mês</small></div>
-                     <div class="nota">Recorrente</div>
+                     <div class="k">{{ t.rotulo_recorrente }}</div>
+                     <div class="valor">{{ p.total_mensal }} <small>{{ t.rotulo_por_mes }}</small></div>
+                     <div class="nota">{{ t.rotulo_recorrente_nota }}</div>
                   </div>
                {% endif %}
                {% if p.pontuais %}
                   <div class="tile{{ p.recorrentes ? '' : ' forte' }}">
-                     <div class="k">Implantação</div>
+                     <div class="k">{{ t.rotulo_pontual }}</div>
                      <div class="valor">{{ p.total_unico }}</div>
-                     <div class="nota">Pagamento único</div>
+                     <div class="nota">{{ t.rotulo_pontual_nota }}</div>
                   </div>
                {% endif %}
             </div>
 
             {% if p.recorrentes %}
-               <h3>O que está incluído por mês</h3>
+               <h3>{{ t.rotulo_recorrente_itens }}</h3>
                <div class="card">
                   <div class="barra" aria-hidden="true">
                      {% for i in p.recorrentes %}
@@ -143,15 +144,15 @@
                               </span>
                            </div>
                         </div>
-                        <div class="sub">{{ i.subtotal }} <small>/mês</small></div>
+                        <div class="sub">{{ i.subtotal }} <small>{{ t.rotulo_por_mes }}</small></div>
                      </div>
                   {% endfor %}
-                  <div class="total"><span>Total mensal</span><span>{{ p.total_mensal }}</span></div>
+                  <div class="total"><span>{{ t.rotulo_recorrente_total }}</span><span>{{ p.total_mensal }}</span></div>
                </div>
             {% endif %}
 
             {% if p.pontuais %}
-               <h3>Implantação (pagamento único)</h3>
+               <h3>{{ t.rotulo_pontual_itens }}</h3>
                <div class="card">
                   {% for i in p.pontuais %}
                      <div class="linha">
@@ -168,7 +169,7 @@
                         <div class="sub">{{ i.subtotal }}</div>
                      </div>
                   {% endfor %}
-                  <div class="total"><span>Total da implantação</span><span>{{ p.total_unico }}</span></div>
+                  <div class="total"><span>{{ t.rotulo_pontual_total }}</span><span>{{ p.total_unico }}</span></div>
                </div>
             {% endif %}
          {% endif %}
@@ -177,7 +178,7 @@
 
    {# Emissão e consultor já estão na ficha do topo: aqui ficam o prazo e o texto das condições. #}
    <section class="sec">
-      <h2>Condições comerciais</h2>
+      <h2>{{ t.rotulo_condicoes }}</h2>
       <div class="card">
          <p class="validade">
             <span>Proposta válida por <strong>{{ p.validade_dias }} {{ p.validade_dias == 1 ? 'dia' : 'dias' }}</strong>, até <strong>{{ p.valida_ate }}</strong>.</span>
@@ -208,13 +209,13 @@
    {% if p.pode_responder %}
       <section class="decisao" id="responder">
          {% if decos %}{{ ui.deco('d1', 4, decos, semente) }}{% endif %}
-         <h2>Vamos avançar?</h2>
-         <p>Aceite a proposta para o seu consultor dar andamento, ou envie suas dúvidas antes.</p>
+         <h2>{{ t.decisao_titulo }}</h2>
+         <p>{{ t.decisao_texto|nl2br }}</p>
 
          {{ faixa_erros }}
 
          <details class="painel" id="painel-aceite" {{ form_aberto == 'aceite' ? 'open' }}>
-            <summary class="botao primario">Aceitar proposta</summary>
+            <summary class="botao primario">{{ t.botao_aceitar }}</summary>
             <form method="post" action="{{ acao_aceite }}" class="formulario" accept-charset="UTF-8">
                <input type="hidden" name="_glpi_csrf_token" value="{{ csrf_token() }}">
                <p class="nota">
@@ -240,17 +241,17 @@
                </div>
                <label class="check">
                   <input type="checkbox" name="declaracao" value="1" required>
-                  <span>Declaro ter poderes para aceitar esta proposta em nome de
-                     <strong>{{ p.empresa.razao_social }}</strong>, CNPJ {{ p.empresa.cnpj }}, e que li e concordo
-                     com as condições desta proposta.</span>
+                  <input type="hidden" name="declaracao_hash" value="{{ p.declaracao_hash }}">
+                  {# Frase configurável; a que o cliente leu fica gravada com o aceite. #}
+                  <span>{{ p.declaracao|nl2br }}</span>
                </label>
                <p class="nota">{{ marca.privacidade }}</p>
-               <button type="submit" class="botao primario">Confirmar aceite</button>
+               <button type="submit" class="botao primario">{{ t.botao_confirmar }}</button>
             </form>
          </details>
 
          <details class="painel" {{ form_aberto == 'duvida' ? 'open' }}>
-            <summary class="botao">Tenho dúvidas</summary>
+            <summary class="botao">{{ t.botao_duvidas }}</summary>
             <form method="post" action="{{ acao_duvida }}" class="formulario" accept-charset="UTF-8">
                <input type="hidden" name="_glpi_csrf_token" value="{{ csrf_token() }}">
                <label>Seu nome
@@ -260,13 +261,13 @@
                <label>Sua dúvida
                   <textarea name="mensagem" required maxlength="3000" rows="5">{{ valores.mensagem|default('') }}</textarea>
                </label>
-               <button type="submit" class="botao primario">Enviar dúvida</button>
+               <button type="submit" class="botao primario">{{ t.botao_enviar_duvida }}</button>
             </form>
          </details>
       </section>
 
       {# Atalho para a decisão enquanto ela está fora da tela. Sem JavaScript, continua um link comum. #}
-      <a class="cta" id="cta" href="#responder">Aceitar proposta</a>
+      <a class="cta" id="cta" href="#responder">{{ t.botao_aceitar }}</a>
       <script nonce="{{ csp_nonce }}">
          /* Atalho fixo: some quando o quadro de decisão aparece na tela (ou já ficou para cima) e abre o
             formulário de aceite ao clicar. */
@@ -407,5 +408,5 @@
 
 {# Número e versão já estão no topo; o rodapé fica com o aviso de contato (quando não dá mais para
    responder por aqui) e o texto configurado. #}
-{{ ui.rodape(marca, not p.pode_responder and not p.aceite) }}
+{{ ui.rodape(marca, not p.pode_responder and not p.aceite ? t.rodape_contato : '') }}
 {% endblock %}

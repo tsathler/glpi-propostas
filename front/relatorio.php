@@ -62,18 +62,6 @@ if (in_array($formato, ['csv', 'xlsx', 'ods', 'pdf'], true)) {
     }
     $cabecalho = Eficiencia::CABECALHO_EXPORTACAO;
     $arquivo = sprintf('relatorio-propostas-%s-%s.%s', $inicio, $fim, $formato);
-    // Texto para CSV e PDF: taxa em %, valores com vírgula decimal.
-    $em_texto = static function (array $linha, string $milhar): array {
-        $linha[Eficiencia::COLUNA_TAXA] = $linha[Eficiencia::COLUNA_TAXA] === null
-            ? ''
-            : number_format($linha[Eficiencia::COLUNA_TAXA] * 100, 1, ',', '') . '%';
-        foreach (Eficiencia::COLUNAS_VALOR as $c) {
-            $linha[$c] = number_format($linha[$c], 2, ',', $milhar);
-        }
-
-        return $linha;
-    };
-
     if ($formato === 'pdf') {
         $data = static fn (string $d): string => implode('/', array_reverse(explode('-', $d)));
         $html = '<h2>' . htmlescape(Relatorio::getTypeName()) . '</h2>'
@@ -86,7 +74,7 @@ if (in_array($formato, ['csv', 'xlsx', 'ods', 'pdf'], true)) {
             $html .= '</tr>';
             foreach ($linhas as $linha) {
                 $html .= '<tr>';
-                foreach ($em_texto($linha, '.') as $i => $celula) {
+                foreach (Eficiencia::emTexto($linha, '.') as $i => $celula) {
                     $html .= '<td align="' . ($i === 0 ? 'left' : 'right') . '">' . htmlescape((string) $celula) . '</td>';
                 }
                 $html .= '</tr>';
@@ -109,8 +97,7 @@ if (in_array($formato, ['csv', 'xlsx', 'ods', 'pdf'], true)) {
         fputcsv($saida, ['Tipo', ...$cabecalho], ';', '"', '');
         foreach ($secoes as [, $tipo, $linhas]) {
             foreach ($linhas as $linha) {
-                $linha[0] = Eficiencia::celulaCsv($linha[0]);
-                fputcsv($saida, [$tipo, ...$em_texto($linha, '')], ';', '"', '');
+                fputcsv($saida, Eficiencia::linhaCsv($tipo, $linha), ';', '"', '');
             }
         }
         fclose($saida);
@@ -118,28 +105,28 @@ if (in_array($formato, ['csv', 'xlsx', 'ods', 'pdf'], true)) {
         return;
     }
 
-    // XLSX e ODS: uma aba por seção, números de verdade, nome sempre como texto (nunca fórmula).
+    // XLSX e ODS: uma aba por seção, números de verdade, texto sempre como texto (nunca fórmula).
     $planilha = new \PhpOffice\PhpSpreadsheet\Spreadsheet();
     $planilha->removeSheetByIndex(0);
     foreach ($secoes as [$titulo, , $linhas]) {
         $aba = $planilha->createSheet();
         $aba->setTitle($titulo);
         $aba->fromArray($cabecalho, null, 'A1');
-        $aba->getStyle('A1:K1')->getFont()->setBold(true);
+        $aba->getStyle('A1:L1')->getFont()->setBold(true);
         foreach ($linhas as $n => $linha) {
             $l = $n + 2;
             foreach ($linha as $c => $celula) {
-                if ($c === 0) {
-                    $aba->setCellValueExplicit([1, $l], (string) $celula, \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+                if (is_string($celula)) {
+                    $aba->setCellValueExplicit([$c + 1, $l], $celula, \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
                 } elseif ($celula !== null) {
                     $aba->setCellValue([$c + 1, $l], $celula);
                 }
             }
         }
         $ultima = count($linhas) + 1;
-        $aba->getStyle('F2:F' . $ultima)->getNumberFormat()->setFormatCode('0.0%');
-        $aba->getStyle('H2:I' . $ultima)->getNumberFormat()->setFormatCode('#,##0.00');
-        foreach (range('A', 'K') as $coluna) {
+        $aba->getStyle('G2:G' . $ultima)->getNumberFormat()->setFormatCode('0.0%');
+        $aba->getStyle('I2:J' . $ultima)->getNumberFormat()->setFormatCode('#,##0.00');
+        foreach (range('A', 'L') as $coluna) {
             $aba->getColumnDimension($coluna)->setAutoSize(true);
         }
     }

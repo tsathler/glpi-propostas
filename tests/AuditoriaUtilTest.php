@@ -1,7 +1,7 @@
 <?php
 
 /**
- * Casos de borda de Cnpj, Cpf, Eficiencia, Marca, Cabecalho e Historico (auditoria de dezembro/2026).
+ * Casos de borda de Cnpj, Cpf, Eficiencia e Cabecalho (auditoria de dezembro/2026).
  *
  * @license GPL-3.0-or-later https://www.gnu.org/licenses/gpl-3.0.html
  */
@@ -12,8 +12,6 @@ use GlpiPlugin\Propostas\Cabecalho;
 use GlpiPlugin\Propostas\Cnpj;
 use GlpiPlugin\Propostas\Cpf;
 use GlpiPlugin\Propostas\Eficiencia as E;
-use GlpiPlugin\Propostas\Historico;
-use GlpiPlugin\Propostas\Marca;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -213,19 +211,6 @@ final class AuditoriaUtilTest extends TestCase
         self::assertSame(1, $eq[8]['enviadas']);
     }
 
-    public function testLinhasExportacaoNaOrdemDoCabecalho(): void
-    {
-        $linha = ['nome' => 'Ana', 'enviadas' => 4, 'aceitas_envio' => 1, 'em_aberto' => 2, 'recusadas' => 1, 'taxa' => 0.25,
-            'aceitas' => 3, 'recorrente' => 10.5, 'pontual' => 20.0, 'por_unidade' => 1, 'motivos_recusa' => [3 => 1], 'motivos_texto' => 'Desistiu ou não tem mais interesse: 1'];
-        $saida = E::linhasExportacao([$linha]);
-        self::assertSame(['Ana', 4, 1, 2, 1, 0.25, 3, 10.5, 20.0, 1, 'Desistiu ou não tem mais interesse: 1'], $saida[0]);
-        self::assertCount(count(E::CABECALHO_EXPORTACAO), $saida[0]);
-        self::assertSame(0.25, $saida[0][E::COLUNA_TAXA]);
-        foreach (E::COLUNAS_VALOR as $c) {
-            self::assertIsFloat($saida[0][$c]);
-        }
-    }
-
     public function testCriteriosPeriodoMantemEntidadesEPeriodoJuntos(): void
     {
         $crit = E::criteriosPeriodo(['t.users_id_consultor' => [5]], ['OR' => ['a' => 1, 'b' => 2]], 't', '2026-11-01', '2026-11-30', 'SUB');
@@ -237,78 +222,7 @@ final class AuditoriaUtilTest extends TestCase
         self::assertCount(2, $todas);
     }
 
-    // ---- Marca ----
-
-    public function testCorComQuebraDeLinhaOuLixoNaoPassa(): void
-    {
-        self::assertNull(Marca::corValida("#fff\n#000"));
-        self::assertNull(Marca::corValida("#12345\n6"));
-        self::assertNull(Marca::corValida('#fff url(x)'));
-        self::assertNull(Marca::corValida('rgb(0,0,0)'));
-        self::assertNull(Marca::corValida('#ggg'));
-        self::assertSame('#ffffff', Marca::corValida("\n#fff\n"));
-    }
-
-    public function testCorSaidaSempreNoFormatoSeguroParaCss(): void
-    {
-        foreach (['#ABC', 'ABCDEF', ' 1a2b3c ', '##abc'] as $entrada) {
-            $cor = Marca::corValida($entrada);
-            self::assertNotNull($cor, $entrada);
-            self::assertMatchesRegularExpression('/^#[0-9a-f]{6}$/', $cor);
-        }
-    }
-
-    public function testLegivelComBrancoComCoresExtremas(): void
-    {
-        self::assertSame('#000000', Marca::legivelComBranco('#000000'));
-        self::assertSame('#13213d', Marca::legivelComBranco('#13213d'));
-        foreach (['#ffffff', '#ffff00', '#00ff00', '#fefefe'] as $clara) {
-            $r = Marca::legivelComBranco($clara);
-            self::assertGreaterThanOrEqual(Marca::CONTRASTE_MINIMO, Marca::contraste($r, '#ffffff'), $clara);
-        }
-    }
-
-    public function testTextoRodapeMantemHtmlComoTextoECorta(): void
-    {
-        // O escape acontece no Twig; aqui só se garante que vira uma linha só.
-        self::assertSame('<script>alert(1)</script> x', Marca::textoRodape("<script>alert(1)</script>\n\n x"));
-        self::assertSame('', Marca::textoRodape(null));
-        self::assertSame('', Marca::textoRodape("\xff\xfe"));
-        self::assertSame(3, mb_strlen(Marca::textoRodape('ááááá', 3)));
-        self::assertSame(Marca::RODAPE_MAXIMO, mb_strlen(Marca::textoRodape(str_repeat('é', 1000))));
-    }
-
-    public function testDimensoesAceitasNosLimites(): void
-    {
-        self::assertTrue(Marca::dimensoesAceitas([2000, 2000]));
-        self::assertFalse(Marca::dimensoesAceitas([2001, 2000]));
-        self::assertFalse(Marca::dimensoesAceitas([0, 100]));
-        self::assertFalse(Marca::dimensoesAceitas([-1, -1]));
-        self::assertFalse(Marca::dimensoesAceitas(false));
-        self::assertFalse(Marca::dimensoesAceitas([]));
-    }
-
-    public function testArquivosEnviadosIgnoraCamposVazios(): void
-    {
-        $campo = [
-            'name' => ['a.png', ''], 'type' => ['image/png', ''], 'tmp_name' => ['/tmp/x', ''],
-            'error' => [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_NO_FILE], 'size' => [0, 0],
-        ];
-        $r = Marca::arquivosEnviados($campo);
-        self::assertCount(1, $r);
-        self::assertSame(UPLOAD_ERR_INI_SIZE, $r[0]['error']);
-        self::assertSame([], Marca::arquivosEnviados([]));
-    }
-
-    public function testVagaLivreComTodasOcupadas(): void
-    {
-        self::assertNull(Marca::vagaLivre(range(1, Marca::DECORACAO_MAXIMO)));
-        self::assertSame(1, Marca::vagaLivre([2, 3]));
-        self::assertSame(Marca::DECORACAO_MAXIMO, Marca::vagaLivre(range(1, Marca::DECORACAO_MAXIMO - 1)));
-        self::assertSame(1, Marca::vagaLivre([0, 7, 99]));
-    }
-
-    // ---- Cabeçalho e Histórico ----
+    // ---- Cabeçalho ----
 
     public function testSubtituloComRazaoSocialIgualOuVazia(): void
     {
@@ -325,20 +239,5 @@ final class AuditoriaUtilTest extends TestCase
         self::assertSame('Mercado Bom', Cabecalho::nomeFantasia('Mercado Bom', 'Silva e Filhos Comércio Ltda'));
         self::assertSame('Mercado Bom', Cabecalho::nomeFantasia('Mercado Bom', ''));
         self::assertSame('', Cabecalho::nomeFantasia('', 'Qualquer'));
-    }
-
-    public function testNomeDoLog(): void
-    {
-        self::assertSame('Maria Silva', Historico::nomeDoLog('Maria Silva (12)'));
-        self::assertSame('Maria (a) Silva', Historico::nomeDoLog('Maria (a) Silva (12)'));
-        self::assertSame('', Historico::nomeDoLog('cron_limpar'));
-        self::assertSame('sem id', Historico::nomeDoLog('sem id'));
-    }
-
-    public function testMudancaDeItemCabeNos255CaracteresDoLog(): void
-    {
-        $t = Historico::mudancaDeItem(str_repeat('n', 300), 'Qtd', '1', '2');
-        self::assertSame(255, mb_strlen($t));
-        self::assertSame('Qtd: 1 → 2', Historico::mudancaDeItem('', 'Qtd', '1', '2'));
     }
 }

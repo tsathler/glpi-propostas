@@ -98,6 +98,7 @@ trait ValidaItem
      */
     private function validarItem(array $input, bool $is_add): array|false
     {
+        $input = Regras::normalizarOrdem($input);
         foreach (['quantidade', 'valor_unitario', 'desconto_pct'] as $campo) {
             if (isset($input[$campo]) && is_string($input[$campo])) {
                 $input[$campo] = Calculo::normalizarNumero($input[$campo]);

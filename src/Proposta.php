@@ -196,7 +196,7 @@ class Proposta extends CommonDBTM
     {
         // O GLPI não traz os DEFAULT do banco para o formulário de item novo.
         $this->fields['versao']             = 1;
-        $this->fields['validade_dias']      = 15;
+        $this->fields['validade_dias']      = Ajustes::numero('validade_padrao_dias');
         $this->fields['aviso_previo_dias']  = 60;
         $this->fields['data_emissao']       = date('Y-m-d');
         $this->fields['users_id_consultor'] = Session::getLoginUserID();
@@ -585,6 +585,17 @@ class Proposta extends CommonDBTM
                 Session::addMessageAfterRedirect(htmlescape(__('Chamado vinculado inválido: escolha um chamado que você pode editar, da entidade da proposta.', 'propostas')), false, ERROR);
                 return false;
             }
+            // Mesma regra do envio (chamadoFechado(true)): solucionado, fechado ou na lixeira seria trocado
+            // por um chamado novo ao gerar o link. Só ao trocar o chamado: o do aceite já foi fechado pelo plugin.
+            $trocou = $tickets_id !== (int) ($this->fields['tickets_id'] ?? 0);
+            if (
+                $trocou
+                && (!empty($ticket->fields['is_deleted'])
+                    || Regras::chamadoPronto((int) $ticket->fields['status'], true, $ticket->getSolvedStatusArray(), $ticket->getClosedStatusArray()))
+            ) {
+                Session::addMessageAfterRedirect(htmlescape(__('Chamado vinculado inválido: o chamado está solucionado, fechado ou na lixeira.', 'propostas')), false, ERROR);
+                return false;
+            }
             $outras = countElementsInTable(self::getTable(), [
                 'tickets_id' => $tickets_id,
                 'NOT'        => ['id' => (int) ($this->fields['id'] ?? 0)],
@@ -646,7 +657,7 @@ class Proposta extends CommonDBTM
             'item'          => $this,
             'params'        => $options,
             'numero'        => $this->getNumero(),
-            'ultima'        => $this->isNewItem() ? null : Historico::ultimaModificacao($this),
+            'ultima'        => Historico::ultimaModificacao($this),
             'status_label'  => self::getStatusList()[$this->fields['status']] ?? $this->fields['status'],
             'editavel'      => $this->isEditavel(),
             'totais'        => $this->isNewItem() ? null : $this->getTotaisFormatados(),
@@ -856,16 +867,9 @@ class Proposta extends CommonDBTM
                     && $proposta->atualizarInterno(['id' => $proposta->getID(), 'status' => self::STATUS_EXPIRADA]))
             ) {
                 $expiradas++;
-                $proposta->adicionarAcompanhamento(sprintf(
-                    '<p><strong>Proposta nº %s (versão %d) expirou</strong> sem resposta do cliente.</p>',
-                    htmlescape($proposta->getNumero()),
-                    (int) $proposta->fields['versao']
-                ));
-                $proposta->fecharChamado(sprintf(
-                    '<p>Proposta nº %s (versão %d) expirou sem resposta do cliente.</p>',
-                    htmlescape($proposta->getNumero()),
-                    (int) $proposta->fields['versao']
-                ));
+                $texto = $proposta->textoDoChamado('acomp_expirada');
+                $proposta->adicionarAcompanhamento($texto);
+                $proposta->fecharChamado($texto);
                 $proposta->notificar('expirada');
                 $task->log(sprintf('Proposta %s (versão %d) expirada', $proposta->getNumero(), (int) $proposta->fields['versao']));
             }
@@ -876,8 +880,8 @@ class Proposta extends CommonDBTM
     }
 
     /**
-     * Lembretes ao consultor, uma vez por link: "não vista" (enviada há 2 dias sem o cliente ver) e
-     * "vencendo" (faltam 2 dias e ainda não foi aceita). Regras em Calculo::lembretesDevidos().
+     * Lembretes ao consultor, uma vez por link: "não vista" (enviada há N dias sem o cliente ver) e
+     * "vencendo" (faltam N dias e ainda não foi aceita), com os dias da configuração. Regras em Calculo::lembretesDevidos().
      *
      * @return int 1 se mandou algum lembrete, 0 se não havia nada a fazer
      */
@@ -886,29 +890,35 @@ class Proposta extends CommonDBTM
         global $DB;
 
         $agora = new \DateTimeImmutable();
+        $dias_sem_vista = Ajustes::numero('lembrete_nao_vista_dias');
+        $dias_vencendo  = Ajustes::numero('lembrete_vencendo_dias');
         $campos = ['nao_vista' => 'lembrete_nao_vista', 'vencendo' => 'lembrete_vencendo'];
+        $devidos_de = static fn (array $f): array => Calculo::lembretesDevidos(
+            $f['status'] === self::STATUS_ENVIADA,
+            Regras::emAberto((string) $f['status']),
+            $f['link_gerado_em'],
+            $f['token_expira'],
+            !empty($f['lembrete_nao_vista']),
+            !empty($f['lembrete_vencendo']),
+            $agora,
+            $dias_sem_vista,
+            $dias_vencendo
+        );
         $enviados = 0;
         foreach ($DB->request([
             'FROM'  => self::getTable(),
             'WHERE' => ['status' => self::STATUS_EM_ABERTO, 'token_expira' => ['>', $agora->format('Y-m-d H:i:s')]],
         ]) as $row) {
-            $devidos = Calculo::lembretesDevidos(
-                $row['status'] === self::STATUS_ENVIADA,
-                true,
-                $row['link_gerado_em'],
-                $row['token_expira'],
-                !empty($row['lembrete_nao_vista']),
-                !empty($row['lembrete_vencendo']),
-                $agora
-            );
+            $devidos = $devidos_de($row);
             $proposta = new self();
             if ($devidos === [] || !$proposta->getFromDB((int) $row['id'])) {
                 continue;
             }
             foreach ($devidos as $evento) {
-                // Sob a trava: se a proposta saiu do em aberto (aceita, cancelada, expirada, recusada) ou já foi avisada nesse meio tempo, não avisa.
-                $enviados += $proposta->comTrava(function () use ($proposta, $evento, $campos, $agora, $task): int {
-                    if (!Regras::emAberto((string) $proposta->fields['status']) || !empty($proposta->fields[$campos[$evento]])) {
+                // Sob a trava, decide de novo com a linha relida: nesse meio tempo o cliente pode ter visto,
+                // a proposta pode ter sido reenviada, encerrada ou já avisada.
+                $enviados += $proposta->comTrava(function () use ($proposta, $evento, $campos, $agora, $task, $devidos_de): int {
+                    if (!in_array($evento, $devidos_de($proposta->fields), true)) {
                         return 0;
                     }
                     global $DB;
@@ -1062,19 +1072,14 @@ class Proposta extends CommonDBTM
         ]);
         if ($ok) {
             Session::addMessageAfterRedirect(htmlescape(__('Link gerado. A proposta está travada para edição.', 'propostas')));
-            // Chamado fechado (ex.: proposta expirada e reaberta) não recebe acompanhamentos: abre outro.
-            if ((int) $this->fields['tickets_id'] > 0 && $this->chamadoFechado()) {
+            // Chamado solucionado ou fechado (ex.: proposta expirada e reaberta) não recebe acompanhamentos: abre outro.
+            if ((int) $this->fields['tickets_id'] > 0 && $this->chamadoFechado(true)) {
                 $this->atualizarInterno(['id' => $this->getID(), 'tickets_id' => 0]);
             }
             if ((int) $this->fields['tickets_id'] <= 0) {
                 $this->abrirChamado();
             }
-            $this->adicionarAcompanhamento(sprintf(
-                '<p><strong>Proposta nº %s (versão %d) enviada ao cliente.</strong></p><p>Link válido até %s.</p>',
-                htmlescape($this->getNumero()),
-                (int) $this->fields['versao'],
-                htmlescape($expira->format('d/m/Y H:i'))
-            ));
+            $this->adicionarAcompanhamento($this->textoDoChamado('acomp_envio', ['validade' => $expira->format('d/m/Y H:i')]));
         }
 
         return $ok;
@@ -1088,30 +1093,33 @@ class Proposta extends CommonDBTM
     {
         global $CFG_GLPI;
 
-        $config = \Config::getConfigurationValues('plugin:propostas', ['chamado_itilcategories_id', 'chamado_groups_id']);
+        $config = \Config::getConfigurationValues(Ajustes::CONTEXTO);
         $consultor = (int) $this->fields['users_id_consultor'] ?: (int) Session::getLoginUserID();
-        $empresa = trim((string) $this->fields['empresa_razao_social']);
-
-        $input = [
-            'entities_id'       => $this->entidadeDeTrabalho(),
-            'type'              => \Ticket::DEMAND_TYPE,
-            'name'              => sprintf('Proposta nº %s - %s', $this->getNumero(), $empresa !== '' ? $empresa : (string) $this->fields['name']),
-            'content'           => sprintf(
-                '<p>Chamado aberto automaticamente pelo plugin Propostas.</p><p>Proposta: <a href="%s">nº %s - %s</a><br>Empresa: %s (CNPJ %s)</p>',
-                htmlescape(rtrim((string) $CFG_GLPI['url_base'], '/') . self::getFormURLWithID($this->getID(), false)),
-                htmlescape($this->getNumero()),
-                htmlescape((string) $this->fields['name']),
-                htmlescape($empresa),
-                htmlescape((string) $this->fields['empresa_cnpj'])
-            ),
-            'itilcategories_id' => (int) ($config['chamado_itilcategories_id'] ?? 0),
-        ];
-        if ($consultor > 0) {
-            $input['_users_id_requester'] = $consultor;
-            $input['_users_id_assign']    = $consultor;
-        }
-        if ((int) ($config['chamado_groups_id'] ?? 0) > 0) {
-            $input['_groups_id_assign'] = (int) $config['chamado_groups_id'];
+        // Categoria e grupo do modelo de origem, se ele tiver; senão, os da configuração.
+        $modelo = new Modelo();
+        $do_modelo = (int) $this->fields['plugin_propostas_modelos_id'] > 0 && $modelo->getFromDB((int) $this->fields['plugin_propostas_modelos_id']);
+        $link = sprintf(
+            '<a href="%s">nº %s - %s</a>',
+            htmlescape(rtrim((string) $CFG_GLPI['url_base'], '/') . self::getFormURLWithID($this->getID(), false)),
+            htmlescape($this->getNumero()),
+            htmlescape((string) $this->fields['name'])
+        );
+        $input = Ajustes::entradaDoChamado(
+            $config,
+            $do_modelo ? (int) $modelo->fields['chamado_itilcategories_id'] : 0,
+            $do_modelo ? (int) $modelo->fields['chamado_groups_id'] : 0,
+            $consultor,
+            $this->valoresDosTextos(),
+            $link
+        ) + ['entities_id' => $this->entidadeDeTrabalho()];
+        $categoria = (int) $input['itilcategories_id'];
+        if ($categoria > 0) {
+            $itilcategoria = new \ITILCategory();
+            $campo = $input['type'] === \Ticket::INCIDENT_TYPE ? 'is_incident' : 'is_request';
+            if (!$itilcategoria->getFromDB($categoria) || empty($itilcategoria->fields[$campo])) {
+                \Toolbox::logInFile('propostas', sprintf("Categoria %d não serve para o tipo %d; o chamado da proposta %d fica sem categoria.\n", $categoria, $input['type'], $this->getID()));
+                $input['itilcategories_id'] = 0;
+            }
         }
 
         try {
@@ -1167,11 +1175,7 @@ class Proposta extends CommonDBTM
                 __('Proposta reaberta como versão %d. O link anterior não funciona mais.', 'propostas'),
                 (int) $this->fields['versao']
             )));
-            $this->adicionarAcompanhamento(sprintf(
-                '<p><strong>Proposta nº %s reaberta para edição como versão %d.</strong> O link anterior deixou de funcionar.</p>',
-                htmlescape($this->getNumero()),
-                (int) $this->fields['versao']
-            ));
+            $this->adicionarAcompanhamento($this->textoDoChamado('acomp_reaberta'));
         }
 
         return $ok;
@@ -1203,21 +1207,12 @@ class Proposta extends CommonDBTM
             $input['link_gerado_em'] = 'NULL';
         }
         $ok = $this->atualizarInterno($input);
+        $texto = $this->textoDoChamado('acomp_cancelada');
         if ($ok) {
-            $this->adicionarAcompanhamento(sprintf(
-                Regras::emAberto($anterior)
-                    ? '<p><strong>Proposta nº %s (versão %d) cancelada.</strong> O link deixou de funcionar.</p>'
-                    : '<p><strong>Proposta nº %s (versão %d) cancelada.</strong></p>',
-                htmlescape($this->getNumero()),
-                (int) $this->fields['versao']
-            ));
+            $this->adicionarAcompanhamento($texto);
         }
-        if ($ok && $foi_enviada && !$this->fecharChamado(sprintf(
-            '<p>Proposta nº %s (versão %d) cancelada.</p>',
-            htmlescape($this->getNumero()),
-            (int) $this->fields['versao']
-        ))) {
-            Session::addMessageAfterRedirect(htmlescape(__('A proposta foi cancelada, mas o chamado vinculado não pôde ser fechado. Feche-o à mão.', 'propostas')), false, WARNING);
+        if ($ok && $foi_enviada && !$this->fecharChamado($texto)) {
+            Session::addMessageAfterRedirect(htmlescape(__('A proposta foi cancelada, mas o chamado vinculado não pôde ser encerrado. Encerre-o à mão.', 'propostas')), false, WARNING);
         }
 
         return $ok;
@@ -1265,11 +1260,13 @@ class Proposta extends CommonDBTM
             return false;
         }
 
-        $titulo = sprintf('Proposta nº %s (versão %d) recusada pelo cliente.', htmlescape($this->getNumero()), (int) $this->fields['versao']);
-        $motivo_html = htmlescape('Motivo: ' . Dropdown::getDropdownName(MotivoRecusa::getTable(), $motivo) . '.' . ($detalhe === '' ? '' : ' Detalhe: ' . $detalhe));
-        $this->adicionarAcompanhamento('<p><strong>' . $titulo . '</strong> ' . $motivo_html . '</p><p>O link deixou de aceitar respostas.</p>');
-        if (!$this->fecharChamado('<p>' . $titulo . ' ' . $motivo_html . '</p>')) {
-            Session::addMessageAfterRedirect(htmlescape(__('A recusa foi registrada, mas o chamado vinculado não pôde ser fechado. Feche-o à mão.', 'propostas')), false, WARNING);
+        $texto = $this->textoDoChamado('acomp_recusa', [
+            'motivo'  => Dropdown::getDropdownName(MotivoRecusa::getTable(), $motivo),
+            'detalhe' => $detalhe === '' ? '—' : $detalhe,
+        ]);
+        $this->adicionarAcompanhamento($texto);
+        if (!$this->fecharChamado($texto)) {
+            Session::addMessageAfterRedirect(htmlescape(__('A recusa foi registrada, mas o chamado vinculado não pôde ser encerrado. Encerre-o à mão.', 'propostas')), false, WARNING);
         }
 
         return true;
@@ -1391,7 +1388,7 @@ class Proposta extends CommonDBTM
      * Gravado no aceite para provar depois que os valores não mudaram.
      */
     /**
-     * @param array{nome: string, cpf: string, momento: int}|array{} $aceite quem aceitou (formato 3)
+     * @param array{nome: string, cpf: string, momento: int, declaracao?: string}|array{} $aceite quem aceitou (formato 3; a declaração a partir do 5)
      */
     public function calcularHashValores(int $formato = Calculo::HASH_FORMATO_ATUAL, string $cargo = '', array $aceite = []): string
     {
@@ -1435,13 +1432,12 @@ class Proposta extends CommonDBTM
             'exibicao'      => (string) $this->fields['exibicao'],
         ];
 
-        return $formato === 3
-            ? Calculo::hashValoresFormato3($cabecalho, $itens, $blocos, $cargo, $aceite, $chave)
-            : Calculo::hashValoresFormato4($cabecalho, $itens, $blocos, $cargo, $aceite, $chave);
+        return match ($formato) {
+            3       => Calculo::hashValoresFormato3($cabecalho, $itens, $blocos, $cargo, $aceite, $chave),
+            4       => Calculo::hashValoresFormato4($cabecalho, $itens, $blocos, $cargo, $aceite, $chave),
+            default => Calculo::hashValoresFormato5($cabecalho, $itens, $blocos, $cargo, ['declaracao' => ''] + $aceite, $chave),
+        };
     }
-
-    /** Dúvidas aceitas por proposta a cada 24 horas (evita encher o chamado e o e-mail do consultor). */
-    private const DUVIDAS_POR_DIA = 5;
 
     /**
      * Ainda é a mesma versão/link que o cliente abriu e ela ainda aceita resposta.
@@ -1461,13 +1457,17 @@ class Proposta extends CommonDBTM
     /**
      * @return list<string> mensagens de erro (vazio = aceite registrado)
      */
-    public function aceitar(string $nome, string $cpf, string $cargo, bool $declaracao, string $ip, string $user_agent): array
+    public function aceitar(string $nome, string $cpf, string $cargo, bool $declaracao, string $ip, string $user_agent, string $declaracao_hash = ''): array
     {
         $nome  = Regras::normalizarNome($nome);
         $cargo = Regras::normalizarNome($cargo);
+        // A frase é configurável: grava a que o cliente leu, e só se ela não mudou desde que a página abriu.
+        $texto_declaracao = $this->textoDaDeclaracao();
         $erros = [];
         if (!$this->podeResponder()) {
             $erros[] = 'Esta proposta não pode mais ser aceita.';
+        } elseif (!Regras::declaracaoConfere($texto_declaracao, $declaracao_hash)) {
+            $erros[] = 'O texto da declaração mudou desde que a página foi aberta. Leia a declaração de novo e confirme.';
         }
         $erros = [...$erros, ...Regras::errosDoAceite($nome, $cpf, $cargo, $declaracao)];
         if ($erros !== []) {
@@ -1477,7 +1477,7 @@ class Proposta extends CommonDBTM
         $digitos    = Cpf::somenteDigitos($cpf);
         $token_hash = (string) $this->fields['token_hash'];
         $versao     = (int) $this->fields['versao'];
-        $registro   = $this->comTrava(function () use ($token_hash, $versao, $nome, $cargo, $digitos, $ip, $user_agent): ?array {
+        $registro   = $this->comTrava(function () use ($token_hash, $versao, $nome, $cargo, $digitos, $ip, $user_agent, $texto_declaracao): ?array {
             // Relido sob trava: outra resposta, reabrir ou cancelar podem ter mudado a proposta.
             if (!$this->mesmaVersaoRespondivel($token_hash, $versao)) {
                 return null;
@@ -1487,8 +1487,9 @@ class Proposta extends CommonDBTM
             $momento = time();
             $hash = $this->calcularHashValores(Calculo::HASH_FORMATO_ATUAL, $cargo, [
                 'nome'    => $nome,
-                'cpf'     => $digitos,
-                'momento' => $momento,
+                'cpf'        => $digitos,
+                'momento'    => $momento,
+                'declaracao' => $texto_declaracao,
             ]);
             $id = Resposta::registrar([
                 'plugin_propostas_propostas_id' => $this->getID(),
@@ -1498,6 +1499,7 @@ class Proposta extends CommonDBTM
                 'cpf_cifrado'                   => (new \GLPIKey())->encrypt($digitos),
                 'cpf_mascarado'                 => Cpf::mascarar($digitos),
                 'cargo'                         => $cargo,
+                'declaracao'                    => $texto_declaracao,
                 'hash_valores'                  => $hash,
                 'hash_formato'                  => Calculo::HASH_FORMATO_ATUAL,
                 'momento_aceite'                => $momento,
@@ -1520,20 +1522,9 @@ class Proposta extends CommonDBTM
         ['id' => $id, 'hash' => $hash] = $registro;
 
         $codigo = Calculo::codigo($hash);
-        $this->adicionarAcompanhamento(sprintf(
-            '<p><strong>Proposta nº %s (versão %d) aceita pelo cliente.</strong></p><p>Empresa: %s (CNPJ %s)<br>Código de verificação: %s</p>',
-            htmlescape($this->getNumero()),
-            (int) $this->fields['versao'],
-            htmlescape((string) $this->fields['empresa_razao_social']),
-            htmlescape((string) $this->fields['empresa_cnpj']),
-            htmlescape($codigo)
-        ));
-        $this->fecharChamado(sprintf(
-            '<p>Proposta nº %s (versão %d) aceita pelo cliente. Código de verificação: %s.</p>',
-            htmlescape($this->getNumero()),
-            (int) $this->fields['versao'],
-            htmlescape($codigo)
-        ));
+        $texto = $this->textoDoChamado('acomp_aceite', ['codigo' => $codigo]);
+        $this->adicionarAcompanhamento($texto);
+        $this->fecharChamado($texto);
         $this->notificar('aceita', ['resposta_id' => $id, 'nome' => $nome, 'codigo' => $codigo, 'mensagem' => '']);
 
         return [];
@@ -1566,7 +1557,8 @@ class Proposta extends CommonDBTM
                 'plugin_propostas_propostas_id' => $this->getID(),
                 'tipo'                          => Resposta::TIPO_DUVIDA,
                 'date_creation'                 => ['>=', date('Y-m-d H:i:s', time() - DAY_TIMESTAMP)],
-            ]) >= self::DUVIDAS_POR_DIA) {
+            // Limite da configuração: evita encher o chamado e o e-mail do consultor.
+            ]) >= Ajustes::numero('duvidas_por_dia')) {
                 return 'Esta proposta já recebeu muitas dúvidas hoje. Fale direto com o seu consultor.';
             }
             $id = Resposta::registrar([
@@ -1590,16 +1582,38 @@ class Proposta extends CommonDBTM
             return [$id];
         }
 
-        $this->adicionarAcompanhamento(sprintf(
-            '<p><strong>Dúvida do cliente sobre a proposta nº %s (versão %d).</strong></p><p>De: %s</p><p>%s</p>',
-            htmlescape($this->getNumero()),
-            (int) $this->fields['versao'],
-            htmlescape($nome),
-            nl2br(htmlescape($mensagem))
-        ));
+        $this->adicionarAcompanhamento($this->textoDoChamado('acomp_duvida', ['cliente' => $nome, 'mensagem' => $mensagem]));
         $this->notificar('duvida', ['resposta_id' => $id, 'nome' => $nome, 'codigo' => '', 'mensagem' => $mensagem]);
 
         return [];
+    }
+
+    /**
+     * Valores dos marcadores dos textos do chamado (configuração > Textos).
+     *
+     * @return array<string, string|int>
+     */
+    private function valoresDosTextos(): array
+    {
+        $empresa = trim((string) $this->fields['empresa_razao_social']);
+
+        return [
+            'numero'  => $this->getNumero(),
+            'versao'  => (int) $this->fields['versao'],
+            'nome'    => (string) $this->fields['name'],
+            'empresa' => $empresa !== '' ? $empresa : (string) $this->fields['name'],
+            'cnpj'    => (string) $this->fields['empresa_cnpj'],
+        ];
+    }
+
+    /**
+     * Texto configurado de um acompanhamento ou solução, em HTML, com os marcadores preenchidos.
+     *
+     * @param array<string, string|int> $extras marcadores próprios do evento (código, motivo, dúvida...)
+     */
+    private function textoDoChamado(string $chave, array $extras = []): string
+    {
+        return Ajustes::preencherHtml(Ajustes::texto($chave), $extras + $this->valoresDosTextos());
     }
 
     /**
@@ -1620,6 +1634,8 @@ class Proposta extends CommonDBTM
                 'content'       => $html,
                 'is_private'    => 1,
                 '_disablenotif' => true,
+                // Registro do plugin: nunca reabre um chamado solucionado.
+                '_no_reopen'    => 1,
             ]);
             if ($gravado === false) {
                 \Toolbox::logInFile('propostas', sprintf("Acompanhamento no chamado %d não foi gravado.\n", $tickets_id));
@@ -1640,9 +1656,10 @@ class Proposta extends CommonDBTM
 
     /**
      * O chamado vinculado não serve mais? Fechado, na lixeira ou apagado: não recebe acompanhamentos,
-     * então o próximo link abre outro chamado.
+     * então o próximo link abre outro chamado. No envio, solucionado também não serve: o GLPI pode
+     * fechá-lo sozinho durante a validade do link (validarVinculos recusa o mesmo à mão).
      */
-    private function chamadoFechado(): bool
+    private function chamadoFechado(bool $solucionado_tambem = false): bool
     {
         $tickets_id = (int) $this->fields['tickets_id'];
         if ($tickets_id <= 0) {
@@ -1652,7 +1669,7 @@ class Proposta extends CommonDBTM
 
         return !$ticket->getFromDB($tickets_id)
             || !empty($ticket->fields['is_deleted'])
-            || in_array((int) $ticket->fields['status'], $ticket->getClosedStatusArray(), false);
+            || Regras::chamadoPronto((int) $ticket->fields['status'], $solucionado_tambem, $ticket->getSolvedStatusArray(), $ticket->getClosedStatusArray());
     }
 
     /**
@@ -1666,22 +1683,29 @@ class Proposta extends CommonDBTM
     {
         $tickets_id = (int) $this->fields['tickets_id'];
         $ticket = new \Ticket();
-        if ($tickets_id <= 0 || !$ticket->getFromDB($tickets_id)
-            || in_array((int) $ticket->fields['status'], $ticket->getClosedStatusArray(), false)) {
+        $config = \Config::getConfigurationValues(Ajustes::CONTEXTO, [...array_keys(Ajustes::OPCOES), 'chamado_solutiontypes_id']);
+        // "Só solucionar": o GLPI fecha depois, pelo prazo da entidade, e o cliente interno pode reabrir.
+        $solucionar = Ajustes::opcaoDe($config, 'chamado_encerramento') === 'solucionar';
+        $tipo_solucao = max(0, (int) ($config['chamado_solutiontypes_id'] ?? 0));
+        $pronto = static fn (): bool => Regras::chamadoPronto((int) $ticket->fields['status'], $solucionar, $ticket->getSolvedStatusArray(), $ticket->getClosedStatusArray());
+        if ($tickets_id <= 0 || !$ticket->getFromDB($tickets_id) || $pronto()) {
             return true;
         }
 
         // O aceite chega pela página pública, sem usuário logado: sem o direito de atualizar chamados,
         // o GLPI recusa a mudança de status. O fechamento roda como sistema (Session::callAsSystem,
         // GLPI 11), só aqui. A expiração já roda como ação automática, onde o GLPI não confere direitos.
-        $fechar = static function () use ($ticket, $tickets_id, $solucao): void {
+        $fechar = static function () use ($ticket, $tickets_id, $solucao, $solucionar, $tipo_solucao): void {
             if (!in_array((int) $ticket->fields['status'], $ticket->getSolvedStatusArray(), false)) {
                 (new \ITILSolution())->add([
                     'itemtype'      => \Ticket::class,
                     'items_id'      => $tickets_id,
                     'content'       => $solucao,
                     '_disablenotif' => true,
-                ]);
+                ] + ($tipo_solucao > 0 ? ['solutiontypes_id' => $tipo_solucao] : []));
+            }
+            if ($solucionar) {
+                return;
             }
             $ticket->getFromDB($tickets_id);
             if (!in_array((int) $ticket->fields['status'], $ticket->getClosedStatusArray(), false)) {
@@ -1701,16 +1725,16 @@ class Proposta extends CommonDBTM
                 $fechar();
             }
             $ticket->getFromDB($tickets_id);
-            $fechado = (int) $ticket->fields['status'] === \CommonITILObject::CLOSED;
+            $fechado = $pronto();
             if (!$fechado) {
-                \Toolbox::logInFile('propostas', sprintf("Chamado %d da proposta %d não foi fechado (status %d).\n", $tickets_id, $this->getID(), (int) $ticket->fields['status']));
+                \Toolbox::logInFile('propostas', sprintf("Chamado %d da proposta %d não foi encerrado (status %d).\n", $tickets_id, $this->getID(), (int) $ticket->fields['status']));
             }
         } catch (\Throwable $e) {
             \Toolbox::logInFile('propostas', sprintf("Fechamento do chamado %d falhou: %s\n", $tickets_id, $e->getMessage()));
         }
         if (!$fechado) {
             // Em geral é regra do chamado (campo obrigatório, como técnico ou localização).
-            $this->adicionarAcompanhamento('<p><strong>O chamado não foi fechado automaticamente.</strong> O GLPI recusou o fechamento (confira os campos obrigatórios). Feche-o à mão.</p>');
+            $this->adicionarAcompanhamento('<p><strong>O chamado não foi encerrado automaticamente.</strong> O GLPI recusou a solução ou o fechamento (confira os campos obrigatórios). Encerre-o à mão.</p>');
         }
 
         return $fechado;
@@ -1820,7 +1844,18 @@ class Proposta extends CommonDBTM
             'pontuais'      => $grupos[PropostaItem::TIPO_PONTUAL],
             'total_mensal'  => Calculo::moeda($totais[PropostaItem::TIPO_RECORRENTE]),
             'total_unico'   => Calculo::moeda($totais[PropostaItem::TIPO_PONTUAL]),
+            'declaracao'    => $declaracao = $this->textoDaDeclaracao(),
+            'declaracao_hash' => hash('sha256', $declaracao),
         ];
+    }
+
+    /** Frase da declaração do aceite, como o cliente lê (configurável); a do momento do aceite fica gravada com ele. */
+    public function textoDaDeclaracao(): string
+    {
+        return Ajustes::preencher(Ajustes::texto('declaracao'), [
+            'empresa' => (string) $this->fields['empresa_razao_social'],
+            'cnpj'    => Cnpj::formatar((string) $this->fields['empresa_cnpj']),
+        ]);
     }
 
     /**

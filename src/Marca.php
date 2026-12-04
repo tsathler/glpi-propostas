@@ -352,21 +352,19 @@ final class Marca
 
         // Grava ao lado e só então troca: se falhar, o logotipo anterior continua.
         $novo = self::pasta() . '/logo.novo';
+        // Sempre re-codificado pelo GD (corte, tamanho, sem metadados); o que ele não abre é recusado.
         $imagem = self::carregarComGd($origem, $tipo);
-        if ($imagem !== null) {
-            $imagem = self::ajustar($imagem);
-            imagealphablending($imagem, false);
-            imagesavealpha($imagem, true);
-            $ok = imagepng($imagem, $novo, 9);
-            imagedestroy($imagem);
-            $extensao = 'png';
-        } else {
-            $ok = @copy($origem, $novo);
-            $extensao = self::TIPOS[$tipo];
+        if ($imagem === null) {
+            return sprintf(__('%s: o servidor não conseguiu abrir a imagem (extensão GD do PHP).', 'propostas'), __('Logotipo', 'propostas'));
         }
+        $imagem = self::ajustar($imagem);
+        imagealphablending($imagem, false);
+        imagesavealpha($imagem, true);
+        $ok = imagepng($imagem, $novo, 9);
+        imagedestroy($imagem);
         $antigos = array_map(static fn (string $e): string => self::pasta() . '/logo.' . $e, array_values(self::TIPOS));
 
-        return $ok && self::trocarArquivo($novo, self::pasta() . '/logo.' . $extensao, $antigos)
+        return $ok && self::trocarArquivo($novo, self::pasta() . '/logo.png', $antigos)
             ? null
             : __('Não foi possível gravar o logotipo na pasta de arquivos do plugin.', 'propostas');
     }
@@ -425,9 +423,6 @@ final class Marca
 
     private static function carregarComGd(string $origem, string $tipo): ?\GdImage
     {
-        if (!function_exists('imagecreatefromstring')) {
-            return null;
-        }
         $dados = @file_get_contents($origem);
         $imagem = $dados !== false ? @imagecreatefromstring($dados) : false;
         if (!$imagem instanceof \GdImage) {

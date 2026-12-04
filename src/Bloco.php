@@ -80,7 +80,7 @@ class Bloco extends CommonDBTM
             'item'    => $this,
             'params'  => $options,
             'modelos' => $this->isNewItem() ? [] : ModeloBloco::getModelosDoBloco($this->getID()),
-            'ultima'  => $this->isNewItem() ? null : Historico::ultimaModificacao($this),
+            'ultima'  => Historico::ultimaModificacao($this),
         ]);
 
         return true;

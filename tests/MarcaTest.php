@@ -19,7 +19,17 @@ final class MarcaTest extends TestCase
             'com #'           => ['#1A2B3C', '#1a2b3c'],
             'sem #'           => ['1a2b3c', '#1a2b3c'],
             'curta'           => ['#abc', '#aabbcc'],
+            'curta maiúscula' => ['#ABC', '#aabbcc'],
+            'maiúscula sem #' => ['ABCDEF', '#abcdef'],
+            '# repetido'      => ['##abc', '#aabbcc'],
             'espaços'         => ['  #123456 ', '#123456'],
+            'espaços sem #'   => [' 1a2b3c ', '#1a2b3c'],
+            'quebras nas pontas' => ["\n#fff\n", '#ffffff'],
+            'quebra no meio'  => ["#fff\n#000", null],
+            'quebra no número' => ["#12345\n6", null],
+            'lixo depois'     => ['#fff url(x)', null],
+            'rgb()'           => ['rgb(0,0,0)', null],
+            'curta inválida'  => ['#ggg', null],
             'vazia'           => ['', null],
             'nula'            => [null, null],
             'letra inválida'  => ['#12345g', null],
@@ -40,11 +50,15 @@ final class MarcaTest extends TestCase
         self::assertSame('Copyright © 2026 Exemplo | Desenvolvido por TI', Marca::textoRodape("  Copyright © 2026 Exemplo |\n Desenvolvido   por TI  "));
         self::assertSame('', Marca::textoRodape(null));
         self::assertSame(Marca::RODAPE_MAXIMO, mb_strlen(Marca::textoRodape(str_repeat('é', 300))));
+        // O escape acontece no Twig; aqui só se garante que vira uma linha só.
+        self::assertSame('<script>alert(1)</script> x', Marca::textoRodape("<script>alert(1)</script>\n\n x"));
+        self::assertSame('', Marca::textoRodape("\xff\xfe"));
     }
 
     public function testTextoComLimiteProprio(): void
     {
         self::assertSame(Marca::PRIVACIDADE_MAXIMO, mb_strlen(Marca::textoRodape(str_repeat('á', 1500), Marca::PRIVACIDADE_MAXIMO)));
+        self::assertSame(3, mb_strlen(Marca::textoRodape('ááááá', 3)));
         self::assertSame('Linha um linha dois', Marca::textoRodape("Linha um
 
 linha   dois", Marca::PRIVACIDADE_MAXIMO));
@@ -94,6 +108,10 @@ linha   dois", Marca::PRIVACIDADE_MAXIMO));
             'laranja'       => ['#f97316'],
             'amarelo'       => ['#facc15'],
             'branco'        => ['#ffffff'],
+            'quase branco'  => ['#fefefe'],
+            'amarelo puro'  => ['#ffff00'],
+            'verde puro'    => ['#00ff00'],
+            'preto'         => ['#000000'],
             'azul padrão'   => [Marca::COR_DESTAQUE_PADRAO],
             'escuro padrão' => [Marca::COR_PRINCIPAL_PADRAO],
         ];
@@ -115,10 +133,13 @@ linha   dois", Marca::PRIVACIDADE_MAXIMO));
     {
         self::assertTrue(Marca::dimensoesAceitas([800, 800]));
         self::assertTrue(Marca::dimensoesAceitas([2000, 2000]));
+        self::assertFalse(Marca::dimensoesAceitas([2001, 2000]), 'um pixel acima do limite');
         self::assertFalse(Marca::dimensoesAceitas([5000, 5000]), '25 milhões de pixels');
         self::assertFalse(Marca::dimensoesAceitas([20000, 20000]), '400 milhões de pixels');
         self::assertFalse(Marca::dimensoesAceitas([0, 10]));
+        self::assertFalse(Marca::dimensoesAceitas([-1, -1]));
         self::assertFalse(Marca::dimensoesAceitas(false));
+        self::assertFalse(Marca::dimensoesAceitas([]));
     }
 
     public function testVagaLivre(): void
@@ -126,6 +147,9 @@ linha   dois", Marca::PRIVACIDADE_MAXIMO));
         self::assertSame(1, Marca::vagaLivre([]));
         self::assertSame(2, Marca::vagaLivre([1, 3]));
         self::assertSame(4, Marca::vagaLivre([3, 1, 2]));
+        self::assertSame(1, Marca::vagaLivre([2, 3]));
+        self::assertSame(1, Marca::vagaLivre([0, 7, 99]), 'números fora da faixa não ocupam vaga');
+        self::assertSame(Marca::DECORACAO_MAXIMO, Marca::vagaLivre(range(1, Marca::DECORACAO_MAXIMO - 1)));
         self::assertNull(Marca::vagaLivre(range(1, Marca::DECORACAO_MAXIMO)));
     }
 

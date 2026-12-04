@@ -47,7 +47,7 @@ class Modelo extends CommonDBTM
     {
         $this->fields['is_active']         = 1;
         $this->fields['is_recursive']      = 1;
-        $this->fields['validade_dias']     = 15;
+        $this->fields['validade_dias']     = Ajustes::numero('validade_padrao_dias');
         $this->fields['aviso_previo_dias'] = 60;
         $this->fields['ordem']             = 0;
         $this->fields['exibicao']          = Calculo::EXIBICAO_TOTAL;
@@ -69,6 +69,7 @@ class Modelo extends CommonDBTM
      */
     private function normalizarInput(array $input, bool $is_add): array|false
     {
+        $input = Regras::normalizarOrdem($input);
         // O nome do modelo entra no nome automático da proposta.
         if (($is_add || array_key_exists('name', $input)) && trim(is_string($input['name'] ?? null) ? $input['name'] : '') === '') {
             Session::addMessageAfterRedirect(htmlescape(__('Informe o nome do modelo.', 'propostas')), false, ERROR);
@@ -76,6 +77,13 @@ class Modelo extends CommonDBTM
         }
         if (!Proposta::conferirValidade($input)) {
             return false;
+        }
+        // Aviso prévio: campo antigo, fora da tela e da página do cliente; fica o padrão do banco (60).
+        unset($input['aviso_previo_dias']);
+        foreach (['chamado_itilcategories_id', 'chamado_groups_id'] as $campo) {
+            if (array_key_exists($campo, $input)) {
+                $input[$campo] = max(0, (int) $input[$campo]);
+            }
         }
         if (array_key_exists('exibicao', $input)) {
             $input['exibicao'] = Calculo::exibicaoValida($input['exibicao']);
@@ -102,7 +110,7 @@ class Modelo extends CommonDBTM
             'item'      => $this,
             'params'    => $options,
             'exibicoes' => self::getOpcoesExibicao(),
-            'ultima'    => $this->isNewItem() ? null : Historico::ultimaModificacao($this),
+            'ultima'    => Historico::ultimaModificacao($this),
         ]);
 
         return true;
@@ -136,7 +144,8 @@ class Modelo extends CommonDBTM
     }
 
     /**
-     * Copia validade, aviso prévio (campo antigo, fora da tela) e condições do modelo para o input de uma proposta nova.
+     * Copia validade, aviso prévio (campo antigo, fora da tela) e condições do modelo para o input de uma proposta nova. Categoria e
+     * grupo do chamado ficam no modelo: o chamado é aberto no primeiro envio e lê o modelo nessa hora.
      *
      * @param array<string, mixed> $input
      * @return array<string, mixed>
@@ -182,13 +191,15 @@ class Modelo extends CommonDBTM
             ['id' => 2, 'table' => self::getTable(), 'field' => 'id', 'name' => __('ID'), 'datatype' => 'number', 'massiveaction' => false],
             ['id' => 3, 'table' => self::getTable(), 'field' => 'is_active', 'name' => __('Active'), 'datatype' => 'bool'],
             ['id' => 4, 'table' => self::getTable(), 'field' => 'ordem', 'name' => __('Ordem', 'propostas'), 'datatype' => 'integer'],
-            ['id' => 5, 'table' => self::getTable(), 'field' => 'validade_dias', 'name' => __('Validade (dias)', 'propostas'), 'datatype' => 'integer'],
+            ['id' => 5, 'table' => self::getTable(), 'field' => 'validade_dias', 'name' => __('Validade (dias)', 'propostas'), 'datatype' => 'integer', 'min' => Calculo::VALIDADE_MINIMA, 'max' => Calculo::VALIDADE_MAXIMA],
             ['id' => 16, 'table' => self::getTable(), 'field' => 'comment', 'name' => __('Comments'), 'datatype' => 'text'],
             ['id' => 19, 'table' => self::getTable(), 'field' => 'date_mod', 'name' => __('Last update'), 'datatype' => 'datetime', 'massiveaction' => false],
             ['id' => 121, 'table' => self::getTable(), 'field' => 'date_creation', 'name' => __('Creation date'), 'datatype' => 'datetime', 'massiveaction' => false],
             ['id' => 80, 'table' => 'glpi_entities', 'field' => 'completename', 'name' => \Entity::getTypeName(1), 'datatype' => 'dropdown'],
             ['id' => 86, 'table' => self::getTable(), 'field' => 'is_recursive', 'name' => __('Child entities'), 'datatype' => 'bool'],
             ['id' => 30, 'table' => self::getTable(), 'field' => 'aviso_previo_dias', 'name' => __('Aviso prévio (dias)', 'propostas'), 'datatype' => 'integer', 'nosearch' => true, 'nodisplay' => true, 'massiveaction' => false],
+            ['id' => 33, 'table' => 'glpi_itilcategories', 'field' => 'completename', 'linkfield' => 'chamado_itilcategories_id', 'name' => __('Categoria do chamado', 'propostas'), 'datatype' => 'dropdown', 'massiveaction' => false],
+            ['id' => 34, 'table' => 'glpi_groups', 'field' => 'completename', 'linkfield' => 'chamado_groups_id', 'name' => __('Grupo técnico do chamado', 'propostas'), 'datatype' => 'dropdown', 'massiveaction' => false],
             ['id' => 31, 'table' => self::getTable(), 'field' => 'condicoes', 'name' => __('Condições comerciais', 'propostas'), 'datatype' => 'text', 'nosearch' => true, 'nodisplay' => true, 'massiveaction' => false],
             ['id' => 32, 'table' => self::getTable(), 'field' => 'exibicao', 'name' => __('Valores na página do cliente', 'propostas'), 'datatype' => 'string', 'nosearch' => true, 'nodisplay' => true, 'massiveaction' => false],
         ];
