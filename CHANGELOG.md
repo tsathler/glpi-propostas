@@ -35,6 +35,7 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 - **Acessos por IPv6:** aberturas do link vindas da mesma rede /64 do IPv6 contam como a mesma origem a cada 10 minutos, como já acontecia com o mesmo IPv4; antes, um aparelho que troca o fim do endereço criava uma linha por abertura.
 - **Busca de CNPJ:** até 10 consultas ao serviço externo por minuto em cada sessão; o mesmo CNPJ buscado de novo em até 10 minutos usa a resposta guardada, sem nova consulta.
 - **Nome e cargo em branco:** o aceite recusa nome e cargo feitos só de caracteres que parecem espaço (preenchimentos Hangul, braile em branco), que antes passavam pela conferência.
+- **Scripts da página do cliente:** a Content-Security-Policy só deixa rodar os scripts do próprio plugin (com um código novo a cada resposta), não mais qualquer script embutido na página. O botão Imprimir deixou de usar `onclick`.
 
 ## [1.14.0] - 2026-12-03
 

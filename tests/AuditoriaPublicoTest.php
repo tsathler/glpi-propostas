@@ -218,4 +218,20 @@ final class AuditoriaPublicoTest extends TestCase
             date_default_timezone_set($fuso);
         }
     }
+
+    public function testPaginaPublicaSoRodaScriptComNonce(): void
+    {
+        $raiz = __DIR__ . '/../';
+        foreach (glob($raiz . 'templates/publico/*.twig') ?: [] as $arquivo) {
+            $texto = (string) file_get_contents($arquivo);
+            preg_match_all('/<script\b[^>]*>/', $texto, $m);
+            foreach ($m[0] as $tag) {
+                self::assertStringContainsString('nonce="{{ csp_nonce }}"', $tag, basename($arquivo));
+            }
+            self::assertDoesNotMatchRegularExpression('/<[^>]*\son[a-z]+\s*=/i', $texto, basename($arquivo) . ': atributo on...=');
+        }
+        $controller = (string) file_get_contents($raiz . 'src/Controller/PublicController.php');
+        self::assertStringNotContainsString("script-src 'unsafe-inline'", $controller);
+        self::assertStringContainsString("'nonce-", $controller);
+    }
 }

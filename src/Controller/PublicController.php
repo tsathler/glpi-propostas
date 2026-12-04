@@ -295,9 +295,11 @@ final class PublicController extends AbstractController
         $response->headers->set('Referrer-Policy', 'no-referrer');
         $response->headers->set('X-Frame-Options', 'DENY');
         $response->headers->set('X-Content-Type-Options', 'nosniff');
-        $response->headers->set('Content-Security-Policy', "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
+        // Só rodam os scripts do template (com o nonce desta resposta), não um injetado no conteúdo.
+        $nonce = base64_encode(random_bytes(16));
+        $response->headers->set('Content-Security-Policy', "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; script-src 'nonce-$nonce'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
 
         // Logotipo e cores da configuração, em todas as páginas públicas (proposta e avisos).
-        return $this->render($template, $parametros + ['marca' => Marca::dadosPublicos()], $response);
+        return $this->render($template, $parametros + ['marca' => Marca::dadosPublicos(), 'csp_nonce' => $nonce], $response);
     }
 }
