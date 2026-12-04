@@ -19,6 +19,39 @@ final class Cnpj
     private const PESOS_DV1 = [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
     private const PESOS_DV2 = [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
 
+    /** Consultas ao serviço externo por usuário em 60 segundos. */
+    public const CONSULTAS_POR_MINUTO = 10;
+
+    /** Por quanto tempo uma resposta certa é reaproveitada. */
+    public const CACHE_SEGUNDOS = 600;
+
+    /**
+     * Momentos (timestamps) das consultas dos últimos 60 segundos; o resto é descartado.
+     *
+     * @param array<mixed> $momentos
+     * @return list<int>
+     */
+    public static function consultasRecentes(array $momentos, int $agora): array
+    {
+        return array_values(array_filter($momentos, static fn ($m): bool => is_int($m) && $m >= $agora - 60));
+    }
+
+    /**
+     * Resposta guardada para o CNPJ, se tem menos de CACHE_SEGUNDOS.
+     *
+     * @param array<mixed> $cache
+     * @return array<string, mixed>|null
+     */
+    public static function doCache(array $cache, string $cnpj, int $agora): ?array
+    {
+        $item = $cache[$cnpj] ?? null;
+        if (!is_array($item) || !is_int($item['em'] ?? null) || !is_array($item['resposta'] ?? null)) {
+            return null;
+        }
+
+        return $agora - $item['em'] < self::CACHE_SEGUNDOS ? $item['resposta'] : null;
+    }
+
     /**
      * Só letras e números, em maiúsculas (ex.: "12.abc.345/01de-35" -> "12ABC34501DE35").
      */

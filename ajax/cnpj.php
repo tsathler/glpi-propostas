@@ -6,6 +6,7 @@
  * A consulta é feita pelo servidor do GLPI (com o proxy configurado no GLPI, se houver), com
  * limite de 5 segundos. Provedor padrão: BrasilAPI. A URL é configurável em
  * Configuração > Plug-ins > Propostas e usa {cnpj} no lugar do número. Envia só o CNPJ.
+ * Até 10 consultas por minuto em cada sessão; a resposta certa é reaproveitada por 10 minutos.
  *
  * Resposta JSON: {ok: true, cnpj, razao_social, nome_fantasia, situacao, ativa} ou {ok: false, erro}.
  *
@@ -37,6 +38,20 @@ if (!Cnpj::validar($cnpj)) {
     return;
 }
 
+// shortcut: limite e cache por sessão; um novo login recomeça a contagem. Trocar por cache do GLPI se houver abuso.
+$guardada = Cnpj::doCache($_SESSION['propostas_cnpj_cache'] ?? [], $cnpj, time());
+if ($guardada !== null) {
+    $responder($guardada);
+    return;
+}
+$recentes = Cnpj::consultasRecentes($_SESSION['propostas_cnpj_consultas'] ?? [], time());
+if (count($recentes) >= Cnpj::CONSULTAS_POR_MINUTO) {
+    $responder(['ok' => false, 'erro' => __('Muitas consultas seguidas. Aguarde um minuto.', 'propostas')]);
+    return;
+}
+$recentes[] = time();
+$_SESSION['propostas_cnpj_consultas'] = $recentes;
+
 $url = str_replace('{cnpj}', rawurlencode($cnpj), (string) $config['cnpj_consulta_url']);
 
 try {
@@ -67,11 +82,17 @@ if ($status !== 200 || !is_array($dados)) {
 
 // Nomes de campo da BrasilAPI e da Minha Receita (mesmo formato).
 $situacao = (string) ($dados['descricao_situacao_cadastral'] ?? $dados['situacao_cadastral'] ?? '');
-$responder([
+$encontrado = [
     'ok'            => true,
     'cnpj'          => Cnpj::formatar($cnpj),
     'razao_social'  => (string) ($dados['razao_social'] ?? ''),
     'nome_fantasia' => (string) ($dados['nome_fantasia'] ?? ''),
     'situacao'      => $situacao,
     'ativa'         => strtoupper($situacao) === 'ATIVA',
-]);
+];
+// Só os ainda válidos, para a sessão não crescer.
+$cache = (array) ($_SESSION['propostas_cnpj_cache'] ?? []);
+$cache = array_filter($cache, static fn ($chave): bool => Cnpj::doCache($cache, (string) $chave, time()) !== null, ARRAY_FILTER_USE_KEY);
+$cache[$cnpj] = ['em' => time(), 'resposta' => $encontrado];
+$_SESSION['propostas_cnpj_cache'] = $cache;
+$responder($encontrado);

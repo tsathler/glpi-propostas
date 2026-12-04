@@ -70,4 +70,17 @@ final class CnpjTest extends TestCase
         self::assertSame('35', Cnpj::digitos('12ABC34501DE'));
         self::assertSame('81', Cnpj::digitos('112223330001'));
     }
+
+    public function testConsultasRecentesGuardaSoOUltimoMinuto(): void
+    {
+        self::assertSame([160], Cnpj::consultasRecentes([100, 159, 160, 'x'], 220));
+    }
+
+    public function testCacheValeDezMinutos(): void
+    {
+        $cache = ['123' => ['em' => 1000, 'resposta' => ['ok' => true]]];
+        self::assertSame(['ok' => true], Cnpj::doCache($cache, '123', 1599));
+        self::assertNull(Cnpj::doCache($cache, '123', 1600));
+        self::assertNull(Cnpj::doCache($cache, '456', 1001));
+    }
 }
