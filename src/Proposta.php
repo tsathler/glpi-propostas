@@ -52,11 +52,11 @@ class Proposta extends CommonDBTM
         ];
         $values[Visibilidade::EQUIPE] = [
             'short' => __('Ler da equipe', 'propostas'),
-            'long'  => __('Ler e agir nas propostas dos consultores das equipes em que é Responsável', 'propostas'),
+            'long'  => __('Ler as propostas dos consultores das equipes em que é Responsável (alterar depende dos outros direitos)', 'propostas'),
         ];
         $values[Visibilidade::TODAS] = [
             'short' => __('Ler todas', 'propostas'),
-            'long'  => __('Ler e agir em todas as propostas das entidades do perfil', 'propostas'),
+            'long'  => __('Ler todas as propostas das entidades do perfil (alterar depende dos outros direitos)', 'propostas'),
         ];
 
         return $values;
@@ -283,9 +283,6 @@ class Proposta extends CommonDBTM
             Session::addMessageAfterRedirect(htmlescape(__('Você não está em nenhuma equipe de consultores e não pode criar propostas. Procure o administrador do GLPI.', 'propostas')), false, ERROR);
             return false;
         }
-        if (!self::conferirValidade($input)) {
-            return false;
-        }
         if ((int) ($input['users_id_consultor'] ?? 0) <= 0) {
             $input['users_id_consultor'] = Equipe::usuarioAtual();
         }
@@ -316,6 +313,10 @@ class Proposta extends CommonDBTM
                 return false;
             }
             $input = $modelo->aplicarNoInput($input);
+        }
+        // Depois do modelo: a validade que vale é a dele (um modelo antigo pode ter passado do máximo).
+        if (!self::conferirValidade($input)) {
+            return false;
         }
         if (array_key_exists('exibicao', $input)) {
             $input['exibicao'] = Calculo::exibicaoValida($input['exibicao']);
@@ -610,7 +611,10 @@ class Proposta extends CommonDBTM
                 Equipe::usuarioEmEquipe($users_id),
                 ($direitos & Visibilidade::EQUIPE) !== 0 ? Equipe::membrosGeridos($usuario) : []
             )) {
-                Session::addMessageAfterRedirect(htmlescape(__('Você não pode pôr este usuário como consultor: escolha você mesmo ou um consultor de uma equipe que você gere (o consultor precisa estar numa equipe).', 'propostas')), false, ERROR);
+                $erro = ($direitos & Visibilidade::TODAS) !== 0
+                    ? __('Você não pode pôr este usuário como consultor: ele precisa estar numa equipe de consultores.', 'propostas')
+                    : __('Você não pode pôr este usuário como consultor: escolha você mesmo ou um consultor de uma equipe que você gere (o consultor precisa estar numa equipe).', 'propostas');
+                Session::addMessageAfterRedirect(htmlescape($erro), false, ERROR);
                 return false;
             }
         }
@@ -736,6 +740,24 @@ class Proposta extends CommonDBTM
         asort($opcoes, SORT_NATURAL | SORT_FLAG_CASE);
 
         return $opcoes;
+    }
+
+    /**
+     * Ação em massa "Consultor": o menu lista só quem este usuário pode pôr (o mesmo do formulário),
+     * em vez de todos os usuários. Cada proposta ainda passa por podeAtribuir ao gravar.
+     */
+    public function getValueToSelect($field_id_or_search_options, $name = '', $values = '', $options = [])
+    {
+        if (
+            $name === 'users_id_consultor'
+            && is_array($field_id_or_search_options)
+            && ($field_id_or_search_options['linkfield'] ?? '') === 'users_id_consultor'
+            && ($opcoes = $this->opcoesConsultor()) !== null
+        ) {
+            return \Dropdown::showFromArray($name, $opcoes, ['display' => false, 'display_emptychoice' => true]);
+        }
+
+        return parent::getValueToSelect($field_id_or_search_options, $name, $values, $options);
     }
 
     public function getModelo(): ?Modelo
@@ -864,7 +886,7 @@ class Proposta extends CommonDBTM
                 continue;
             }
             foreach ($devidos as $evento) {
-                // Sob a trava: se a proposta foi aceita, recusada ou já avisada nesse meio tempo, não avisa.
+                // Sob a trava: se a proposta saiu do em aberto (aceita, cancelada, expirada) ou já foi avisada nesse meio tempo, não avisa.
                 $enviados += $proposta->comTrava(function () use ($proposta, $evento, $campos, $agora, $task): int {
                     if (!Regras::emAberto((string) $proposta->fields['status']) || !empty($proposta->fields[$campos[$evento]])) {
                         return 0;
@@ -1165,12 +1187,12 @@ class Proposta extends CommonDBTM
                 (int) $this->fields['versao']
             ));
         }
-        if ($ok && $foi_enviada) {
-            $this->fecharChamado(sprintf(
-                '<p>Proposta nº %s (versão %d) cancelada.</p>',
-                htmlescape($this->getNumero()),
-                (int) $this->fields['versao']
-            ));
+        if ($ok && $foi_enviada && !$this->fecharChamado(sprintf(
+            '<p>Proposta nº %s (versão %d) cancelada.</p>',
+            htmlescape($this->getNumero()),
+            (int) $this->fields['versao']
+        ))) {
+            Session::addMessageAfterRedirect(htmlescape(__('A proposta foi cancelada, mas o chamado vinculado não pôde ser fechado. Feche-o à mão.', 'propostas')), false, WARNING);
         }
 
         return $ok;
@@ -1558,15 +1580,18 @@ class Proposta extends CommonDBTM
 
     /**
      * Fecha o chamado vinculado (aceite e expiração): registra a solução e fecha, sem notificação do
-     * chamado. Falha não quebra o aceite nem a expiração: fica no log do plugin.
+     * chamado. Falha não quebra o aceite nem a expiração: fica no log do plugin e num acompanhamento
+     * privado no chamado, para alguém fechar à mão.
+     *
+     * @return bool false quando o chamado ficou aberto
      */
-    private function fecharChamado(string $solucao): void
+    private function fecharChamado(string $solucao): bool
     {
         $tickets_id = (int) $this->fields['tickets_id'];
         $ticket = new \Ticket();
         if ($tickets_id <= 0 || !$ticket->getFromDB($tickets_id)
             || in_array((int) $ticket->fields['status'], $ticket->getClosedStatusArray(), false)) {
-            return;
+            return true;
         }
 
         // O aceite chega pela página pública, sem usuário logado: sem o direito de atualizar chamados,
@@ -1591,6 +1616,7 @@ class Proposta extends CommonDBTM
             }
         };
 
+        $fechado = false;
         try {
             if (method_exists(Session::class, 'callAsSystem')) {
                 Session::callAsSystem($fechar);
@@ -1598,12 +1624,19 @@ class Proposta extends CommonDBTM
                 $fechar();
             }
             $ticket->getFromDB($tickets_id);
-            if ((int) $ticket->fields['status'] !== \CommonITILObject::CLOSED) {
+            $fechado = (int) $ticket->fields['status'] === \CommonITILObject::CLOSED;
+            if (!$fechado) {
                 \Toolbox::logInFile('propostas', sprintf("Chamado %d da proposta %d não foi fechado (status %d).\n", $tickets_id, $this->getID(), (int) $ticket->fields['status']));
             }
         } catch (\Throwable $e) {
             \Toolbox::logInFile('propostas', sprintf("Fechamento do chamado %d falhou: %s\n", $tickets_id, $e->getMessage()));
         }
+        if (!$fechado) {
+            // Em geral é regra do chamado (campo obrigatório, como técnico ou localização).
+            $this->adicionarAcompanhamento('<p><strong>O chamado não foi fechado automaticamente.</strong> O GLPI recusou o fechamento (confira os campos obrigatórios). Feche-o à mão.</p>');
+        }
+
+        return $fechado;
     }
 
     /**

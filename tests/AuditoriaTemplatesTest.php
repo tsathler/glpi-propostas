@@ -261,4 +261,32 @@ final class AuditoriaTemplatesTest extends TestCase
         self::assertStringContainsString('.then(', $script);
         self::assertStringContainsString("__('Link selecionado: use Ctrl+C', 'propostas')", $script);
     }
+
+    /** O campo de validade tem o mesmo máximo que o servidor confere (Calculo::VALIDADE_MAXIMA). */
+    public function testValidadeTemNaTelaOMaximoDoServidor(): void
+    {
+        // Texto do template, com a barra dobrada que a string do Twig pede.
+        $esperado = <<<'TWIG'
+            max: constant('GlpiPlugin\\Propostas\\Calculo::VALIDADE_MAXIMA')
+            TWIG;
+        foreach (['proposta.form.html.twig', 'modelo.form.html.twig'] as $arquivo) {
+            preg_match("/numberField\('validade_dias'.*/", self::ler($arquivo), $m);
+            self::assertNotEmpty($m, $arquivo);
+            self::assertStringContainsString($esperado, $m[0], $arquivo);
+        }
+    }
+
+    /** O servidor só aceita bloco visível na entidade do modelo: o menu não lista os das entidades filhas. */
+    public function testMenuDeBlocosDoModeloNaoListaEntidadesFilhas(): void
+    {
+        self::assertStringNotContainsString('entity_sons', self::ler('modelobloco.list.html.twig'));
+    }
+
+    /** A ordem do bloco no modelo pode mudar na própria lista (o servidor aceita só a ordem). */
+    public function testOrdemDoBlocoNoModeloEditavelNaLista(): void
+    {
+        $texto = self::ler('modelobloco.list.html.twig');
+        self::assertMatchesRegularExpression('/name="ordem" form="\{\{ form_id \}\}"/', $texto);
+        self::assertStringContainsString('<button type="submit" name="update"', $texto);
+    }
 }

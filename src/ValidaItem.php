@@ -105,7 +105,7 @@ trait ValidaItem
         }
 
         $erros = [];
-        if ($is_add && trim((string) ($input['name'] ?? '')) === '') {
+        if (($is_add || array_key_exists('name', $input)) && trim(is_string($input['name'] ?? null) ? $input['name'] : '') === '') {
             $erros[] = __('Informe a descrição do item.', 'propostas');
         }
         if (isset($input['tipo']) && (!is_string($input['tipo']) || !array_key_exists($input['tipo'], self::getTipos()))) {

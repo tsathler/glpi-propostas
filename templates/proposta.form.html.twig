@@ -423,7 +423,7 @@
    {% if item.isNewItem() %}
       {{ fields.htmlField('', __('Vêm do modelo escolhido. Depois de criar a proposta, dá para ajustar as duas enquanto ela é rascunho.', 'propostas'), __('Validade e condições', 'propostas')) }}
    {% else %}
-      {{ fields.numberField('validade_dias', item.fields['validade_dias'], __('Validade (dias)', 'propostas'), travado|merge({min: 1})) }}
+      {{ fields.numberField('validade_dias', item.fields['validade_dias'], __('Validade (dias)', 'propostas'), travado|merge({min: 1, max: constant('GlpiPlugin\\Propostas\\Calculo::VALIDADE_MAXIMA')})) }}
    {% endif %}
 
    {# Na criação, vem do modelo. Depois, pode ser ajustada enquanto a proposta é rascunho. #}

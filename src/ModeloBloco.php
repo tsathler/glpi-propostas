@@ -99,10 +99,11 @@ class ModeloBloco extends CommonDBChild
         $modelo = new Modelo();
         if (
             !$bloco->getFromDB((int) $input['plugin_propostas_blocos_id'])
+            || empty($bloco->fields['is_active'])
             || !$modelo->getFromDB((int) ($input[self::$items_id] ?? 0))
             || !Proposta::visivelNaEntidade($bloco, (int) $modelo->fields['entities_id'])
         ) {
-            Session::addMessageAfterRedirect(htmlescape(__('Bloco de texto inválido para a entidade do modelo.', 'propostas')), false, ERROR);
+            Session::addMessageAfterRedirect(htmlescape(__('Bloco de texto inválido, inativo ou de fora da entidade do modelo.', 'propostas')), false, ERROR);
             return false;
         }
         if (countElementsInTable(self::getTable(), [

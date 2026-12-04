@@ -12,7 +12,7 @@
       </div>
    {% endif %}
    {{ fields.numberField('ordem', item.fields['ordem'], __('Ordem na lista', 'propostas'), {min: 0}) }}
-   {{ fields.numberField('validade_dias', item.fields['validade_dias'], __('Validade padrão (dias)', 'propostas'), {min: 1}) }}
+   {{ fields.numberField('validade_dias', item.fields['validade_dias'], __('Validade padrão (dias)', 'propostas'), {min: 1, max: constant('GlpiPlugin\\Propostas\\Calculo::VALIDADE_MAXIMA')}) }}
    {{ fields.dropdownArrayField('exibicao', item.fields['exibicao'], exibicoes, __('Valores na página do cliente', 'propostas'), {
       helper: __('Preço por unidade: para valores cobrados por pessoa ou por unidade (ex.: por participante ativo por mês). Mostra cada preço, com o valor de antes quando há desconto, e não soma totais.', 'propostas')
    }) }}

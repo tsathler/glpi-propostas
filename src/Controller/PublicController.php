@@ -37,9 +37,15 @@ final class PublicController extends AbstractController
     /** Envios (aceite + dúvida) permitidos por IP (ou rede /64 do IPv6) a cada hora. */
     private const LIMITE_POR_HORA = 20;
 
+    /**
+     * Pedidos de apoio da página (/csrf e /visto) por IP a cada hora. Cada abertura gasta dois; a folga
+     * é para muita gente atrás do mesmo IP (empresa). Contador separado do de envios.
+     */
+    private const LIMITE_APOIO_POR_HORA = 300;
+
     private const TABELA_TENTATIVAS = 'glpi_plugin_propostas_tentativas';
 
-    /** Linha gravada por verificarLimite() nesta requisição. */
+    /** Linha gravada por estourouLimite() nesta requisição. */
     private int $tentativa_id = 0;
 
     #[Route('/p/{token}', name: 'proposta_publica', requirements: ['token' => self::TOKEN], methods: ['GET'])]
@@ -108,10 +114,18 @@ final class PublicController extends AbstractController
      */
     #[Route('/p/{token}/csrf', name: 'proposta_csrf', requirements: ['token' => self::TOKEN])]
     #[SecurityStrategy(Firewall::STRATEGY_NO_CHECK)]
-    public function csrf(string $token): Response
+    public function csrf(Request $request, string $token): Response
     {
-        if (Proposta::buscarPorToken($token) === null) {
+        $proposta = Proposta::buscarPorToken($token);
+        if ($proposta === null) {
             return new JsonResponse(null, Response::HTTP_NOT_FOUND);
+        }
+        // Link vencido não tem formulário para enviar (a página aceita não pede token).
+        if ($proposta->isLinkExpirado()) {
+            return new JsonResponse(null, Response::HTTP_GONE);
+        }
+        if ($this->estourouLimite($request, 'apoio|', self::LIMITE_APOIO_POR_HORA)) {
+            return new JsonResponse(null, Response::HTTP_TOO_MANY_REQUESTS);
         }
 
         return new JsonResponse(['token' => \Session::getNewCSRFToken()], Response::HTTP_OK, ['Cache-Control' => 'no-store, private']);
@@ -129,6 +143,9 @@ final class PublicController extends AbstractController
         $proposta = Proposta::buscarPorToken($token);
         if (!$request->isMethod(Request::METHOD_POST) || $proposta === null || $proposta->isLinkExpirado()) {
             return new Response(status: Response::HTTP_NOT_FOUND);
+        }
+        if ($this->estourouLimite($request, 'apoio|', self::LIMITE_APOIO_POR_HORA)) {
+            return new Response(status: Response::HTTP_TOO_MANY_REQUESTS);
         }
         $user_agent = (string) $request->headers->get('User-Agent', '');
         if (!Acesso::ehRobo($user_agent)) {
@@ -212,13 +229,30 @@ final class PublicController extends AbstractController
     }
 
     /**
-     * Conta os envios do IP na última hora numa tabela própria (o IP fica só em hash).
+     * Envios (aceite e dúvida) do IP na última hora: passou do limite, a página de "muitas tentativas".
      */
     private function verificarLimite(Request $request): ?Response
     {
+        if (!$this->estourouLimite($request, '', self::LIMITE_POR_HORA)) {
+            return null;
+        }
+
+        return $this->pagina('@propostas/publico/indisponivel.html.twig', [
+            'tipo'     => 'limite',
+            'titulo'   => 'Muitas tentativas',
+            'mensagem' => 'Recebemos muitos envios a partir desta conexão. Aguarde alguns minutos e tente de novo, ou fale com o seu consultor.',
+        ], Response::HTTP_TOO_MANY_REQUESTS);
+    }
+
+    /**
+     * Conta o pedido do IP na última hora numa tabela própria (o IP fica só em hash). O grupo entra no
+     * hash e separa os contadores na mesma tabela ('' = envios, como sempre foi).
+     */
+    private function estourouLimite(Request $request, string $grupo, int $maximo): bool
+    {
         global $DB;
 
-        $ip_hash = hash_hmac('sha256', Origem::deIp((string) $request->getClientIp()), (string) (new \GLPIKey())->get());
+        $ip_hash = hash_hmac('sha256', $grupo . Origem::deIp((string) $request->getClientIp()), (string) (new \GLPIKey())->get());
         $agora   = new \DateTimeImmutable();
         $limite  = $agora->modify('-1 hour')->format('Y-m-d H:i:s');
 
@@ -230,16 +264,13 @@ final class PublicController extends AbstractController
             'ip_hash'       => $ip_hash,
             'date_creation' => ['>=', $limite],
         ]);
-        if ($envios > self::LIMITE_POR_HORA) {
+        if ($envios > $maximo) {
             $this->desfazerTentativa();
-            return $this->pagina('@propostas/publico/indisponivel.html.twig', [
-                'tipo'     => 'limite',
-                'titulo'   => 'Muitas tentativas',
-                'mensagem' => 'Recebemos muitos envios a partir desta conexão. Aguarde alguns minutos e tente de novo, ou fale com o seu consultor.',
-            ], Response::HTTP_TOO_MANY_REQUESTS);
+
+            return true;
         }
 
-        return null;
+        return false;
     }
 
     /**

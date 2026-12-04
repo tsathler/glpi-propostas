@@ -142,7 +142,7 @@ class NotificationTargetProposta extends NotificationTarget
     }
 
     /**
-     * Cria modelo, tradução, as 3 notificações e o destinatário "Consultor".
+     * Cria modelo, tradução, as notificações de cada evento (getEvents) e o destinatário "Consultor".
      * Só cria o que ainda não existir (seguro para reinstalar).
      */
     public static function instalar(): void
