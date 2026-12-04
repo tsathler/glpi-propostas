@@ -367,6 +367,33 @@ final class Calculo
     }
 
     /**
+     * Quantidade, valor e desconto digitados na tentativa de criação que falhou, por id do item do modelo,
+     * para a tela voltar com eles. Só chaves inteiras positivas e valores simples, em texto.
+     *
+     * @param array<string, mixed> $input
+     * @return array{quantidades: array<int, string>, valores: array<int, string>, descontos: array<int, string>}
+     */
+    public static function digitadosDaTentativa(array $input): array
+    {
+        $ler = static function (mixed $lista): array {
+            $saida = [];
+            foreach (is_array($lista) ? $lista : [] as $id => $valor) {
+                if (is_scalar($valor) && preg_match('/^[1-9]\d*$/', (string) $id) === 1) {
+                    $saida[(int) $id] = (string) $valor;
+                }
+            }
+
+            return $saida;
+        };
+
+        return [
+            'quantidades' => $ler($input['_modelo_quantidades'] ?? null),
+            'valores'     => $ler($input['_modelo_valores'] ?? null),
+            'descontos'   => $ler($input['_modelo_descontos'] ?? null),
+        ];
+    }
+
+    /**
      * Itens do modelo como vão para a proposta: o valor e o desconto (%) digitados para cada item
      * (quando válidos) substituem os do modelo; vazio ou inválido mantém o do modelo. Cada item sai
      * com a regra de preço e o preço do modelo (valor_modelo, o valor travado ou o piso); '_ajustado'

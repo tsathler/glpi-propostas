@@ -657,6 +657,8 @@ class Proposta extends CommonDBTM
             'pode_cancelar' => $pode_editar && $this->podeCancelar(),
             'pode_duplicar' => !$this->isNewItem() && Session::haveRight(self::$rightname, CREATE) && self::podeCriarAgora(),
             'modelo'        => $this->getModelo(),
+            // Criação que falhou: o GLPI devolve a tentativa em $this->input; os valores digitados voltam ao quadro.
+            'digitados'     => Calculo::digitadosDaTentativa($this->isNewItem() && is_array($this->input) ? $this->input : []),
             'cnpj_consulta' => (bool) (\Config::getConfigurationValue('plugin:propostas', 'cnpj_consulta_ativa') ?? false),
             'cnpj_url'      => \Plugin::getWebDir('propostas') . '/ajax/cnpj.php',
             'consultores'   => $this->opcoesConsultor(),

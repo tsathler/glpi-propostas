@@ -190,6 +190,19 @@ final class AuditoriaTemplatesTest extends TestCase
         self::assertStringContainsString('const url = "\/a\"b<\/script>";', $html);
     }
 
+    /** Valores digitados na criação recusada voltam num atributo escapado, nunca como HTML ou JS cru. */
+    public function testDigitadosVoltamEscapadosNoAtributo(): void
+    {
+        $item = self::item(['entities_id' => 0, 'empresa_cnpj' => '', 'empresa_razao_social' => '', 'comment' => ''], true);
+        $html = self::twig()->render('proposta.form.html.twig', [
+            'item' => $item, 'editavel' => true, 'modelo_url' => '/a', 'exibicoes' => [], 'consultor_fixo' => true,
+            'consultor_nome' => 'x', 'consultor_id' => 1,
+            'digitados' => ['quantidades' => [], 'valores' => [3 => '"><img src=x onerror=alert(1)>'], 'descontos' => []],
+        ]);
+        self::semTagInjetada($html);
+        self::assertStringContainsString('data-digitados="{&quot;quantidades&quot;:[],&quot;valores&quot;:{&quot;3&quot;:&quot;\&quot;&gt;&lt;img', $html);
+    }
+
     /** Todo |raw do plugin recebe só json_encode de texto traduzido ou da URL montada no servidor. */
     public function testRawSoComJsonEncodeDeValoresDoServidor(): void
     {

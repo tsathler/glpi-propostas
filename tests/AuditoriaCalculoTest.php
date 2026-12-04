@@ -634,4 +634,13 @@ final class AuditoriaCalculoTest extends TestCase
         self::assertSame('M', Calculo::nomeAutomatico('M', ''));
         self::assertSame(255, mb_strlen(Calculo::nomeAutomatico(str_repeat('é', 300), 'x')));
     }
+
+    public function testDigitadosDaTentativaGuardaSoChavesEValoresValidos(): void
+    {
+        self::assertSame(
+            ['quantidades' => [], 'valores' => [3 => '10.5'], 'descontos' => []],
+            Calculo::digitadosDaTentativa(['_modelo_valores' => ['3' => '10.5', 'x' => '1', '4' => ['9']], '_modelo_descontos' => 'lixo'])
+        );
+        self::assertSame(['quantidades' => [], 'valores' => [], 'descontos' => []], Calculo::digitadosDaTentativa([]));
+    }
 }

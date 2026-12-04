@@ -20,7 +20,7 @@
 
    {# Modelo: escolhido só na criação; depois fica só a informação de origem. #}
    {% if item.isNewItem() %}
-      {{ fields.dropdownField('GlpiPlugin\\Propostas\\Modelo', 'plugin_propostas_modelos_id', 0, __('Modelo de proposta', 'propostas'), {
+      {{ fields.dropdownField('GlpiPlugin\\Propostas\\Modelo', 'plugin_propostas_modelos_id', item.fields['plugin_propostas_modelos_id'] ?? 0, __('Modelo de proposta', 'propostas'), {
          condition: {'is_active': 1},
          entity: item.fields['entities_id'],
          required: true,
@@ -40,7 +40,8 @@
                   <th scope="col" class="col-final">{{ __('Valor final', 'propostas') }}</th>
                </tr>
             </thead>
-            <tbody id="propostas-modelo-itens"></tbody>
+            {# Valores da tentativa que falhou, escapados no atributo (vêm do usuário). #}
+            <tbody id="propostas-modelo-itens" data-digitados="{{ digitados|json_encode }}"></tbody>
             <tfoot>
                <tr>
                   <td colspan="4"></td>
@@ -96,6 +97,8 @@
       <script>
          (function () {
             const url = {{ modelo_url|json_encode|raw }};
+            // Valores da tentativa que falhou (criação recusada): só para o primeiro carregamento.
+            let digitados = JSON.parse(document.getElementById('propostas-modelo-itens').dataset.digitados);
             const caixa = document.getElementById('propostas-modelo-campos');
             const lista = document.getElementById('propostas-modelo-itens');
             const economia = document.getElementById('propostas-economia');
@@ -241,13 +244,13 @@
                const quantidade = document.createElement('td');
                quantidade.className = 'col-qtd';
                quantidade.append(campoNumero('propostas-campo-qtd', '_modelo_quantidades[' + item.id + ']',
-                  String(Number(item.quantidade) || 1), textos.quantidade + ' ' + item.nome, '', ''));
+                  digitados.quantidades[item.id] ?? String(Number(item.quantidade) || 1), textos.quantidade + ' ' + item.nome, '', ''));
                quantidade.querySelector('input').min = '0.01';
 
                const valor = document.createElement('td');
                valor.className = 'col-valor';
                valor.append(campoNumero('propostas-campo-valor', '_modelo_valores[' + item.id + ']',
-                  valorDoCampo(item.valor), item.nome, 'R$', ''));
+                  digitados.valores[item.id] ?? valorDoCampo(item.valor), item.nome, 'R$', ''));
                // Regra de preço do modelo (o servidor confere de novo): travado não muda; mínimo só sobe.
                const campoValor = valor.querySelector('input');
                const nota = document.createElement('div');
@@ -270,7 +273,7 @@
                const desconto = document.createElement('td');
                desconto.className = 'col-desconto';
                desconto.append(campoNumero('propostas-campo-desconto', '_modelo_descontos[' + item.id + ']',
-                  String(Number(item.desconto) || 0), textos.desconto + ' ' + item.nome, '', '%'));
+                  digitados.descontos[item.id] ?? String(Number(item.desconto) || 0), textos.desconto + ' ' + item.nome, '', '%'));
 
                const final = document.createElement('td');
                final.className = 'col-final';
@@ -294,6 +297,7 @@
                   if (meu !== pedido) { return; }
                   if (!dados.ok) { msg.textContent = dados.erro || textos.erro; return; }
                   dados.itens.forEach(function (item) { lista.append(linha(item)); });
+                  digitados = {quantidades: {}, valores: {}, descontos: {}};
                   if (dados.itens.length === 0) { msg.textContent = textos.vazio; }
                   atualizar();
                } catch (e) {
@@ -305,6 +309,12 @@
             $(document).on('change', 'select[name="plugin_propostas_modelos_id"]', function () {
                carregar(this.value);
             });
+
+            // Tela de volta de uma criação recusada: o modelo já vem escolhido.
+            const escolhido = document.querySelector('select[name="plugin_propostas_modelos_id"]');
+            if (escolhido && escolhido.value && escolhido.value !== '0') {
+               carregar(escolhido.value);
+            }
          })();
       </script>
    {% elseif modelo %}
