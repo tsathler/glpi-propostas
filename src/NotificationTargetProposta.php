@@ -151,14 +151,8 @@ class NotificationTargetProposta extends NotificationTarget
 
         // Só na primeira instalação: reinstalar (--force) não recria notificação apagada nem
         // duplica o modelo renomeado pelo administrador.
-        $marca = \Config::getConfigurationValues('plugin:propostas', ['instalado_notificacoes', 'instalado_notificacoes_equipes', 'instalado_notificacoes_lembretes']);
+        $marca = \Config::getConfigurationValues('plugin:propostas', ['instalado_notificacoes']);
         if (!empty($marca['instalado_notificacoes'])) {
-            if (empty($marca['instalado_notificacoes_equipes'])) {
-                self::instalarEquipes();
-            }
-            if (empty($marca['instalado_notificacoes_lembretes'])) {
-                self::instalarLembretes();
-            }
             return;
         }
         $itemtype = Proposta::class;
@@ -195,10 +189,8 @@ class NotificationTargetProposta extends NotificationTarget
         foreach (self::NOMES as $evento => $nome) {
             self::criarNotificacao($evento, $nome, (int) $templates_id);
         }
-        // Notificações que já existiam (atualização de versão sem marcador) recebem o Gestor também.
-        // Marcadores só depois de tudo criado.
-        self::instalarEquipes();
-        \Config::setConfigurationValues('plugin:propostas', ['instalado_notificacoes' => '1', 'instalado_notificacoes_equipes' => '1', 'instalado_notificacoes_lembretes' => '1']);
+        // Marcador só depois de tudo criado.
+        \Config::setConfigurationValues('plugin:propostas', ['instalado_notificacoes' => '1']);
     }
 
     /** Nomes das notificações criadas na instalação (um por evento). */
@@ -247,63 +239,6 @@ class NotificationTargetProposta extends NotificationTarget
                 'items_id'         => $alvo,
             ]);
         }
-    }
-
-    /**
-     * Atualização para as equipes, uma vez só: a notificação "expirada" e o destinatário
-     * Gestor nas notificações do plugin que já existem. Não recria o que foi apagado.
-     */
-    private static function instalarEquipes(): void
-    {
-        global $DB;
-
-        $itemtype = Proposta::class;
-
-        self::criarNotificacao('expirada', self::NOMES['expirada'], self::modeloExistente());
-
-        foreach ($DB->request(['SELECT' => ['id'], 'FROM' => Notification::getTable(), 'WHERE' => ['itemtype' => $itemtype]]) as $row) {
-            $ja_tem = countElementsInTable('glpi_notificationtargets', [
-                'notifications_id' => $row['id'],
-                'type'             => Notification::USER_TYPE,
-                'items_id'         => self::GESTOR,
-            ]) > 0;
-            if (!$ja_tem) {
-                $DB->insert('glpi_notificationtargets', [
-                    'notifications_id' => $row['id'],
-                    'type'             => Notification::USER_TYPE,
-                    'items_id'         => self::GESTOR,
-                ]);
-            }
-        }
-        \Config::setConfigurationValues('plugin:propostas', ['instalado_notificacoes_equipes' => '1']);
-    }
-
-    /**
-     * Atualização para a 1.10.0, uma vez só: as notificações dos lembretes, com o modelo do plugin.
-     * Não recria o que foi apagado.
-     */
-    private static function instalarLembretes(): void
-    {
-        foreach (['nao_vista', 'vencendo'] as $evento) {
-            self::criarNotificacao($evento, self::NOMES[$evento], self::modeloExistente());
-        }
-        \Config::setConfigurationValues('plugin:propostas', ['instalado_notificacoes_lembretes' => '1']);
-    }
-
-    /** Primeiro modelo de notificação do plugin (o administrador pode tê-lo renomeado). */
-    private static function modeloExistente(): int
-    {
-        global $DB;
-
-        $modelo = $DB->request([
-            'SELECT' => ['id'],
-            'FROM'   => NotificationTemplate::getTable(),
-            'WHERE'  => ['itemtype' => Proposta::class],
-            'ORDER'  => 'id',
-            'LIMIT'  => 1,
-        ])->current();
-
-        return (int) ($modelo['id'] ?? 0);
     }
 
     public static function desinstalar(): void

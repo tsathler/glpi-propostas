@@ -13,7 +13,7 @@
             <thead>
                <tr>
                   <th rowspan="2" class="align-bottom">{{ coluna }}</th>
-                  <th colspan="5" class="text-center border-start">{{ __('Conversão (enviadas no período)', 'propostas') }}</th>
+                  <th colspan="6" class="text-center border-start">{{ __('Conversão (enviadas no período)', 'propostas') }}</th>
                   <th colspan="3" class="text-center border-start">{{ __('Fechamento (aceitas no período)', 'propostas') }}</th>
                </tr>
                <tr>
@@ -21,6 +21,7 @@
                   <th class="text-end">{{ __('Aceitas', 'propostas') }}</th>
                   <th class="text-end" title="{{ __('Ainda com o cliente: enviadas, visualizadas, com dúvida ou reabertas', 'propostas') }}">{{ __('Em negociação', 'propostas') }}</th>
                   <th class="text-end">{{ __('Recusadas', 'propostas') }}</th>
+                  <th class="text-end" title="{{ __('Enviadas que venceram sem resposta ou foram canceladas', 'propostas') }}">{{ __('Expiradas ou canceladas', 'propostas') }}</th>
                   <th class="text-end" title="{{ __('Aceitas ÷ enviadas no período', 'propostas') }}">{{ __('Taxa', 'propostas') }}</th>
                   <th class="text-end border-start">{{ __('Aceitas', 'propostas') }}</th>
                   <th class="text-end">{{ __('R$ mensal', 'propostas') }}</th>
@@ -40,6 +41,7 @@
                            <div class="small text-muted">{{ l.motivos_texto }}</div>
                         {% endif %}
                      </td>
+                     <td class="text-end">{{ l.encerradas }}</td>
                      <td class="text-end">{% if l.taxa is null %}<span class="text-muted">—</span>{% else %}{{ (l.taxa * 100)|number_format(0, ',', '.') }}%{% endif %}</td>
                      <td class="text-end border-start">{{ l.aceitas }}</td>
                      <td class="text-end text-nowrap">{{ l.recorrente|number_format(2, ',', '.') }}</td>

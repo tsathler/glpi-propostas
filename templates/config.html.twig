@@ -7,7 +7,7 @@
    <div class="card-header">
       <h3 class="card-title"><i class="ti ti-file-dollar"></i> {{ __('Propostas', 'propostas') }}</h3>
    </div>
-   <form method="post" class="card-body" enctype="multipart/form-data">
+   <form method="post" class="card-body" enctype="multipart/form-data" id="propostas-config">
       <input type="hidden" name="_glpi_csrf_token" value="{{ csrf_token() }}">
       <div class="mb-3">
          <label class="form-label" for="url_publica">{{ __('Endereço externo do link público', 'propostas') }}</label>
@@ -79,6 +79,7 @@
          {% endif %}
          <div class="form-hint mt-1">
             {{ __('Até %d imagens em PNG ou WebP com fundo transparente (formas, traços, grafismos da marca), até 2 MB cada. Aparecem espalhadas, giradas e cortadas nas bordas no topo, no quadro de decisão e, em telas largas, bem claras nas margens; cada proposta usa uma combinação delas. As margens transparentes são cortadas e o lado é reduzido para no máximo 360 px. Sem imagens, a página fica sem decoração.', 'propostas')|format(marca_decoracao_maximo) }}
+            {% if limite_envio > 0 %}{{ __('Num mesmo envio, as imagens juntas (com o logotipo) podem ter até %s; acima disso, envie em partes.', 'propostas')|format(limite_envio|formatted_size) }}{% endif %}
          </div>
       </div>
       <div class="mb-3">
@@ -94,7 +95,7 @@
          <textarea class="form-control" id="aviso_privacidade" name="aviso_privacidade" rows="3" maxlength="{{ privacidade_maximo }}"
                    placeholder="{{ privacidade_padrao }}">{{ aviso_privacidade }}</textarea>
          <div class="form-hint mt-1">
-            {{ __('Texto puro, no formulário de aceite, logo acima do botão. Diga quais dados ficam guardados e para quê (LGPD). Em branco, aparece o texto de exemplo acima.', 'propostas') }}
+            {{ __('Texto puro, no formulário de aceite, logo acima do botão. Diga quais dados ficam guardados e para quê (LGPD). Em branco, volta ao texto padrão do plugin.', 'propostas') }}
          </div>
       </div>
       <div class="mb-3">
@@ -124,11 +125,11 @@
       <hr>
       <h4>{{ __('Chamado automático', 'propostas') }}</h4>
       <p class="text-muted small">
-         {{ __('Ao gerar o link de uma proposta sem chamado vinculado, o plugin abre um chamado (requisição) na entidade da proposta, com o consultor como requerente e técnico. Envio, aceite, dúvida, recusa, cancelamento e expiração viram acompanhamentos privados nele. No aceite, na recusa e na expiração, o plugin fecha o chamado; no cancelamento, só se a proposta já tinha sido enviada (cancelar um rascunho deixa o chamado aberto). Se a proposta for reaberta e reenviada com o chamado já fechado, o plugin abre outro.', 'propostas') }}
+         {{ __('Ao gerar o link de uma proposta sem chamado vinculado, o plugin abre um chamado na entidade da proposta, com as opções abaixo. Envio, aceite, dúvida, recusa, cancelamento e expiração viram acompanhamentos privados nele (textos em "Textos"). No aceite, na recusa e na expiração, o plugin encerra o chamado; no cancelamento, só se a proposta já tinha sido enviada (cancelar um rascunho deixa o chamado aberto). Se a proposta for reaberta e reenviada com o chamado já fechado, o plugin abre outro. Urgência, SLA e outros campos também podem vir das regras de negócio para chamados do GLPI.', 'propostas') }}
       </p>
       <div class="row">
          {{ fields.dropdownField('ITILCategory', 'chamado_itilcategories_id', chamado_itilcategories_id, __('Categoria do chamado', 'propostas'), {
-            condition: {'is_request': 1},
+            condition: opcoes.chamado_tipo == '1' ? {'is_incident': 1} : {'is_request': 1},
             entity: 0,
             entity_sons: true,
             is_horizontal: false,
@@ -143,7 +144,54 @@
          }) }}
       </div>
       <div class="form-hint mb-3">
-         {{ __('Ambos opcionais. Use categoria e grupo visíveis nas entidades onde as propostas são criadas (recursivos na entidade raiz, por exemplo).', 'propostas') }}
+         {{ __('Ambos opcionais. Use categoria e grupo visíveis nas entidades onde as propostas são criadas (recursivos na entidade raiz, por exemplo). O modelo da proposta pode ter categoria e grupo próprios, que valem no lugar destes. A categoria tem de servir para o tipo escolhido (requisição ou incidente); se não servir, o chamado é aberto sem categoria e o motivo fica no log do plugin. Ao trocar o tipo, salve e escolha a categoria de novo.', 'propostas') }}
+      </div>
+      <div class="row">
+         <div class="col-md-4 mb-3">
+            <label class="form-label" for="chamado_tipo">{{ __('Tipo', 'propostas') }}</label>
+            <select class="form-select" id="chamado_tipo" name="chamado_tipo">
+               <option value="2" {{ opcoes.chamado_tipo == '2' ? 'selected' }}>{{ __('Requisição', 'propostas') }}</option>
+               <option value="1" {{ opcoes.chamado_tipo == '1' ? 'selected' }}>{{ __('Incidente', 'propostas') }}</option>
+            </select>
+         </div>
+         <div class="col-md-4 mb-3">
+            <label class="form-label" for="chamado_urgencia">{{ __('Urgência', 'propostas') }}</label>
+            <select class="form-select" id="chamado_urgencia" name="chamado_urgencia">
+               {% for valor, nome in {'0': __('Padrão do GLPI', 'propostas'), '1': __('Muito baixa', 'propostas'), '2': __('Baixa', 'propostas'), '3': __('Média', 'propostas'), '4': __('Alta', 'propostas'), '5': __('Muito alta', 'propostas')} %}
+                  <option value="{{ valor }}" {{ opcoes.chamado_urgencia == valor ? 'selected' }}>{{ nome }}</option>
+               {% endfor %}
+            </select>
+         </div>
+         <div class="col-md-4 mb-3">
+            <label class="form-label" for="chamado_encerramento">{{ __('Ao encerrar a proposta', 'propostas') }}</label>
+            <select class="form-select" id="chamado_encerramento" name="chamado_encerramento">
+               <option value="fechar" {{ opcoes.chamado_encerramento == 'fechar' ? 'selected' }}>{{ __('Solucionar e fechar o chamado', 'propostas') }}</option>
+               <option value="solucionar" {{ opcoes.chamado_encerramento == 'solucionar' ? 'selected' }}>{{ __('Só solucionar (o GLPI fecha pelo prazo da entidade)', 'propostas') }}</option>
+            </select>
+         </div>
+         <div class="col-md-4 mb-3">
+            <label class="form-label" for="chamado_requerente">{{ __('Requerente', 'propostas') }}</label>
+            <select class="form-select" id="chamado_requerente" name="chamado_requerente">
+               <option value="consultor" {{ opcoes.chamado_requerente == 'consultor' ? 'selected' }}>{{ __('O consultor da proposta', 'propostas') }}</option>
+               <option value="nenhum" {{ opcoes.chamado_requerente == 'nenhum' ? 'selected' }}>{{ __('Ninguém (regras do GLPI ou à mão)', 'propostas') }}</option>
+            </select>
+         </div>
+         <div class="col-md-4 mb-3">
+            <label class="form-label" for="chamado_tecnico">{{ __('Técnico', 'propostas') }}</label>
+            <select class="form-select" id="chamado_tecnico" name="chamado_tecnico">
+               <option value="consultor" {{ opcoes.chamado_tecnico == 'consultor' ? 'selected' }}>{{ __('O consultor da proposta', 'propostas') }}</option>
+               <option value="nenhum" {{ opcoes.chamado_tecnico == 'nenhum' ? 'selected' }}>{{ __('Ninguém (só o grupo, se houver)', 'propostas') }}</option>
+            </select>
+         </div>
+         {{ fields.dropdownField('SolutionType', 'chamado_solutiontypes_id', chamado_solutiontypes_id, __('Tipo de solução', 'propostas'), {
+            entity: 0,
+            entity_sons: true,
+            is_horizontal: false,
+            field_class: 'col-md-4 mb-3'
+         }) }}
+      </div>
+      <div class="form-hint mb-3">
+         {{ __('"Só solucionar" deixa o chamado solucionado: o GLPI fecha sozinho depois do prazo definido na entidade (Valores padrão de chamados > fechamento automático), e até lá ele pode ser reaberto. Com "Ninguém" como requerente e técnico, as notificações de chamado não chegam ao consultor; as do plugin continuam chegando.', 'propostas') }}
       </div>
       {% if chamado_itilcategories_id <= 0 %}
          <div class="alert alert-warning py-2 mb-3"><i class="ti ti-alert-triangle"></i>
@@ -209,6 +257,48 @@
          {{ __('Evita que quem tem várias entidades crie a proposta (e o chamado dela) na entidade errada.', 'propostas') }}
       </div>
 
+      <hr>
+      <h4>{{ __('Prazos e limites', 'propostas') }}</h4>
+      <div class="row">
+         {% for n in numeros %}
+            <div class="col-md-6 mb-3">
+               <label class="form-label" for="{{ n.chave }}">{{ n.rotulo }}</label>
+               <input type="number" class="form-control" id="{{ n.chave }}" name="{{ n.chave }}" required
+                      min="{{ n.minimo }}" max="{{ n.maximo }}" step="1" value="{{ n.valor }}" style="max-width: 10rem">
+            </div>
+         {% endfor %}
+      </div>
+      <div class="form-hint mb-3">
+         {{ __('Os lembretes valem a partir da próxima execução da ação automática "lembrar". A validade padrão vale para modelos e propostas criados depois; o modelo escolhido na criação prevalece.', 'propostas') }}
+      </div>
+
+      <hr>
+      <h4>{{ __('Textos', 'propostas') }}</h4>
+      <p class="text-muted small">
+         {{ __('Cada campo vem com o texto em vigor. Apagar tudo volta ao texto padrão do plugin. Os marcadores entre chaves são trocados pelos dados da proposta.', 'propostas') }}
+      </p>
+      {% for g in grupos_de_textos %}
+         <details class="mb-3">
+            <summary class="fw-bold">{{ g.titulo }}</summary>
+            <div class="form-hint my-2">{{ g.ajuda }}</div>
+            {% for x in g.textos %}
+               <div class="mb-3">
+                  <label class="form-label" for="texto_{{ x.chave }}">{{ x.rotulo }}</label>
+                  {% if x.linhas %}
+                     <textarea class="form-control" id="texto_{{ x.chave }}" name="texto_{{ x.chave }}" rows="3"
+                               maxlength="{{ constant('GlpiPlugin\\Propostas\\Ajustes::TEXTO_MAXIMO') }}">{{ x.valor }}</textarea>
+                  {% else %}
+                     <input type="text" class="form-control" id="texto_{{ x.chave }}" name="texto_{{ x.chave }}"
+                            maxlength="{{ marca_rodape_maximo }}" value="{{ x.valor }}">
+                  {% endif %}
+                  {% if x.marcadores %}
+                     <div class="form-hint mt-1">{{ __('Marcadores: %s', 'propostas')|format(x.marcadores) }}</div>
+                  {% endif %}
+               </div>
+            {% endfor %}
+         </details>
+      {% endfor %}
+
       <button type="submit" name="update" value="1" class="btn btn-primary">
          <i class="ti ti-device-floppy"></i> {{ _x('button', 'Save') }}
       </button>
@@ -220,3 +310,14 @@
       {% endif %}
    </form>
 </div>
+<script>
+   // Sem isso, um envio acima do limite do servidor chega vazio e a tela só mostra um erro de token.
+   document.getElementById('propostas-config').addEventListener('submit', (e) => {
+      let total = 0;
+      e.target.querySelectorAll('input[type=file]').forEach((i) => { for (const f of i.files) { total += f.size; } });
+      if ({{ limite_envio }} > 0 && total > {{ limite_envio }}) {
+         e.preventDefault();
+         alert({{ __('As imagens escolhidas passam do limite de um envio (%s). Envie menos imagens de cada vez.', 'propostas')|format(limite_envio|formatted_size)|json_encode|raw }});
+      }
+   });
+</script>

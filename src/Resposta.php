@@ -136,7 +136,7 @@ class Resposta extends CommonGLPI
                     'nome'    => (string) $row['nome'],
                     'cpf'     => (string) ((new GLPIKey())->decrypt((string) $row['cpf_cifrado']) ?? ''),
                     'momento' => (int) ($row['momento_aceite'] ?? 0),
-                ] : [];
+                ] + ($formato >= 5 ? ['declaracao' => (string) ($row['declaracao'] ?? '')] : []) : [];
                 try {
                     $confere = hash_equals(
                         (string) $row['hash_valores'],
@@ -164,6 +164,8 @@ class Resposta extends CommonGLPI
                 'data'     => self::dataExibida($row),
                 'nome'     => $row['nome'],
                 'cargo'    => $row['cargo'] ?? '',
+                // Frase que o cliente marcou (gravada desde a 1.19.0; antes era fixa).
+                'declaracao' => (string) ($row['declaracao'] ?? ''),
                 'cpf'      => $cpf,
                 'mensagem' => $row['mensagem'],
                 'codigo'   => Calculo::codigo($row['hash_valores']),

@@ -6,13 +6,20 @@
 {% import 'components/form/fields_macros.html.twig' as fields %}
 
 {% block more_fields %}
-   {% if ultima %}
-      <div class="col-12 text-muted small"><i class="ti ti-history"></i>
-         {% if ultima.usuario %}{{ __('Última modificação: %s, %s', 'propostas')|format(ultima.usuario, ultima.data|formatted_datetime) }}{% else %}{{ __('Última modificação: %s (ação automática ou cliente)', 'propostas')|format(ultima.data|formatted_datetime) }}{% endif %}
-      </div>
-   {% endif %}
+   {{ include('@propostas/_ultima.html.twig') }}
    {{ fields.numberField('ordem', item.fields['ordem'], __('Ordem na lista', 'propostas'), {min: 0}) }}
    {{ fields.numberField('validade_dias', item.fields['validade_dias'], __('Validade padrão (dias)', 'propostas'), {min: 1, max: constant('GlpiPlugin\\Propostas\\Calculo::VALIDADE_MAXIMA')}) }}
+   {{ fields.dropdownField('ITILCategory', 'chamado_itilcategories_id', item.fields['chamado_itilcategories_id'], __('Categoria do chamado', 'propostas'), {
+      entity: item.fields['entities_id'],
+      entity_sons: true,
+      helper: __('Em branco, vale a da configuração do plugin. Tem de servir para o tipo de chamado da configuração (requisição ou incidente).', 'propostas')
+   }) }}
+   {{ fields.dropdownField('Group', 'chamado_groups_id', item.fields['chamado_groups_id'], __('Grupo técnico do chamado', 'propostas'), {
+      condition: {'is_assign': 1},
+      entity: item.fields['entities_id'],
+      entity_sons: true,
+      helper: __('Em branco, vale o da configuração do plugin.', 'propostas')
+   }) }}
    {{ fields.dropdownArrayField('exibicao', item.fields['exibicao'], exibicoes, __('Valores na página do cliente', 'propostas'), {
       helper: __('Preço por unidade: para valores cobrados por pessoa ou por unidade (ex.: por participante ativo por mês). Mostra cada preço, com o valor de antes quando há desconto, e não soma totais.', 'propostas')
    }) }}
@@ -25,7 +32,7 @@
    <div class="col-12">
       <div class="alert alert-info mb-0">
          <i class="ti ti-info-circle"></i>
-         {{ __('Na criação da proposta, validade, condições, itens e blocos de texto deste modelo são copiados para ela. Mudar o modelo depois só vale para propostas novas.', 'propostas') }}
+         {{ __('Na criação da proposta, validade, condições, itens e blocos de texto deste modelo são copiados para ela; categoria e grupo valem para o chamado aberto no primeiro envio. Mudar o modelo depois só vale para propostas novas.', 'propostas') }}
       </div>
    </div>
 {% endblock %}

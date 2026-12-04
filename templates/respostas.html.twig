@@ -35,6 +35,9 @@
                         {% if l.aceite %}
                            <div><strong>{{ __('Código', 'propostas') }}:</strong> <code>{{ l.codigo }}</code></div>
                            <div class="small text-muted text-break" title="{{ __('SHA-256 dos valores aceitos', 'propostas') }}">{{ l.hash }}</div>
+                           {% if l.declaracao %}
+                              <div class="small mt-1"><strong>{{ __('Declaração marcada', 'propostas') }}:</strong> {{ l.declaracao }}</div>
+                           {% endif %}
                            {% if l.confere is not null %}
                               {% if l.confere %}
                                  <div class="small text-success"><i class="ti ti-check"></i> {{ __('Confere com os valores atuais da proposta.', 'propostas') }}</div>

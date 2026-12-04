@@ -8,11 +8,7 @@
 {% set travado = {disabled: not editavel} %}
 
 {% block more_fields %}
-   {% if ultima %}
-      <div class="col-12 text-muted small"><i class="ti ti-history"></i>
-         {% if ultima.usuario %}{{ __('Última modificação: %s, %s', 'propostas')|format(ultima.usuario, ultima.data|formatted_datetime) }}{% else %}{{ __('Última modificação: %s (ação automática ou cliente)', 'propostas')|format(ultima.data|formatted_datetime) }}{% endif %}
-      </div>
-   {% endif %}
+   {{ include('@propostas/_ultima.html.twig') }}
    {% if not item.isNewItem() %}
       {{ fields.htmlField('', numero|e ~ ' · ' ~ __('versão', 'propostas') ~ ' ' ~ item.fields['versao'], __('Número', 'propostas')) }}
       {{ fields.htmlField('', '<span class="badge bg-blue-lt">' ~ status_label|e ~ '</span>', __('Status')) }}
