@@ -50,19 +50,21 @@ final class Regras
     }
 
     /**
-     * O POST de um vínculo modelo/texto padrão tenta trocar o texto? A troca pularia a checagem de entidade
-     * da inclusão; trocar é remover e incluir. Valor em lista conta como troca.
+     * O POST de um vínculo modelo/texto padrão tenta trocar o texto ou o modelo? A troca pularia as checagens
+     * de entidade e de duplicado da inclusão; só a ordem muda, trocar é remover e incluir. Lista conta como troca.
      *
      * @param array<string, mixed> $input
+     * @param array<string, int>   $atual valores gravados dos campos que não podem mudar
      */
-    public static function trocaDeBloco(array $input, int $blocos_id_atual): bool
+    public static function trocaDeVinculo(array $input, array $atual): bool
     {
-        if (!array_key_exists('plugin_propostas_blocos_id', $input)) {
-            return false;
+        foreach ($atual as $campo => $valor) {
+            if (array_key_exists($campo, $input) && (!is_scalar($input[$campo]) || (int) $input[$campo] !== $valor)) {
+                return true;
+            }
         }
-        $novo = $input['plugin_propostas_blocos_id'];
 
-        return !is_scalar($novo) || (int) $novo !== $blocos_id_atual;
+        return false;
     }
 
     /** Rascunho reaberto guarda a data do link da versão anterior; cancelado sem ser enviado de novo, perde a data. */

@@ -34,7 +34,7 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 - **Data do aceite:** a aba Respostas, a página do cliente e o relatório mostram o momento do aceite que o código de verificação protege; antes mostravam a data de criação da linha, que quem altera o banco podia mudar sem a aba deixar de mostrar "Confere".
 - **Título no e-mail:** o título da proposta vai para as notificações sem `<` e `>`, como o nome e a mensagem do cliente.
-- **Texto padrão do modelo:** o vínculo entre um modelo e um texto padrão não aceita mais trocar o texto por um POST direto (a troca pulava a checagem de entidade da inclusão); para trocar, remova e inclua.
+- **Texto padrão do modelo:** o vínculo entre um modelo e um texto padrão não aceita mais trocar o texto nem o modelo por um POST direto (a troca pulava as checagens de entidade e de duplicado da inclusão); só a ordem muda. Para trocar, remova e inclua.
 - **Acessos por IPv6:** aberturas do link vindas da mesma rede /64 do IPv6 contam como a mesma origem a cada 10 minutos, como já acontecia com o mesmo IPv4; antes, um aparelho que troca o fim do endereço criava uma linha por abertura.
 - **Busca de CNPJ:** até 10 consultas ao serviço externo por minuto em cada sessão; o mesmo CNPJ buscado de novo em até 10 minutos usa a resposta guardada, sem nova consulta.
 - **Nome e cargo em branco:** o aceite recusa nome e cargo feitos só de caracteres que parecem espaço (preenchimentos Hangul, braile em branco), que antes passavam pela conferência.

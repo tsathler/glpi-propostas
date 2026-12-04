@@ -146,12 +146,15 @@ final class RegrasTest extends TestCase
         self::assertSame([], Regras::errosDaDuvida('Ana', str_repeat('a', 3000)));
     }
 
-    public function testTrocaDeBlocoNoVinculoDoModelo(): void
+    public function testVinculoDoModeloSoMudaAOrdem(): void
     {
-        self::assertFalse(Regras::trocaDeBloco([], 5));
-        self::assertFalse(Regras::trocaDeBloco(['plugin_propostas_blocos_id' => '5'], 5));
-        self::assertTrue(Regras::trocaDeBloco(['plugin_propostas_blocos_id' => '6'], 5));
-        self::assertTrue(Regras::trocaDeBloco(['plugin_propostas_blocos_id' => ['6']], 5), 'lista conta como troca');
+        $atual = ['plugin_propostas_blocos_id' => 5, 'plugin_propostas_modelos_id' => 3];
+
+        self::assertFalse(Regras::trocaDeVinculo([], $atual));
+        self::assertFalse(Regras::trocaDeVinculo(['ordem' => '2', 'plugin_propostas_blocos_id' => '5', 'plugin_propostas_modelos_id' => '3'], $atual));
+        self::assertTrue(Regras::trocaDeVinculo(['plugin_propostas_blocos_id' => '6'], $atual));
+        self::assertTrue(Regras::trocaDeVinculo(['plugin_propostas_blocos_id' => ['6']], $atual), 'lista conta como troca');
+        self::assertTrue(Regras::trocaDeVinculo(['plugin_propostas_modelos_id' => '4'], $atual), 'mudar de modelo também é troca');
     }
 
     public function testNomeECargoInvisiveisSaoRecusados(): void
