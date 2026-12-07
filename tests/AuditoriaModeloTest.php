@@ -102,12 +102,12 @@ final class AuditoriaModeloTest extends TestCase
 
     public function testErrosDoItemRecusaNumeroForaDoFormato(): void
     {
-        self::assertSame(['quantidade'], Calculo::errosDoItem(['quantidade' => '0'], true));
-        self::assertSame(['quantidade'], Calculo::errosDoItem(['quantidade' => '1e3'], true));
-        self::assertSame(['valor_unitario'], Calculo::errosDoItem(['valor_unitario' => '-1'], true));
-        self::assertSame(['valor_unitario'], Calculo::errosDoItem(['valor_unitario' => ['1']], true));
-        self::assertSame(['desconto_pct'], Calculo::errosDoItem(['desconto_pct' => '100.01'], true));
-        self::assertSame([], Calculo::errosDoItem(['quantidade' => '1', 'valor_unitario' => '0', 'desconto_pct' => '100'], true));
+        self::assertSame(['quantidade'], Calculo::errosDoItem(['quantidade' => '0']));
+        self::assertSame(['quantidade'], Calculo::errosDoItem(['quantidade' => '1e3']));
+        self::assertSame(['valor_unitario'], Calculo::errosDoItem(['valor_unitario' => '-1']));
+        self::assertSame(['valor_unitario'], Calculo::errosDoItem(['valor_unitario' => ['1']]));
+        self::assertSame(['desconto_pct'], Calculo::errosDoItem(['desconto_pct' => '100.01']));
+        self::assertSame([], Calculo::errosDoItem(['quantidade' => '1', 'valor_unitario' => '0', 'desconto_pct' => '100']));
     }
 
     public function testNomeAutomaticoCortaEm255(): void

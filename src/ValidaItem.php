@@ -120,7 +120,7 @@ trait ValidaItem
             'valor_unitario' => __('Valor unitário inválido.', 'propostas'),
             'desconto_pct'   => __('O desconto deve ficar entre 0 e 100%.', 'propostas'),
         ];
-        foreach (Calculo::errosDoItem($input, $is_add) as $campo) {
+        foreach (Calculo::errosDoItem($input) as $campo) {
             $erros[] = $mensagens[$campo];
         }
 

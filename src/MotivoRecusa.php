@@ -47,6 +47,12 @@ class MotivoRecusa extends CommonDropdown
         return $tab;
     }
 
+    /** O getEmpty do GLPI deixa todo campo vazio (ignora o DEFAULT 1): sem isso, o motivo novo nasce inativo. */
+    public function post_getEmpty(): void
+    {
+        $this->fields['is_active'] = 1;
+    }
+
     public function prepareInputForAdd($input)
     {
         return $this->temNome($input, true) ? parent::prepareInputForAdd($input) : false;

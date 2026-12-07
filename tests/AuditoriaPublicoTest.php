@@ -183,7 +183,7 @@ final class AuditoriaPublicoTest extends TestCase
     {
         // O que o aceite grava (nome normalizado) tem que virar JSON sem erro, senão o aceite dá 500.
         $nome = Regras::normalizarNome("Ana \xFF\u{202E} \u{1F600} Souza");
-        $hash = Calculo::hashValoresFormato3(self::cabecalho(), self::itens(), [], 'Diretora', ['nome' => $nome, 'cpf' => '52998224725', 'momento' => 1764547200], 'k');
+        $hash = Calculo::hashValores(self::cabecalho(), self::itens(), [], 'Diretora', ['nome' => $nome, 'cpf' => '52998224725', 'momento' => 1764547200, 'declaracao' => 'Li e aceito.'], 'k');
 
         self::assertMatchesRegularExpression('/^[0-9a-f]{64}$/', $hash);
         self::assertMatchesRegularExpression('/^[0-9A-F]{4}(-[0-9A-F]{4}){3}$/', Calculo::codigo($hash));
@@ -192,18 +192,11 @@ final class AuditoriaPublicoTest extends TestCase
     public function testCodigoDoAceiteNaoAceitaNomeComEspacoAMais(): void
     {
         // Um espaço a mais (ex.: alguém "corrigindo" o nome no banco) já não confere.
-        $aceite = ['nome' => 'Ana Souza', 'cpf' => '52998224725', 'momento' => 1764547200];
+        $aceite = ['nome' => 'Ana Souza', 'cpf' => '52998224725', 'momento' => 1764547200, 'declaracao' => 'Li e aceito.'];
         self::assertNotSame(
-            Calculo::hashValoresFormato3(self::cabecalho(), self::itens(), [], 'Diretora', $aceite, 'k'),
-            Calculo::hashValoresFormato3(self::cabecalho(), self::itens(), [], 'Diretora', ['nome' => 'Ana  Souza'] + $aceite, 'k')
+            Calculo::hashValores(self::cabecalho(), self::itens(), [], 'Diretora', $aceite, 'k'),
+            Calculo::hashValores(self::cabecalho(), self::itens(), [], 'Diretora', ['nome' => 'Ana  Souza'] + $aceite, 'k')
         );
-    }
-
-    public function testSeloLegadoNaoPassaDeUmaLinhaParaOutra(): void
-    {
-        // Copiar o selo de um aceite antigo para outra linha (outro id) não confere.
-        $selo = Calculo::seloLegado(10, 2, str_repeat('a', 64), 'k');
-        self::assertFalse(hash_equals($selo, Calculo::seloLegado(11, 2, str_repeat('a', 64), 'k')));
     }
 
     public function testDataExibidaEhOMomentoSelado(): void

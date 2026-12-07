@@ -66,7 +66,7 @@ final class AuditoriaCalculoTest extends TestCase
     #[DataProvider('itensComErro')]
     public function testErrosDoItem(array $input, array $erros): void
     {
-        self::assertSame($erros, Calculo::errosDoItem($input, true));
+        self::assertSame($erros, Calculo::errosDoItem($input));
     }
 
     /** @return array<string, array{0: array<string, mixed>, 1: list<string>}> */
@@ -373,30 +373,31 @@ final class AuditoriaCalculoTest extends TestCase
             ['titulo' => 'Escopo', 'conteudo' => 'Texto', 'depois' => false],
             ['titulo' => 'Notas', 'conteudo' => 'Mais', 'depois' => true],
         ];
-        $aceite = ['nome' => 'João', 'cpf' => '123.456.789-09', 'momento' => 1796000000];
+        $aceite = ['nome' => 'João', 'cpf' => '123.456.789-09', 'momento' => 1796000000, 'declaracao' => 'Li e aceito.'];
 
         return [$cab, $itens, $blocos, $aceite];
     }
 
+    /** Código da proposta acima com cargo "Diretor" e chave "chave". */
+    private static function h(array $cab, array $itens, ?array $blocos = null, string $cargo = 'Diretor', ?array $aceite = null, string $chave = 'chave'): string
+    {
+        [, , $b, $a] = self::proposta();
+
+        return Calculo::hashValores($cab, $itens, $blocos ?? $b, $cargo, $aceite ?? $a, $chave);
+    }
+
     public function testHashEstavelEEmFormatoSha256(): void
     {
-        [$cab, $itens, $blocos, $aceite] = self::proposta();
-        $f1 = Calculo::hashValores($cab, $itens);
-        $f2 = Calculo::hashValoresFormato2($cab, $itens, $blocos, 'Diretor');
-        $f3 = Calculo::hashValoresFormato3($cab, $itens, $blocos, 'Diretor', $aceite, 'chave');
-        foreach ([$f1, $f2, $f3] as $h) {
-            self::assertMatchesRegularExpression('/^[0-9a-f]{64}$/', $h);
-        }
-        self::assertSame($f1, Calculo::hashValores($cab, $itens));
-        self::assertSame($f2, Calculo::hashValoresFormato2($cab, $itens, $blocos, 'Diretor'));
-        self::assertSame($f3, Calculo::hashValoresFormato3($cab, $itens, $blocos, 'Diretor', $aceite, 'chave'));
-        self::assertCount(3, array_unique([$f1, $f2, $f3]));
+        [$cab, $itens] = self::proposta();
+        $h = self::h($cab, $itens);
+        self::assertMatchesRegularExpression('/^[0-9a-f]{64}$/', $h);
+        self::assertSame($h, self::h($cab, $itens));
     }
 
     public function testHashIgnoraRepresentacaoDosNumeros(): void
     {
         [$cab, $itens] = self::proposta();
-        $base = Calculo::hashValores($cab, $itens);
+        $base = self::h($cab, $itens);
         $outro = $itens;
         // O banco devolve string "2.00"; a tela, int/float: o mesmo valor, o mesmo hash.
         $outro[0]['quantidade'] = 2;
@@ -404,11 +405,11 @@ final class AuditoriaCalculoTest extends TestCase
         $outro[0]['desconto_pct'] = 10;
         $outro[1]['valor_unitario'] = '0.01250';
         $outro[1]['quantidade'] = 1.0;
-        self::assertSame($base, Calculo::hashValores($cab, $outro));
+        self::assertSame($base, self::h($cab, $outro));
         $cab2 = $cab;
         $cab2['versao'] = '1';
         $cab2['validade_dias'] = '15';
-        self::assertSame($base, Calculo::hashValores($cab2, $itens));
+        self::assertSame($base, self::h($cab2, $itens));
     }
 
     /** @return array<string, array{0: string}> */
@@ -421,7 +422,7 @@ final class AuditoriaCalculoTest extends TestCase
     public function testHashMudaComQualquerCampoDoItem(string $campo): void
     {
         [$cab, $itens] = self::proposta();
-        $base = Calculo::hashValores($cab, $itens);
+        $base = self::h($cab, $itens);
         $novo = $itens;
         $novo[0][$campo] = match ($campo) {
             'quantidade'     => '3.00',
@@ -430,7 +431,7 @@ final class AuditoriaCalculoTest extends TestCase
             'tipo'           => 'pontual',
             default          => 'Outro',
         };
-        self::assertNotSame($base, Calculo::hashValores($cab, $novo));
+        self::assertNotSame($base, self::h($cab, $novo));
     }
 
     public function testHashMudaComPrecoDeQuartaCasa(): void
@@ -438,119 +439,63 @@ final class AuditoriaCalculoTest extends TestCase
         [$cab, $itens] = self::proposta();
         $novo = $itens;
         $novo[1]['valor_unitario'] = '0.0126';
-        self::assertNotSame(Calculo::hashValores($cab, $itens), Calculo::hashValores($cab, $novo));
+        self::assertNotSame(self::h($cab, $itens), self::h($cab, $novo));
     }
 
     public function testHashDependeDaOrdemDosItens(): void
     {
         [$cab, $itens] = self::proposta();
-        self::assertNotSame(Calculo::hashValores($cab, $itens), Calculo::hashValores($cab, array_reverse($itens)));
+        self::assertNotSame(self::h($cab, $itens), self::h($cab, array_reverse($itens)));
     }
 
     public function testHashIgnoraChavesDoArrayDeItens(): void
     {
         [$cab, $itens] = self::proposta();
-        $a = Calculo::hashValores($cab, $itens);
-        $b = Calculo::hashValores($cab, [5 => $itens[0], 9 => $itens[1]]);
-        self::assertSame($a, $b);
+        self::assertSame(self::h($cab, $itens), self::h($cab, [5 => $itens[0], 9 => $itens[1]]));
     }
 
-    /** @return array<string, array{0: string}> */
-    public static function camposDoCabecalho(): array
-    {
-        $r = [];
-        foreach (['numero', 'versao', 'titulo', 'emissao', 'validade_dias', 'aviso_previo', 'condicoes'] as $c) {
-            $r[$c] = [$c];
-        }
-
-        return $r;
-    }
-
-    #[DataProvider('camposDoCabecalho')]
-    public function testHashFormato1MudaComCabecalho(string $campo): void
-    {
-        [$cab, $itens] = self::proposta();
-        $novo = $cab;
-        $novo[$campo] = is_int($cab[$campo]) ? $cab[$campo] + 1 : $cab[$campo] . 'x';
-        self::assertNotSame(Calculo::hashValores($cab, $itens), Calculo::hashValores($novo, $itens));
-    }
-
-    public function testHashFormato1IgnoraEmpresaEBlocos(): void
-    {
-        [$cab, $itens] = self::proposta();
-        $novo = $cab;
-        $novo['razao_social'] = 'Outra';
-        $novo['cnpj'] = '00.000.000/0000-00';
-        self::assertSame(Calculo::hashValores($cab, $itens), Calculo::hashValores($novo, $itens));
-    }
-
-    public function testHashFormato2CobreEmpresaBlocosECargo(): void
-    {
-        [$cab, $itens, $blocos] = self::proposta();
-        $base = Calculo::hashValoresFormato2($cab, $itens, $blocos, 'Diretor');
-
-        $c = $cab;
-        $c['razao_social'] = 'Outra Ltda';
-        self::assertNotSame($base, Calculo::hashValoresFormato2($c, $itens, $blocos, 'Diretor'));
-        $c = $cab;
-        $c['cnpj'] = '11222333000199';
-        self::assertNotSame($base, Calculo::hashValoresFormato2($c, $itens, $blocos, 'Diretor'));
-        $b = $blocos;
-        $b[0]['conteudo'] = 'Texto alterado';
-        self::assertNotSame($base, Calculo::hashValoresFormato2($cab, $itens, $b, 'Diretor'));
-        self::assertNotSame($base, Calculo::hashValoresFormato2($cab, $itens, array_reverse($blocos), 'Diretor'));
-        self::assertNotSame($base, Calculo::hashValoresFormato2($cab, $itens, $blocos, 'Gerente'));
-        // CNPJ com ou sem pontuação é o mesmo.
-        $c = $cab;
-        $c['cnpj'] = '11222333000181';
-        self::assertSame($base, Calculo::hashValoresFormato2($c, $itens, $blocos, 'Diretor'));
-        // O formato 2 não olha a posição do bloco nem o fantasia.
-        $b = $blocos;
-        $b[0]['depois'] = true;
-        $c = $cab;
-        $c['nome_fantasia'] = 'Outro';
-        self::assertSame($base, Calculo::hashValoresFormato2($c, $itens, $b, 'Diretor'));
-    }
-
-    public function testHashFormato3CobreTudoQueOClienteVe(): void
+    public function testHashCobreTudoQueOClienteVe(): void
     {
         [$cab, $itens, $blocos, $aceite] = self::proposta();
-        $h = static fn (array $c, array $i, array $b, string $cargo, array $a, string $k): string => Calculo::hashValoresFormato3($c, $i, $b, $cargo, $a, $k);
-        $base = $h($cab, $itens, $blocos, 'Diretor', $aceite, 'chave');
+        $base = self::h($cab, $itens);
 
         $mud = [];
-        foreach (['nome_fantasia' => 'Outro', 'solicitante' => 'José', 'exibicao' => 'unidade', 'razao_social' => 'X', 'condicoes' => 'Y'] as $campo => $valor) {
+        foreach (['numero', 'versao', 'titulo', 'emissao', 'validade_dias', 'aviso_previo', 'condicoes', 'razao_social', 'nome_fantasia', 'solicitante'] as $campo) {
             $c = $cab;
-            $c[$campo] = $valor;
-            $mud[$campo] = $h($c, $itens, $blocos, 'Diretor', $aceite, 'chave');
+            $c[$campo] = is_int($cab[$campo]) ? $cab[$campo] + 1 : $cab[$campo] . 'x';
+            $mud[$campo] = self::h($c, $itens);
         }
+        $mud['cnpj'] = self::h(['cnpj' => '11222333000199'] + $cab, $itens);
+        $mud['exibicao'] = self::h(['exibicao' => 'unidade'] + $cab, $itens);
+        $b = $blocos;
+        $b[0]['conteudo'] = 'Texto alterado';
+        $mud['texto do bloco'] = self::h($cab, $itens, $b);
         $b = $blocos;
         $b[1]['depois'] = false;
-        $mud['posição do bloco'] = $h($cab, $itens, $b, 'Diretor', $aceite, 'chave');
-        $mud['nome de quem aceitou'] = $h($cab, $itens, $blocos, 'Diretor', ['nome' => 'Outro'] + $aceite, 'chave');
-        $mud['cpf'] = $h($cab, $itens, $blocos, 'Diretor', ['cpf' => '000.000.001-91'] + $aceite, 'chave');
-        $mud['momento'] = $h($cab, $itens, $blocos, 'Diretor', ['momento' => $aceite['momento'] + 1] + $aceite, 'chave');
-        $mud['chave'] = $h($cab, $itens, $blocos, 'Diretor', $aceite, 'outra');
-        $mud['cargo'] = $h($cab, $itens, $blocos, 'Outro', $aceite, 'chave');
+        $mud['posição do bloco'] = self::h($cab, $itens, $b);
+        $mud['ordem dos blocos'] = self::h($cab, $itens, array_reverse($blocos));
+        $mud['nome de quem aceitou'] = self::h($cab, $itens, aceite: ['nome' => 'Outro'] + $aceite);
+        $mud['cpf'] = self::h($cab, $itens, aceite: ['cpf' => '000.000.001-91'] + $aceite);
+        $mud['momento'] = self::h($cab, $itens, aceite: ['momento' => $aceite['momento'] + 1] + $aceite);
+        $mud['declaração'] = self::h($cab, $itens, aceite: ['declaracao' => 'Outra.'] + $aceite);
+        $mud['chave'] = self::h($cab, $itens, chave: 'outra');
+        $mud['cargo'] = self::h($cab, $itens, cargo: 'Outro');
 
         foreach ($mud as $nome => $hash) {
             self::assertNotSame($base, $hash, $nome);
         }
         self::assertCount(count($mud), array_unique($mud));
 
-        // CPF com e sem pontuação, exibição inválida (= total) e momento como string: o mesmo código.
-        self::assertSame($base, $h($cab, $itens, $blocos, 'Diretor', ['cpf' => '12345678909', 'momento' => '1796000000'] + $aceite, 'chave'));
-        $c = $cab;
-        $c['exibicao'] = 'lixo';
-        self::assertSame($base, $h($c, $itens, $blocos, 'Diretor', $aceite, 'chave'));
+        // CPF e CNPJ com e sem pontuação, exibição inválida (= total) e momento como string: o mesmo código.
+        self::assertSame($base, self::h(['cnpj' => '11222333000181'] + $cab, $itens, aceite: ['cpf' => '12345678909', 'momento' => '1796000000'] + $aceite));
+        self::assertSame($base, self::h(['exibicao' => 'lixo'] + $cab, $itens));
     }
 
     public function testHashComTextoUnicodeEBarra(): void
     {
-        [$cab, $itens, $blocos, $aceite] = self::proposta();
+        [$cab, $itens] = self::proposta();
         $cab['titulo'] = 'Ação / “aspas” – 100%';
-        $a = Calculo::hashValoresFormato3($cab, $itens, $blocos, 'Diretor', $aceite, 'chave');
-        self::assertSame($a, Calculo::hashValoresFormato3($cab, $itens, $blocos, 'Diretor', $aceite, 'chave'));
+        self::assertSame(self::h($cab, $itens), self::h($cab, $itens));
     }
 
     public function testHashComUtf8InvalidoLancaExcecao(): void
@@ -558,18 +503,7 @@ final class AuditoriaCalculoTest extends TestCase
         [$cab, $itens] = self::proposta();
         $cab['titulo'] = "ruim\xFF";
         $this->expectException(\JsonException::class);
-        Calculo::hashValores($cab, $itens);
-    }
-
-    public function testSeloLegadoDependeDeTudo(): void
-    {
-        $base = Calculo::seloLegado(1, 2, 'abc', 'k');
-        self::assertSame($base, Calculo::seloLegado(1, 2, 'abc', 'k'));
-        self::assertNotSame($base, Calculo::seloLegado(2, 2, 'abc', 'k'));
-        self::assertNotSame($base, Calculo::seloLegado(1, 1, 'abc', 'k'));
-        self::assertNotSame($base, Calculo::seloLegado(1, 2, 'abd', 'k'));
-        self::assertNotSame($base, Calculo::seloLegado(1, 2, 'abc', 'j'));
-        self::assertNotSame(Calculo::seloLegado(1, 23, 'x', 'k'), Calculo::seloLegado(12, 3, 'x', 'k'));
+        self::h($cab, $itens);
     }
 
     public function testCodigo(): void

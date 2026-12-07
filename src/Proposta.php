@@ -1384,14 +1384,19 @@ class Proposta extends CommonDBTM
     }
 
     /**
-     * SHA-256 do que o cliente está aceitando: número, versão, título, datas, condições, itens e totais.
-     * Gravado no aceite para provar depois que os valores não mudaram.
+     * Código do aceite (Calculo::hashValores) com o que está gravado na proposta: gravado no aceite e
+     * recalculado na aba Respostas para provar que nada mudou depois.
+     *
+     * @param array{nome: string, cpf: string, momento: int, declaracao: string} $aceite quem aceitou
      */
-    /**
-     * @param array{nome: string, cpf: string, momento: int, declaracao?: string}|array{} $aceite quem aceitou (formato 3; a declaração a partir do 5)
-     */
-    public function calcularHashValores(int $formato = Calculo::HASH_FORMATO_ATUAL, string $cargo = '', array $aceite = []): string
+    public function calcularHashValores(string $cargo, array $aceite): string
     {
+        $chave = (new \GLPIKey())->get();
+        if ($chave === null || $chave === '') {
+            throw new \RuntimeException('Proposta: código do aceite sem a chave do GLPI.');
+        }
+
+        // Valores crus, como gravados.
         $cabecalho = [
             'numero'        => $this->getNumero(),
             'versao'        => (int) $this->fields['versao'],
@@ -1400,43 +1405,18 @@ class Proposta extends CommonDBTM
             'validade_dias' => (int) $this->fields['validade_dias'],
             'aviso_previo'  => (int) $this->fields['aviso_previo_dias'],
             'condicoes'     => (string) $this->fields['condicoes'],
-        ];
-        $itens = PropostaItem::getItensDaProposta($this->getID());
-
-        if ($formato === 1) {
-            return Calculo::hashValores($cabecalho, $itens);
-        }
-
-        $cabecalho += [
-            'razao_social' => (string) $this->fields['empresa_razao_social'],
-            'cnpj'         => (string) $this->fields['empresa_cnpj'],
+            'razao_social'  => (string) $this->fields['empresa_razao_social'],
+            'cnpj'          => (string) $this->fields['empresa_cnpj'],
+            'nome_fantasia' => (string) $this->fields['empresa_nome_fantasia'],
+            'solicitante'   => (string) $this->fields['solicitante'],
+            'exibicao'      => (string) $this->fields['exibicao'],
         ];
         $blocos = array_map(
             static fn (array $b): array => ['titulo' => (string) $b['name'], 'conteudo' => (string) $b['conteudo'], 'depois' => !empty($b['depois_dos_valores'])],
             PropostaBloco::getBlocosDaProposta($this->getID())
         );
 
-        if ($formato === 2) {
-            return Calculo::hashValoresFormato2($cabecalho, $itens, $blocos, $cargo);
-        }
-
-        $chave = (new \GLPIKey())->get();
-        if ($chave === null || $chave === '' || $aceite === []) {
-            throw new \RuntimeException('Proposta: código do aceite sem a chave do GLPI ou sem quem aceitou.');
-        }
-
-        // Campos que o cliente vê e o formato 2 não cobria (valores crus, como gravados).
-        $cabecalho += [
-            'nome_fantasia' => (string) $this->fields['empresa_nome_fantasia'],
-            'solicitante'   => (string) $this->fields['solicitante'],
-            'exibicao'      => (string) $this->fields['exibicao'],
-        ];
-
-        return match ($formato) {
-            3       => Calculo::hashValoresFormato3($cabecalho, $itens, $blocos, $cargo, $aceite, $chave),
-            4       => Calculo::hashValoresFormato4($cabecalho, $itens, $blocos, $cargo, $aceite, $chave),
-            default => Calculo::hashValoresFormato5($cabecalho, $itens, $blocos, $cargo, ['declaracao' => ''] + $aceite, $chave),
-        };
+        return Calculo::hashValores($cabecalho, PropostaItem::getItensDaProposta($this->getID()), $blocos, $cargo, $aceite, $chave);
     }
 
     /**
@@ -1485,8 +1465,8 @@ class Proposta extends CommonDBTM
             // O momento entra no código e fica gravado como número (momento_aceite): a data em texto
             // mudaria com o fuso do MySQL e do PHP quando fosse lida de novo.
             $momento = time();
-            $hash = $this->calcularHashValores(Calculo::HASH_FORMATO_ATUAL, $cargo, [
-                'nome'    => $nome,
+            $hash = $this->calcularHashValores($cargo, [
+                'nome'       => $nome,
                 'cpf'        => $digitos,
                 'momento'    => $momento,
                 'declaracao' => $texto_declaracao,

@@ -175,7 +175,6 @@ final class AuditoriaCronTest extends TestCase
         }
         // Colunas que vieram em migrações (não estão no CREATE TABLE) precisam aparecer.
         self::assertContains('users_id_logado', $colunas['glpi_plugin_propostas_respostas']);
-        self::assertContains('selo', $colunas['glpi_plugin_propostas_respostas']);
         self::assertContains('lembrete_vencendo', $colunas['glpi_plugin_propostas_propostas']);
         self::assertContains('depois_dos_valores', $colunas['glpi_plugin_propostas_propostablocos']);
     }

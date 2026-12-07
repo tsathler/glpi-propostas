@@ -177,8 +177,8 @@ function plugin_propostas_install(): bool
     // 1.14.0: momento do aceite (segundos desde 1970) que entra no código do formato 3. Fica numa coluna
     // própria porque date_creation, ao ser lida, muda com o fuso do MySQL e do PHP.
     $migration->addField($table, 'momento_aceite', 'int unsigned NOT NULL DEFAULT 0', ['after' => 'hash_formato']);
-    // 1.14.0: selo dos códigos dos formatos 1 e 2 (HMAC com a chave do GLPI), para que o formato 3 não possa ser rebaixado.
-    $migration->addField($table, 'selo', 'varchar(64) DEFAULT NULL', ['after' => 'momento_aceite']);
+    // 1.19.0: só o formato atual do código é conferido; o selo dos formatos 1 e 2 (1.14.0) deixou de ser usado.
+    $migration->dropField($table, 'selo');
     // 1.15.0: quem estava logado no GLPI ao aceitar ou mandar dúvida pela página pública (0 = ninguém).
     $migration->addField($table, 'users_id_logado', 'fkey', ['after' => 'user_agent']);
     $migration->migrationOneTable($table);

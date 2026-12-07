@@ -5,6 +5,16 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Unreleased]
 
+### Fixed
+
+- Excluir proposta aceita: a mensagem pedia para usar "Cancelar", que não vale para proposta aceita. Agora diz que ela não pode ser excluída por ser a prova do aceite (o README também).
+- Motivo de recusa novo vinha com "Ativo: Não" no formulário; quem não mudasse o campo não via o motivo na recusa. Agora vem ativo.
+
+### Removed
+
+- Parâmetro sem uso em `Calculo::errosDoItem()`.
+- **Formatos antigos do código de verificação (1 a 4) e o selo dos formatos 1 e 2:** a aba Respostas confere só o formato atual (5). Aceites gravados antes da 1.19.0 passam a aparecer como "não confere". A coluna `selo` das respostas é apagada na atualização.
+
 ## [1.19.0] - 2026-12-04
 
 ### Added
