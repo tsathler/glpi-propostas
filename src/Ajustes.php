@@ -78,6 +78,16 @@ final class Ajustes
         return $input;
     }
 
+    /**
+     * A categoria serve para o tipo do chamado (1 = incidente, 2 = requisição)?
+     *
+     * @param array<string, mixed> $categoria campos da ITILCategory
+     */
+    public static function categoriaServe(array $categoria, int $tipo): bool
+    {
+        return !empty($categoria[$tipo === 1 ? 'is_incident' : 'is_request']);
+    }
+
     /** Tamanho máximo de um texto de várias linhas (os de uma linha seguem o do rodapé). */
     public const TEXTO_MAXIMO = 2000;
 
@@ -259,7 +269,7 @@ final class Ajustes
         return [
             'lembrete_nao_vista_dias'  => __('Lembrete "cliente não viu": dias depois do envio', 'propostas'),
             'lembrete_vencendo_dias'   => __('Lembrete "vencendo": dias antes do fim da validade', 'propostas'),
-            'validade_padrao_dias'     => __('Validade padrão de proposta e modelo novos (dias)', 'propostas'),
+            'validade_padrao_dias'     => __('Validade padrão de modelo novo (dias)', 'propostas'),
             'duvidas_por_dia'          => __('Dúvidas aceitas por proposta a cada 24 horas', 'propostas'),
         ][$chave];
     }

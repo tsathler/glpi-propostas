@@ -161,6 +161,15 @@ final class Calculo
         return $devidos;
     }
 
+    /**
+     * O "vencendo" de N dias sai para uma validade de V dias? Só se a janela começa depois do envio: o link vence às
+     * 23:59:59 do dia da emissão + V, então a janela abre no dia da emissão + V - N (regra de lembretesDevidos).
+     */
+    public static function lembreteVencendoSai(int $validade_dias, int $dias_vencendo): bool
+    {
+        return $validade_dias >= $dias_vencendo;
+    }
+
     /** Validade da proposta em dias: mínimo e máximo aceitos. */
     public const VALIDADE_MINIMA = 1;
     public const VALIDADE_MAXIMA = 365;

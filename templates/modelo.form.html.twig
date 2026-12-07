@@ -10,6 +10,7 @@
    {{ fields.numberField('ordem', item.fields['ordem'], __('Ordem na lista', 'propostas'), {min: 0}) }}
    {{ fields.numberField('validade_dias', item.fields['validade_dias'], __('Validade padrão (dias)', 'propostas'), {min: 1, max: constant('GlpiPlugin\\Propostas\\Calculo::VALIDADE_MAXIMA')}) }}
    {{ fields.dropdownField('ITILCategory', 'chamado_itilcategories_id', item.fields['chamado_itilcategories_id'], __('Categoria do chamado', 'propostas'), {
+      condition: chamado_tipo == '1' ? {'is_incident': 1} : {'is_request': 1},
       entity: item.fields['entities_id'],
       entity_sons: true,
       helper: __('Em branco, vale a da configuração do plugin. Tem de servir para o tipo de chamado da configuração (requisição ou incidente).', 'propostas')
