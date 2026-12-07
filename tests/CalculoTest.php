@@ -167,7 +167,8 @@ final class CalculoTest extends TestCase
     {
         [$cabecalho, $itens, $blocos, $cargo, $aceite] = $alterar(self::cabecalho(), self::itens(), self::blocos(), 'Diretora', self::aceite());
 
-        self::assertNotSame(self::HASH_EXEMPLO, self::hash($cabecalho, $itens, $blocos, $cargo, $aceite));
+        // Compara com o exemplo calculado agora, não com a constante: um campo que saia do código faz o caso falhar.
+        self::assertNotSame(self::hash(), self::hash($cabecalho, $itens, $blocos, $cargo, $aceite));
     }
 
     public function testHashUsaAChaveSecreta(): void
