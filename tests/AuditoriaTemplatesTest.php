@@ -437,4 +437,10 @@ final class AuditoriaTemplatesTest extends TestCase
         self::assertMatchesRegularExpression('/name="ordem" form="\{\{ form_id \}\}"/', $texto);
         self::assertStringContainsString('<button type="submit" name="update"', $texto);
     }
+
+    /** Categoria do chamado no modelo: a lista mostra só as que servem para o tipo de chamado da configuração. */
+    public function testCategoriaDoModeloFiltradaPeloTipoDoChamado(): void
+    {
+        self::assertStringContainsString("condition: chamado_tipo == '1' ? {'is_incident': 1} : {'is_request': 1}", self::ler('modelo.form.html.twig'));
+    }
 }

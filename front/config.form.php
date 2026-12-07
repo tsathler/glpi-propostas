@@ -11,6 +11,7 @@ use GlpiPlugin\Propostas\Acesso;
 use GlpiPlugin\Propostas\Ajustes;
 use GlpiPlugin\Propostas\Equipe;
 use GlpiPlugin\Propostas\Marca;
+use GlpiPlugin\Propostas\Modelo;
 use GlpiPlugin\Propostas\Proposta;
 
 Session::checkRight('config', UPDATE);
@@ -194,6 +195,7 @@ TemplateRenderer::getInstance()->display('@propostas/config.html.twig', [
     ),
     'chamado_solutiontypes_id'  => (int) ($config['chamado_solutiontypes_id'] ?? 0),
     'grupos_de_textos'          => Ajustes::gruposParaATela($config),
+    'modelos_sem_vencendo'      => Modelo::semLembreteVencendo(Ajustes::numeroDe($config, 'lembrete_vencendo_dias')),
     // Acima do post_max_size o PHP descarta o envio inteiro (e o GLPI recusa por falta do token): o navegador avisa antes. 0 = sem limite.
     'limite_envio'              => Toolbox::return_bytes_from_ini_vars((string) ini_get('post_max_size')),
 ]);

@@ -9,6 +9,11 @@ namespace GlpiPlugin\Propostas\Tests;
 use GlpiPlugin\Propostas\Ajustes;
 use PHPUnit\Framework\TestCase;
 
+// Tradução do GLPI: no teste, o texto como veio.
+if (!function_exists('__')) {
+    eval('function __(string $s, string $d = ""): string { return $s; }');
+}
+
 final class AjustesTest extends TestCase
 {
     public function testNumeroEmBrancoOuForaDoLimiteUsaOPadrao(): void
@@ -130,5 +135,22 @@ final class AjustesTest extends TestCase
         self::assertStringContainsString('{codigo}', Ajustes::marcadoresDoTexto('acomp_aceite'));
         self::assertSame('{empresa} {cnpj}', Ajustes::marcadoresDoTexto('declaracao'));
         self::assertSame('', Ajustes::marcadoresDoTexto('rotulo_por_mes'));
+    }
+
+    public function testCategoriaPrecisaServirAoTipoDoChamado(): void
+    {
+        $so_requisicao = ['is_request' => 1, 'is_incident' => 0];
+        self::assertTrue(Ajustes::categoriaServe($so_requisicao, 2));
+        self::assertFalse(Ajustes::categoriaServe($so_requisicao, 1));
+        self::assertTrue(Ajustes::categoriaServe(['is_request' => 0, 'is_incident' => 1], 1));
+        self::assertFalse(Ajustes::categoriaServe([], 2));
+    }
+
+    /** Toda proposta nasce de um modelo, que traz a validade: a padrão da configuração só vale para modelo novo. */
+    public function testValidadePadraoFalaSoDeModeloNovo(): void
+    {
+        $rotulo = Ajustes::rotuloDoNumero('validade_padrao_dias');
+        self::assertStringNotContainsString('proposta', $rotulo);
+        self::assertStringContainsString('modelo novo', $rotulo);
     }
 }

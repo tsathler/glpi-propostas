@@ -1120,8 +1120,7 @@ class Proposta extends CommonDBTM
         $categoria = (int) $input['itilcategories_id'];
         if ($categoria > 0) {
             $itilcategoria = new \ITILCategory();
-            $campo = $input['type'] === \Ticket::INCIDENT_TYPE ? 'is_incident' : 'is_request';
-            if (!$itilcategoria->getFromDB($categoria) || empty($itilcategoria->fields[$campo])) {
+            if (!$itilcategoria->getFromDB($categoria) || !Ajustes::categoriaServe($itilcategoria->fields, $input['type'])) {
                 \Toolbox::logInFile('propostas', sprintf("Categoria %d não serve para o tipo %d; o chamado da proposta %d fica sem categoria.\n", $categoria, $input['type'], $this->getID()));
                 $input['itilcategories_id'] = 0;
             }

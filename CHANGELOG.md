@@ -5,6 +5,18 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Unreleased]
 
+### Added
+
+- Configuração, seção Prazos e limites: aviso com os modelos ativos cuja validade é menor que os dias do lembrete "vencendo". As propostas desses modelos não recebem esse lembrete.
+
+### Changed
+
+- Modelo: a categoria do chamado só é aceita se servir para o tipo de chamado da configuração (requisição ou incidente), e o grupo técnico só se puder receber chamados atribuídos. A lista de categorias da tela do modelo mostra só as do tipo configurado. Antes, uma categoria errada só era descartada ao abrir o chamado.
+
+### Fixed
+
+- "Validade padrão" da configuração: o rótulo, a ajuda e o README diziam que ela valia para proposta nova, mas a proposta sempre usa a validade do modelo. Agora dizem "modelo novo".
+
 ## [2.0.0] - 2026-12-07
 
 Versão maior: os aceites gravados antes desta versão deixam de ser conferidos na aba Respostas (veja Removed).

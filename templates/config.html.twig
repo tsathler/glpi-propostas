@@ -269,8 +269,13 @@
          {% endfor %}
       </div>
       <div class="form-hint mb-3">
-         {{ __('Os lembretes valem a partir da próxima execução da ação automática "lembrar". A validade padrão vale para modelos e propostas criados depois; o modelo escolhido na criação prevalece.', 'propostas') }}
+         {{ __('Os lembretes valem a partir da próxima execução da ação automática "lembrar". A validade padrão vale para modelos criados depois; a proposta usa a validade do modelo escolhido na criação.', 'propostas') }}
       </div>
+      {% if modelos_sem_vencendo is not empty %}
+         <div class="alert alert-warning py-2 mb-3"><i class="ti ti-alert-triangle"></i>
+            {{ __('O lembrete "vencendo" não sai para propostas com validade menor que os dias dele. Modelos ativos nessa situação: %s.', 'propostas')|format(modelos_sem_vencendo|join(', ')) }}
+         </div>
+      {% endif %}
 
       <hr>
       <h4>{{ __('Textos', 'propostas') }}</h4>

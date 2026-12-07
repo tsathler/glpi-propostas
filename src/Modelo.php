@@ -85,6 +85,19 @@ class Modelo extends CommonDBTM
                 $input[$campo] = max(0, (int) $input[$campo]);
             }
         }
+        // Os mesmos filtros da tela: categoria do tipo de chamado da configuração e grupo que recebe atribuição.
+        $categoria = new \ITILCategory();
+        $tipo = (int) Ajustes::opcaoDe(\Config::getConfigurationValues(Ajustes::CONTEXTO), 'chamado_tipo');
+        if (($input['chamado_itilcategories_id'] ?? 0) > 0
+            && (!$categoria->getFromDB($input['chamado_itilcategories_id']) || !Ajustes::categoriaServe($categoria->fields, $tipo))) {
+            Session::addMessageAfterRedirect(htmlescape(__('A categoria do chamado não serve para o tipo de chamado da configuração do plugin (requisição ou incidente).', 'propostas')), false, ERROR);
+            return false;
+        }
+        $grupo = new \Group();
+        if (($input['chamado_groups_id'] ?? 0) > 0 && (!$grupo->getFromDB($input['chamado_groups_id']) || empty($grupo->fields['is_assign']))) {
+            Session::addMessageAfterRedirect(htmlescape(__('Escolha um grupo técnico que possa receber chamados atribuídos.', 'propostas')), false, ERROR);
+            return false;
+        }
         if (array_key_exists('exibicao', $input)) {
             $input['exibicao'] = Calculo::exibicaoValida($input['exibicao']);
         }
@@ -111,9 +124,29 @@ class Modelo extends CommonDBTM
             'params'    => $options,
             'exibicoes' => self::getOpcoesExibicao(),
             'ultima'    => Historico::ultimaModificacao($this),
+            'chamado_tipo' => Ajustes::opcaoDe(\Config::getConfigurationValues(Ajustes::CONTEXTO), 'chamado_tipo'),
         ]);
 
         return true;
+    }
+
+    /**
+     * Modelos ativos com validade menor que os dias do lembrete "vencendo": as propostas deles não recebem esse lembrete.
+     *
+     * @return list<string> "nome (N dias)"
+     */
+    public static function semLembreteVencendo(int $dias_vencendo): array
+    {
+        global $DB;
+
+        $nomes = [];
+        foreach ($DB->request(['SELECT' => ['name', 'validade_dias'], 'FROM' => self::getTable(), 'WHERE' => ['is_active' => 1], 'ORDER' => 'name']) as $row) {
+            if (!Calculo::lembreteVencendoSai((int) $row['validade_dias'], $dias_vencendo)) {
+                $nomes[] = sprintf(__('%1$s (%2$d dias)', 'propostas'), (string) $row['name'], (int) $row['validade_dias']);
+            }
+        }
+
+        return $nomes;
     }
 
     public function cleanDBonPurge(): void

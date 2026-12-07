@@ -285,4 +285,21 @@ final class CalculoTest extends TestCase
     {
         self::assertSame('f1e0b897cd102d09c0d96d1f97825d774781638694bbc6c1e768d95b7285053b', self::hash(itens: self::itensMeioCentavo()));
     }
+
+    /** O aviso da configuração usa a mesma conta dos lembretes: com N dias acima da validade, o "vencendo" nunca sai. */
+    public function testLembreteVencendoSaiConfereComOsLembretes(): void
+    {
+        foreach (range(1, 6) as $validade) {
+            foreach (range(1, 6) as $dias) {
+                $gerado = new \DateTimeImmutable('2026-12-07 10:00:00');
+                $expira = $gerado->modify(sprintf('+%d days', $validade))->setTime(23, 59, 59);
+                $saiu = false;
+                for ($agora = $gerado; $agora < $expira; $agora = $agora->modify('+1 hour')) {
+                    $devidos = Calculo::lembretesDevidos(false, true, $gerado->format('Y-m-d H:i:s'), $expira->format('Y-m-d H:i:s'), false, false, $agora, 2, $dias);
+                    $saiu = $saiu || in_array('vencendo', $devidos, true);
+                }
+                self::assertSame($saiu, Calculo::lembreteVencendoSai($validade, $dias), sprintf('validade %d, lembrete %d', $validade, $dias));
+            }
+        }
+    }
 }
