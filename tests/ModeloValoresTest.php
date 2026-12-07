@@ -104,7 +104,7 @@ final class ModeloValoresTest extends TestCase
 
         self::assertSame('0.00', $copia[0]['desconto_pct'], 'inválido mantém o do modelo');
         self::assertSame(0.0, $copia[1]['desconto_pct'], 'zero tira o desconto do modelo');
-        self::assertSame(100.0, $copia[2]['desconto_pct'], 'limite de 100%');
+        self::assertSame('0.00', $copia[2]['desconto_pct'], 'acima de 100% mantém o do modelo');
     }
 
     public function testCopiaMantemValorDeQuatroCasas(): void

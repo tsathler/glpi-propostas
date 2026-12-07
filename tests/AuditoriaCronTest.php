@@ -237,6 +237,20 @@ final class AuditoriaCronTest extends TestCase
         }
     }
 
+    /**
+     * A trava "atualize para a 1.18.0" olha se existe a tabela das propostas sem a dos motivos. Uma instalação nova
+     * que parasse entre as duas nunca mais poderia ser refeita: a dos motivos tem de ser criada antes.
+     */
+    public function testTabelaDosMotivosNasceAntesDaDasPropostas(): void
+    {
+        $hook = self::ler('hook.php');
+        $motivos = strpos($hook, "\$table = 'glpi_plugin_propostas_motivorecusas';");
+        $propostas = strpos($hook, "\$table = 'glpi_plugin_propostas_propostas';");
+        self::assertNotFalse($motivos);
+        self::assertNotFalse($propostas);
+        self::assertLessThan($propostas, $motivos);
+    }
+
     public function testRespostaRegistrarSoGravaColunasQueOInstallCria(): void
     {
         $tem = self::colunasDoInstall()['glpi_plugin_propostas_respostas'];

@@ -7,6 +7,7 @@
 namespace GlpiPlugin\Propostas\Tests;
 
 use GlpiPlugin\Propostas\Calculo;
+use GlpiPlugin\Propostas\Regras;
 use PHPUnit\Framework\TestCase;
 
 /** Duplicar: a cópia leva o que está na tela, só nos campos permitidos. */
@@ -31,6 +32,17 @@ final class DuplicarTest extends TestCase
         // Um campo enviado como lista (name[]=...) não vira "Array" na cópia.
         $campos = Calculo::mesclarTela(['name' => 'A', 'validade_dias' => 15], ['name' => ['x'], 'validade_dias' => ['1']], ['name', 'validade_dias']);
         self::assertSame(['name' => 'A', 'validade_dias' => 15], $campos);
+    }
+
+    public function testCopiaNaoSaiComCnpjOuRazaoSocialApagadosNaTela(): void
+    {
+        $salvos = ['empresa_cnpj' => '11.222.333/0001-81', 'empresa_razao_social' => 'Empresa X'];
+        self::assertTrue(Regras::empresaApagadaNaTela($salvos, ['empresa_cnpj' => '']));
+        self::assertTrue(Regras::empresaApagadaNaTela($salvos, ['empresa_razao_social' => '  ']));
+        self::assertFalse(Regras::empresaApagadaNaTela($salvos, ['empresa_cnpj' => '11.222.333/0001-81']));
+        self::assertFalse(Regras::empresaApagadaNaTela($salvos, []));
+        // Proposta antiga sem CNPJ continua podendo ser duplicada.
+        self::assertFalse(Regras::empresaApagadaNaTela(['empresa_cnpj' => null, 'empresa_razao_social' => ''], ['empresa_cnpj' => '', 'empresa_razao_social' => '']));
     }
 
     public function testSemTelaFicaOSalvo(): void

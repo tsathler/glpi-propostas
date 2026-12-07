@@ -280,6 +280,21 @@ final class Calculo
         return self::arredondar((float) $valor_unitario * (1 - (float) $desconto_pct / 100), self::casasDecimais($valor_unitario));
     }
 
+    /**
+     * Preço de uma unidade com desconto como o cartão por unidade mostra: nas casas do preço, ou com até 4 casas
+     * quando, nessas casas, vezes a quantidade não daria o subtotal (R$ 10 com 33,33% em 3 unidades: R$ 6,667,
+     * porque 3 x 6,67 daria 20,01 e o total é 20,00).
+     */
+    public static function precoUnitarioExibido(mixed $quantidade, mixed $valor_unitario, mixed $desconto_pct): float
+    {
+        $final = self::precoUnitarioFinal($valor_unitario, $desconto_pct);
+        if (abs(self::arredondar((float) $quantidade * $final) - self::subtotal($quantidade, $valor_unitario, $desconto_pct)) < 0.001) {
+            return $final;
+        }
+
+        return self::arredondar((float) $valor_unitario * (1 - (float) $desconto_pct / 100), 4);
+    }
+
     /** "R$ 1.234,50" ou "R$ 0,0125": formato brasileiro, com as casas do próprio preço. */
     public static function moeda(float|int|string $valor): string
     {
@@ -418,7 +433,7 @@ final class Calculo
 
     /**
      * Itens do modelo como vão para a proposta: o valor e o desconto (%) digitados para cada item
-     * (quando válidos) substituem os do modelo; vazio ou inválido mantém o do modelo. Cada item sai
+     * (quando válidos; desconto de 0 a 100) substituem os do modelo; vazio ou inválido mantém o do modelo. Cada item sai
      * com a regra de preço e o preço do modelo (valor_modelo, o valor travado ou o piso); '_ajustado'
      * marca o valor digitado abaixo do piso, que ficou no piso.
      *
@@ -450,9 +465,10 @@ final class Calculo
             } elseif ($digitado !== null) {
                 $item['valor_unitario'] = $digitado;
             }
+            // Desconto acima de 100% é inválido (a edição recusa o mesmo valor): fica o do modelo.
             $desconto = $ler($descontos[$id] ?? null);
-            if ($desconto !== null) {
-                $item['desconto_pct'] = round(min(100.0, $desconto), 2);
+            if ($desconto !== null && $desconto <= 100) {
+                $item['desconto_pct'] = round($desconto, 2);
             }
             // Quantidade vale para qualquer regra de preço (a matrícula é travada, mas a empresa pode querer várias).
             $quantidade = $ler($quantidades[$id] ?? null);

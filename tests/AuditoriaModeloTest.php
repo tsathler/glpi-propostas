@@ -81,11 +81,12 @@ final class AuditoriaModeloTest extends TestCase
         self::assertSame('500.0000', $acima[1]['valor_modelo']);
     }
 
-    public function testDescontoAcimaDe100FicaEm100(): void
+    public function testDescontoAcimaDe100FicaODoModelo(): void
     {
         $copia = Calculo::itensDaCopia($this->modelo(), [], [12 => '250'], []);
 
-        self::assertSame(100.0, $copia[2]['desconto_pct']);
+        // Inválido, como na edição do item: fica o desconto do modelo.
+        self::assertSame($this->modelo()[2]['desconto_pct'], $copia[2]['desconto_pct']);
     }
 
     public function testDescontoApagadoNaTelaViraZero(): void

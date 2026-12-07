@@ -344,11 +344,14 @@ final class PublicController extends AbstractController
     }
 
     /**
-     * Caminho relativo ao host: funciona tanto pelo endereço interno quanto pelo externo.
+     * Caminho relativo ao host: funciona tanto pelo endereço interno quanto pelo externo. Começa pela pasta do
+     * GLPI (root_doc, vazia quando o GLPI está na raiz; "/glpi" em https://host/glpi/).
      */
     private function caminho(string $token): string
     {
-        return '/plugins/propostas/p/' . $token;
+        global $CFG_GLPI;
+
+        return ($CFG_GLPI['root_doc'] ?? '') . '/plugins/propostas/p/' . $token;
     }
 
     /**
