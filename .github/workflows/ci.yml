@@ -23,7 +23,8 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ matrix.php }}
-          extensions: mbstring, json
+          # gd e exif: testes do logotipo (corte, redução e giro da foto).
+          extensions: mbstring, json, gd, exif
           coverage: none
           tools: composer:v2
 
@@ -72,6 +73,10 @@ jobs:
       # Tags abertas sem fechar e expressões quebradas nos templates.
       - name: Sintaxe dos templates Twig
         run: php tests/twig-lint.php
+
+      # Escape dos templates: sem o Twig do GLPI (GLPI_DIR) estes testes são pulados no job "testes".
+      - name: Testes dos templates (PHPUnit)
+        run: vendor/bin/phpunit --filter AuditoriaTemplatesTest --fail-on-skipped
 
   conferencias:
     name: Conferências do repositório

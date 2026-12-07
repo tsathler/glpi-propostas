@@ -85,6 +85,23 @@ final class AuditoriaPublicoTest extends TestCase
         self::assertContains('Informe o seu cargo na empresa.', Regras::errosDoAceite('Maria Silva', '529.982.247-25', $cargo, true));
     }
 
+    /**
+     * O GLPI grava o texto exato "null"/"NULL" como NULL (DBmysql::quoteValue): o cargo entraria no código como
+     * "null" e voltaria vazio, e um aceite verdadeiro mostraria "Não confere"; o nome da dúvida e o detalhe sumiriam.
+     */
+    public function testTextoNullQueOBancoApagaERecusado(): void
+    {
+        foreach (['null', 'NULL'] as $nulo) {
+            self::assertContains('Informe o seu cargo na empresa.', Regras::errosDoAceite('Maria Silva', '529.982.247-25', $nulo, true), $nulo);
+            self::assertSame(['Informe o seu nome.'], Regras::errosDaDuvida($nulo, 'Qual o prazo?'), $nulo);
+            self::assertTrue(Regras::faltaDetalheRecusa(true, $nulo), $nulo);
+        }
+        // Só o texto exato some no banco: "Null", "nulo" e "null x" são gravados como foram digitados.
+        self::assertSame([], Regras::errosDoAceite('Maria Silva', '529.982.247-25', 'Null', true));
+        self::assertSame([], Regras::errosDaDuvida('Null Silva', 'Qual o prazo?'));
+        self::assertFalse(Regras::faltaDetalheRecusa(true, 'nulo'));
+    }
+
     public function testAceiteSemDeclaracaoERecusado(): void
     {
         self::assertSame(['Marque a declaração para confirmar o aceite.'], Regras::errosDoAceite('Maria Silva', '52998224725', 'Diretora', false));
@@ -183,7 +200,7 @@ final class AuditoriaPublicoTest extends TestCase
     {
         // O que o aceite grava (nome normalizado) tem que virar JSON sem erro, senão o aceite dá 500.
         $nome = Regras::normalizarNome("Ana \xFF\u{202E} \u{1F600} Souza");
-        $hash = Calculo::hashValoresFormato3(self::cabecalho(), self::itens(), [], 'Diretora', ['nome' => $nome, 'cpf' => '52998224725', 'momento' => 1764547200], 'k');
+        $hash = Calculo::hashValores(self::cabecalho(), self::itens(), [], 'Diretora', ['nome' => $nome, 'cpf' => '52998224725', 'momento' => 1764547200, 'declaracao' => 'Li e aceito.'], 'k');
 
         self::assertMatchesRegularExpression('/^[0-9a-f]{64}$/', $hash);
         self::assertMatchesRegularExpression('/^[0-9A-F]{4}(-[0-9A-F]{4}){3}$/', Calculo::codigo($hash));
@@ -192,18 +209,11 @@ final class AuditoriaPublicoTest extends TestCase
     public function testCodigoDoAceiteNaoAceitaNomeComEspacoAMais(): void
     {
         // Um espaço a mais (ex.: alguém "corrigindo" o nome no banco) já não confere.
-        $aceite = ['nome' => 'Ana Souza', 'cpf' => '52998224725', 'momento' => 1764547200];
+        $aceite = ['nome' => 'Ana Souza', 'cpf' => '52998224725', 'momento' => 1764547200, 'declaracao' => 'Li e aceito.'];
         self::assertNotSame(
-            Calculo::hashValoresFormato3(self::cabecalho(), self::itens(), [], 'Diretora', $aceite, 'k'),
-            Calculo::hashValoresFormato3(self::cabecalho(), self::itens(), [], 'Diretora', ['nome' => 'Ana  Souza'] + $aceite, 'k')
+            Calculo::hashValores(self::cabecalho(), self::itens(), [], 'Diretora', $aceite, 'k'),
+            Calculo::hashValores(self::cabecalho(), self::itens(), [], 'Diretora', ['nome' => 'Ana  Souza'] + $aceite, 'k')
         );
-    }
-
-    public function testSeloLegadoNaoPassaDeUmaLinhaParaOutra(): void
-    {
-        // Copiar o selo de um aceite antigo para outra linha (outro id) não confere.
-        $selo = Calculo::seloLegado(10, 2, str_repeat('a', 64), 'k');
-        self::assertFalse(hash_equals($selo, Calculo::seloLegado(11, 2, str_repeat('a', 64), 'k')));
     }
 
     public function testDataExibidaEhOMomentoSelado(): void

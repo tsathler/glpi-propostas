@@ -15,8 +15,10 @@ use Session;
 
 class PropostaBloco extends CommonDBChild
 {
+    use AbaDoPai;
     public static $itemtype = Proposta::class;
     public static $items_id = 'plugin_propostas_propostas_id';
+    private const ICONE_ABA = 'ti ti-text-caption';
 
     public static $rightname = 'plugin_propostas_proposta';
 
@@ -46,6 +48,7 @@ class PropostaBloco extends CommonDBChild
 
     public function prepareInputForAdd($input)
     {
+        $input = Regras::normalizarOrdem($input);
         // "Da biblioteca": copia título e texto do bloco escolhido.
         $blocos_id = (int) ($input['_plugin_propostas_blocos_id'] ?? 0);
         if ($blocos_id > 0) {
@@ -64,8 +67,7 @@ class PropostaBloco extends CommonDBChild
             $input['conteudo'] = $bloco->fields['conteudo'];
             $input['depois_dos_valores'] = (int) ($bloco->fields['depois_dos_valores'] ?? 0);
         }
-        if (trim((string) ($input['name'] ?? '')) === '') {
-            Session::addMessageAfterRedirect(htmlescape(__('Informe o título do bloco.', 'propostas')), false, ERROR);
+        if (!Bloco::temTitulo($input, true)) {
             return false;
         }
 
@@ -74,9 +76,8 @@ class PropostaBloco extends CommonDBChild
 
     public function prepareInputForUpdate($input)
     {
-        // Sem título, a cópia para uma nova proposta deixaria o bloco de fora.
-        if (array_key_exists('name', $input) && trim((string) $input['name']) === '') {
-            Session::addMessageAfterRedirect(htmlescape(__('Informe o título do bloco.', 'propostas')), false, ERROR);
+        $input = Regras::normalizarOrdem($input);
+        if (!Bloco::temTitulo($input, false)) {
             return false;
         }
 
@@ -95,19 +96,6 @@ class PropostaBloco extends CommonDBChild
         ]);
 
         return true;
-    }
-
-    public function getTabNameForItem(CommonGLPI $item, $withtemplate = 0)
-    {
-        if ($item instanceof Proposta && !$item->isNewItem()) {
-            $nb = $_SESSION['glpishow_count_on_tabs']
-                ? countElementsInTable(self::getTable(), [self::$items_id => $item->getID()])
-                : 0;
-
-            return self::createTabEntry(self::getTypeName(Session::getPluralNumber()), $nb, $item::class, 'ti ti-text-caption');
-        }
-
-        return '';
     }
 
     public static function displayTabContentForItem(CommonGLPI $item, $tabnum = 1, $withtemplate = 0)

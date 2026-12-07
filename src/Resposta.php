@@ -127,43 +127,35 @@ class Resposta extends CommonGLPI
                 $cpf = Cpf::formatar((new GLPIKey())->decrypt($row['cpf_cifrado']) ?? '') ?: $cpf;
             }
             $aceite = $row['tipo'] === self::TIPO_ACEITE;
-            // Confere no formato em que o aceite foi gravado (1 = sem empresa/blocos/cargo; 3 = com quem
-            // aceitou e a chave do GLPI).
+            // Só o formato atual é conferido. Aceite gravado antes da 2.0.0 (formatos 1 a 4) nunca confere,
+            // mas ganha aviso próprio: "não confere" sugeriria adulteração.
             $confere = null;
+            $formato_antigo = false;
             if ($aceite && (int) $row['versao'] === (int) $item->fields['versao']) {
-                $formato = (int) ($row['hash_formato'] ?? 1);
-                $quem = $formato >= 3 ? [
-                    'nome'    => (string) $row['nome'],
-                    'cpf'     => (string) ((new GLPIKey())->decrypt((string) $row['cpf_cifrado']) ?? ''),
-                    'momento' => (int) ($row['momento_aceite'] ?? 0),
-                ] : [];
-                try {
-                    $confere = hash_equals(
-                        (string) $row['hash_valores'],
-                        $item->calcularHashValores($formato, (string) ($row['cargo'] ?? ''), $quem)
-                    );
-                    // Formatos 1 e 2 só valem com o selo da atualização; sem ele, um formato 3 rebaixado passaria.
-                    if ($confere && $formato < 3) {
-                        $chave = (string) (new GLPIKey())->get();
-                        $confere = $chave !== '' && hash_equals(
-                            (string) ($row['selo'] ?? ''),
-                            Calculo::seloLegado((int) $row['id'], $formato, (string) $row['hash_valores'], $chave)
+                $confere = false;
+                $formato_antigo = (int) ($row['hash_formato'] ?? 0) < Calculo::HASH_FORMATO_ATUAL;
+                if ((int) ($row['hash_formato'] ?? 0) === Calculo::HASH_FORMATO_ATUAL) {
+                    try {
+                        $confere = hash_equals(
+                            (string) $row['hash_valores'],
+                            $item->calcularHashValores(['cpf' => (string) ((new GLPIKey())->decrypt((string) $row['cpf_cifrado']) ?? '')] + $row)
                         );
+                    } catch (\RuntimeException) {
+                        // Sem a chave do GLPI não dá para conferir: fica "não confere" e a aba continua.
                     }
-                } catch (\RuntimeException) {
-                    // Sem a chave do GLPI não dá para conferir o formato 3: mostra "não confere" e
-                    // mantém a aba (sem a chave, nenhum formato confere).
-                    $confere = false;
                 }
             }
             $linhas[] = [
                 'tipo'     => $aceite ? __('Aceite', 'propostas') : __('Dúvida', 'propostas'),
                 'aceite'   => $aceite,
                 'confere'  => $confere,
+                'formato_antigo' => $formato_antigo,
                 'versao'   => $row['versao'],
                 'data'     => self::dataExibida($row),
                 'nome'     => $row['nome'],
                 'cargo'    => $row['cargo'] ?? '',
+                // Frase que o cliente marcou (gravada desde a 2.0.0; antes era fixa).
+                'declaracao' => (string) ($row['declaracao'] ?? ''),
                 'cpf'      => $cpf,
                 'mensagem' => $row['mensagem'],
                 'codigo'   => Calculo::codigo($row['hash_valores']),

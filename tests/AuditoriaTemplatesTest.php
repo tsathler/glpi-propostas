@@ -10,6 +10,7 @@
 
 namespace GlpiPlugin\Propostas\Tests;
 
+use GlpiPlugin\Propostas\Ajustes;
 use PHPUnit\Framework\TestCase;
 use Twig\Environment;
 use Twig\Loader\ArrayLoader;
@@ -49,7 +50,8 @@ final class AuditoriaTemplatesTest extends TestCase
         }
 
         $modelos = [
-            'generic_show_form.html.twig'             => '{% block more_fields %}{% endblock %}',
+            // O campo Nome vem do formulário genérico, com as opções de additional_field_options.name.
+            'generic_show_form.html.twig'             => '[NOME:{{ (additional_field_options.name.disabled ?? false) ? "off" : "on" }}]{% block more_fields %}{% endblock %}',
             // Mesmo contrato do GLPI: htmlField não escapa; os campos de texto escapam.
             'components/form/fields_macros.html.twig' =>
                 '{% macro htmlField(n, v, l, o) %}[HTML:{{ v|raw }}]{% endmacro %}'
@@ -61,6 +63,10 @@ final class AuditoriaTemplatesTest extends TestCase
         ];
         foreach (['proposta.form', 'respostas', 'acessos', 'propostaitem.list'] as $nome) {
             $modelos[$nome . '.html.twig'] = self::ler($nome . '.html.twig');
+        }
+        $modelos['@propostas/_ultima.html.twig'] = self::ler('_ultima.html.twig');
+        foreach (['_base', '_marca', 'proposta', 'indisponivel'] as $nome) {
+            $modelos['@propostas/publico/' . $nome . '.html.twig'] = self::ler('publico/' . $nome . '.html.twig');
         }
 
         $twig = new Environment(new ArrayLoader($modelos), ['autoescape' => 'html', 'strict_variables' => false]);
@@ -123,6 +129,43 @@ final class AuditoriaTemplatesTest extends TestCase
         self::assertStringContainsString('&quot;', $html);
     }
 
+    public function testPaginaDoClienteUsaOsTextosConfiguradosEscapados(): void
+    {
+        $t = Ajustes::PADROES;
+        $t['decisao_titulo'] = 'Fechamos? <b>agora</b>';
+        $t['botao_aceitar'] = '<img src=x onerror=alert(1)>';
+        $t['rotulo_condicoes'] = 'Termos';
+        $html = self::twig()->render('@propostas/publico/proposta.html.twig', [
+            't' => $t,
+            'marca' => ['decoracao' => [], 'logo' => null, 'rodape' => '', 'privacidade' => 'aviso', 'cor_principal' => '#000000', 'cor_destaque' => '#000000', 'cor_destaque_forte' => '#000000'],
+            'p' => [
+                'numero' => '00012', 'versao' => 1, 'titulo' => 'T', 'empresa' => ['razao_social' => 'ACME', 'cnpj' => '1', 'nome_fantasia' => ''],
+                'blocos' => [], 'recorrentes' => [], 'pontuais' => [], 'pode_responder' => true, 'aceite' => null,
+                'declaracao' => "Declaro <script>x</script>\nem nome da ACME",
+            ],
+            'erros' => [], 'valores' => [], 'csp_nonce' => 'n',
+        ]);
+
+        self::assertStringContainsString('Fechamos? &lt;b&gt;agora&lt;/b&gt;', $html);
+        self::assertStringContainsString('&lt;img src=x onerror=alert(1)&gt;', $html);
+        self::assertStringContainsString('<h2>Termos</h2>', $html);
+        self::assertStringContainsString('Declaro &lt;script&gt;x&lt;/script&gt;<br />', $html);
+        self::semTagInjetada($html);
+    }
+
+    public function testPaginaDeAvisoMostraAMensagemConfiguradaEscapada(): void
+    {
+        $html = self::twig()->render('@propostas/publico/indisponivel.html.twig', [
+            't' => Ajustes::PADROES,
+            'marca' => ['decoracao' => [], 'logo' => null, 'rodape' => '', 'cor_principal' => '#000000', 'cor_destaque' => '#000000', 'cor_destaque_forte' => '#000000'],
+            'titulo' => 'Proposta expirada', 'tipo' => 'expirada', 'csp_nonce' => 'n',
+            'mensagem' => "Fale com <i>vendas</i>\n(31) 0000-0000",
+        ]);
+
+        self::assertStringContainsString('Fale com &lt;i&gt;vendas&lt;/i&gt;<br />', $html);
+        self::assertStringContainsString(Ajustes::PADROES['rotulo_documento'], $html);
+    }
+
     public function testRespostasAceiteEscapaCodigoEHash(): void
     {
         $html = self::twig()->render('respostas.html.twig', ['linhas' => [[
@@ -131,6 +174,18 @@ final class AuditoriaTemplatesTest extends TestCase
             'logado' => self::XSS, 'confere' => false,
         ]]]);
         self::semTagInjetada($html);
+    }
+
+    /** Aceite de antes da 2.0.0 não é conferido: aviso próprio, sem o alerta de "não confere" (que sugere fraude). */
+    public function testAceiteDeFormatoAntigoNaoPareceAdulterado(): void
+    {
+        $html = self::twig()->render('respostas.html.twig', ['linhas' => [[
+            'data' => 'x', 'tipo' => 'Aceite', 'aceite' => true, 'versao' => 1, 'nome' => 'a', 'cargo' => '', 'cpf' => '',
+            'mensagem' => '', 'codigo' => 'c', 'hash' => 'h', 'ip' => '1.1.1.1', 'agente' => 'ua', 'logado' => '',
+            'confere' => false, 'formato_antigo' => true,
+        ]]]);
+        self::assertStringContainsString('formato antigo', $html);
+        self::assertStringNotContainsString('Não confere', $html);
     }
 
     public function testAcessosEscapaUserAgentEIp(): void
@@ -250,7 +305,7 @@ final class AuditoriaTemplatesTest extends TestCase
     {
         $encontrados = 0;
         foreach (glob(self::raiz() . '*.twig') ?: [] as $arquivo) {
-            preg_match_all('/\{\{\s*(.*?)\|raw\s*\}\}/s', (string) file_get_contents($arquivo), $m);
+            preg_match_all('/\{\{\s*((?:(?!\}\}).)*?)\|raw\s*\}\}/s', (string) file_get_contents($arquivo), $m);
             foreach ($m[1] as $expressao) {
                 $encontrados++;
                 $ok = str_ends_with($expressao, '|json_encode')
@@ -289,8 +344,39 @@ final class AuditoriaTemplatesTest extends TestCase
     /** Enter num campo do rascunho salva: o primeiro botão de envio é o update, antes do Gerar link. */
     public function testPrimeiroBotaoDeEnvioDoRascunhoEhSalvar(): void
     {
-        preg_match_all('/<button type="submit" name="(\w+)"/', self::ler('proposta.form.html.twig'), $m);
+        preg_match_all('/<button type="submit" name="(\w+)"/', self::formularioTravado(true), $m);
         self::assertSame(['update', 'gerar_link'], array_slice($m[1], 0, 2));
+    }
+
+    /** Fora do rascunho, Enter também salva: nunca duplica nem reabre (o que invalidaria o link do cliente). */
+    public function testEnterNaPropostaTravadaNaoDuplicaNemReabre(): void
+    {
+        preg_match_all('/<button type="submit" name="(\w+)"/', self::formularioTravado(false), $m);
+        self::assertSame('update', $m[1][0] ?? null);
+    }
+
+    /** O Nome entra no código do aceite: fora do rascunho o campo fica desabilitado, como os outros. */
+    public function testNomeSoEditavelNoRascunho(): void
+    {
+        self::assertStringContainsString('[NOME:off]', self::formularioTravado(false));
+        self::assertStringContainsString('[NOME:on]', self::formularioTravado(true));
+    }
+
+    /** Formulário de uma proposta já criada; $rascunho decide se ela ainda é editável. */
+    private static function formularioTravado(bool $rascunho): string
+    {
+        $item = self::item([
+            'versao' => 1, 'empresa_cnpj' => '', 'empresa_razao_social' => '', 'empresa_nome_fantasia' => '',
+            'solicitante' => '', 'condicoes' => '', 'comment' => '', 'data_emissao' => 'x', 'entities_id' => 0,
+            'exibicao' => 'total', 'validade_dias' => 10,
+        ]);
+
+        return self::twig()->render('proposta.form.html.twig', [
+            'item' => $item, 'numero' => '1', 'status_label' => 'x', 'editavel' => $rascunho, 'modelo' => self::item(['name' => 'm']),
+            'ultima' => ['usuario' => 'x', 'data' => 'x'], 'consultor_fixo' => true, 'consultor_nome' => 'x', 'consultor_id' => 3,
+            'pode_gerar' => $rascunho, 'pode_reabrir' => !$rascunho, 'reabrir_nova_versao' => true, 'pode_duplicar' => true,
+            'exibicoes' => [], 'totais' => null, 'acessos' => null, 'link_expira' => 'x', 'modelo_url' => '/a',
+        ]);
     }
 
     /** "Copiado" só depois que a área de transferência aceitou; sem ela, pede Ctrl+C. */

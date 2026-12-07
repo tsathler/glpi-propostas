@@ -34,31 +34,16 @@ final class ModeloValoresTest extends TestCase
             'três casas com zero' => ['0.125', 0.125],
             'ponto e duas casas'  => ['1500.00', 1500.0],
             'quatro casas'        => ['1.5000', 1.5],
+            'só espaço'           => [' ', null],
+            'expoente'            => ['1e3', null],
+            'ponto no começo'     => ['.5', null],
+            'ponto no fim'        => ['5.', null],
+            'americano'           => ['1,234.56', null],
+            'fração negativa'     => [-0.5, null],
+            'NAN'                 => [NAN, null],
+            'lista'               => [['1'], null],
+            'lista vazia'         => [[], null],
         ];
-    }
-
-    public function testValidade(): void
-    {
-        self::assertTrue(Calculo::validadeValida('15'));
-        self::assertTrue(Calculo::validadeValida(1));
-        self::assertTrue(Calculo::validadeValida(' 365 '));
-        self::assertFalse(Calculo::validadeValida('0'));
-        self::assertFalse(Calculo::validadeValida('-5'));
-        self::assertFalse(Calculo::validadeValida('366'));
-        self::assertFalse(Calculo::validadeValida('4000'));
-        self::assertFalse(Calculo::validadeValida('15.5'));
-        self::assertFalse(Calculo::validadeValida(''));
-        self::assertFalse(Calculo::validadeValida('abc'));
-    }
-
-    public function testNormalizarNumero(): void
-    {
-        self::assertSame('1500', Calculo::normalizarNumero(' 1.500 '));
-        self::assertSame('1234.56', Calculo::normalizarNumero('1.234,56'));
-        self::assertSame('0.125', Calculo::normalizarNumero('0.125'));
-        self::assertSame('abc', Calculo::normalizarNumero('abc'), 'não valida: a validação recusa depois');
-        self::assertSame('1,234.56', Calculo::normalizarNumero('1,234.56'), 'formato americano segue como veio');
-        self::assertFalse(is_numeric(Calculo::normalizarNumero('1,234.56')), 'e a validação recusa');
     }
 
     #[DataProvider('valores')]
@@ -184,6 +169,6 @@ final class ModeloValoresTest extends TestCase
         self::assertSame('Empresa Exemplo Ltda', Calculo::nomeAutomatico('', ' Empresa Exemplo Ltda '));
         self::assertSame('Plano B', Calculo::nomeAutomatico('Plano B', ''));
         self::assertSame('Proposta', Calculo::nomeAutomatico('', ''));
-        self::assertSame(255, mb_strlen(Calculo::nomeAutomatico(str_repeat('a', 200), str_repeat('b', 200))));
+        self::assertSame(255, mb_strlen(Calculo::nomeAutomatico(str_repeat('é', 200), str_repeat('ç', 200))), 'corta por caractere, não por byte');
     }
 }

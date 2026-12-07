@@ -4,7 +4,7 @@
  * Propostas - cálculos de valores e do código de verificação.
  *
  * Sem dependência do GLPI, para poder ser testado sozinho (tests/CalculoTest.php).
- * Mudar o formato de hashValores() faz os aceites antigos deixarem de "conferir".
+ * Mudar o conteúdo de hashValores() faz os aceites gravados deixarem de "conferir".
  *
  * @license GPL-3.0-or-later https://www.gnu.org/licenses/gpl-3.0.html
  */
@@ -33,29 +33,25 @@ final class Calculo
 
     /**
      * Quantidade x valor unitário, menos o desconto, arredondado a 2 casas.
-     * $legado: o arredondamento antigo (meio centavo às vezes para baixo), usado só para conferir os
-     * códigos dos aceites nos formatos 1 a 3.
      */
-    public static function subtotal(float|int|string $quantidade, float|int|string $valor_unitario, float|int|string $desconto_pct, bool $legado = false): float
+    public static function subtotal(float|int|string $quantidade, float|int|string $valor_unitario, float|int|string $desconto_pct): float
     {
-        $valor = (float) $quantidade * (float) $valor_unitario * (1 - ((float) $desconto_pct / 100));
-
-        return $legado ? round($valor, 2) : self::arredondar($valor);
+        return self::arredondar((float) $quantidade * (float) $valor_unitario * (1 - ((float) $desconto_pct / 100)));
     }
 
     /**
      * @param iterable<array{tipo: string, quantidade: mixed, valor_unitario: mixed, desconto_pct: mixed}> $itens
      * @return array{recorrente: float, pontual: float}
      */
-    public static function totais(iterable $itens, bool $legado = false): array
+    public static function totais(iterable $itens): array
     {
         $totais = [self::TIPO_RECORRENTE => 0.0, self::TIPO_PONTUAL => 0.0];
         foreach ($itens as $item) {
             $totais[$item['tipo']] = ($totais[$item['tipo']] ?? 0.0)
-                + self::subtotal($item['quantidade'], $item['valor_unitario'], $item['desconto_pct'], $legado);
+                + self::subtotal($item['quantidade'], $item['valor_unitario'], $item['desconto_pct']);
         }
 
-        return array_map(static fn (float $v): float => $legado ? round($v, 2) : self::arredondar($v), $totais);
+        return array_map(self::arredondar(...), $totais);
     }
 
     /**
@@ -105,7 +101,7 @@ final class Calculo
      * @param array<string, mixed> $input
      * @return list<string>
      */
-    public static function errosDoItem(array $input, bool $is_add): array
+    public static function errosDoItem(array $input): array
     {
         $erros = [];
         if (isset($input['quantidade']) && (!self::decimalSimples($input['quantidade']) || round((float) $input['quantidade'], 2) <= 0 || (float) $input['quantidade'] >= self::QUANTIDADE_MAXIMA)) {
@@ -121,16 +117,16 @@ final class Calculo
         return $erros;
     }
 
-    /** Dias depois do envio sem o cliente ver a proposta até o lembrete "não vista". */
+    /** Dias depois do envio sem o cliente ver a proposta até o lembrete "não vista" (padrão; ajustável na configuração). */
     public const LEMBRETE_SEM_VISTA_DIAS = 2;
 
-    /** Dias antes do vencimento para o lembrete "vencendo". */
+    /** Dias antes do vencimento para o lembrete "vencendo" (padrão; ajustável na configuração). */
     public const LEMBRETE_VENCENDO_DIAS = 2;
 
     /**
      * Lembretes ao consultor que já cabem para uma proposta (ação automática diária "lembrar").
-     * - nao_vista: enviada há 2 dias ou mais e o cliente ainda não viu.
-     * - vencendo: ainda em aberto, faltam 2 dias ou menos, e o link foi gerado antes dessa janela.
+     * - nao_vista: enviada há $dias_sem_vista dias ou mais e o cliente ainda não viu.
+     * - vencendo: ainda em aberto, faltam $dias_vencendo dias ou menos, e o link foi gerado antes dessa janela.
      *
      * @param bool $aguardando_visto status Enviada (o cliente ainda não viu)
      * @param bool $em_aberto status Enviada, Visualizada ou Com dúvida
@@ -143,17 +139,19 @@ final class Calculo
         ?string $expira,
         bool $avisou_nao_vista,
         bool $avisou_vencendo,
-        \DateTimeImmutable $agora
+        \DateTimeImmutable $agora,
+        int $dias_sem_vista = self::LEMBRETE_SEM_VISTA_DIAS,
+        int $dias_vencendo = self::LEMBRETE_VENCENDO_DIAS
     ): array {
         if (!$em_aberto || $expira === null || new \DateTimeImmutable($expira) <= $agora) {
             return [];
         }
-        $janela = (new \DateTimeImmutable($expira))->modify(sprintf('-%d days', self::LEMBRETE_VENCENDO_DIAS));
+        $janela = (new \DateTimeImmutable($expira))->modify(sprintf('-%d days', $dias_vencendo));
         $gerado = $gerado_em !== null ? new \DateTimeImmutable($gerado_em) : null;
 
         $devidos = [];
         if ($aguardando_visto && !$avisou_nao_vista && $gerado !== null
-            && $gerado->modify(sprintf('+%d days', self::LEMBRETE_SEM_VISTA_DIAS)) <= $agora) {
+            && $gerado->modify(sprintf('+%d days', $dias_sem_vista)) <= $agora) {
             $devidos[] = 'nao_vista';
         }
         if (!$avisou_vencendo && $agora >= $janela && ($gerado === null || $gerado < $janela)) {
@@ -297,6 +295,31 @@ final class Calculo
     {
         return self::normalizarRegra($item['regra_preco'] ?? null) !== self::REGRA_LIVRE
             && is_numeric($item['valor_modelo'] ?? null);
+    }
+
+    /**
+     * Mudança pela tela num item da proposta: a regra e o preço do modelo vêm só da cópia; item com regra
+     * também não muda de descrição nem de tipo; o preço novo respeita a regra.
+     *
+     * @param array<string, mixed> $input
+     * @param array<string, mixed> $item o item como está gravado
+     * @return array<string, mixed>|string o input sem os campos travados, ou a regra que barrou o preço
+     */
+    public static function mudancaNoItemDaProposta(array $input, array $item): array|string
+    {
+        unset($input['regra_preco'], $input['valor_modelo']);
+        if (self::temRegra($item)) {
+            unset($input['name'], $input['tipo']);
+            // O banco grava 4 casas: corta aqui para conferir o mesmo número (o float arredondaria 99,99995 para 100).
+            if (isset($input['valor_unitario']) && is_string($input['valor_unitario'])) {
+                $input['valor_unitario'] = (string) preg_replace('/^(-?\d+\.\d{4})\d+$/', '$1', $input['valor_unitario']);
+            }
+        }
+        if (isset($input['valor_unitario']) && !self::precoPermitido((string) $item['regra_preco'], $item['valor_modelo'], (float) $input['valor_unitario'])) {
+            return (string) $item['regra_preco'];
+        }
+
+        return $input;
     }
 
     /**
@@ -453,135 +476,22 @@ final class Calculo
         return $partes === [] ? 'Proposta' : mb_substr(implode(' – ', $partes), 0, 255);
     }
 
-    /** Formato do código gravado nos aceites novos. Os formatos 1 a 3 continuam valendo para os antigos. */
-    public const HASH_FORMATO_ATUAL = 4;
+    /** Formato do código gravado nos aceites (coluna hash_formato). Aceite de outro formato não confere. */
+    public const HASH_FORMATO_ATUAL = 5;
 
     /**
-     * SHA-256 do que o cliente aceita, no formato 1 (aceites da versão 1.0.0).
+     * Código do aceite: HMAC-SHA256, com a chave secreta do GLPI, de tudo o que o cliente vê e aceita
+     * (cabeçalho, empresa, itens, totais, blocos de texto na ordem e na posição) e de quem aceitou (nome,
+     * cargo, CPF, o momento em segundos desde 1970 e a declaração marcada). Sem a chave, quem edita o
+     * banco não recalcula o código. A ordem dos campos é parte do código: mudá-la faz os aceites
+     * gravados deixarem de conferir.
      *
-     * @param array{numero: string, versao: int, titulo: string, emissao: string, validade_dias: int, aviso_previo: int, condicoes: string} $cabecalho
-     * @param list<array{tipo: string, name: string, quantidade: mixed, valor_unitario: mixed, desconto_pct: mixed}> $itens na ordem exibida
-     */
-    public static function hashValores(array $cabecalho, array $itens): string
-    {
-        return self::sha256(self::conteudoFormato1($cabecalho, $itens, true));
-    }
-
-    /**
-     * SHA-256 do que o cliente aceita, no formato 2: o do formato 1 mais a empresa (razão social e
-     * CNPJ), os blocos de texto da proposta e o cargo de quem aceitou.
-     *
-     * @param array{numero: string, versao: int, titulo: string, emissao: string, validade_dias: int, aviso_previo: int, condicoes: string, razao_social: string, cnpj: string} $cabecalho
-     * @param list<array{tipo: string, name: string, quantidade: mixed, valor_unitario: mixed, desconto_pct: mixed}> $itens na ordem exibida
-     * @param list<array{titulo: string, conteudo: string}> $blocos na ordem exibida
-     */
-    public static function hashValoresFormato2(array $cabecalho, array $itens, array $blocos, string $cargo): string
-    {
-        return self::sha256(self::conteudoFormato2($cabecalho, $itens, $blocos, $cargo, true));
-    }
-
-    /**
-     * Código do aceite no formato 3: o conteúdo do formato 2 mais o que o cliente vê (nome fantasia,
-     * solicitante, modo de exibição dos valores e a posição de cada bloco) e quem aceitou (nome, CPF e o
-     * momento, em segundos desde 1970, que não muda com o fuso de quem confere), assinado com a chave
-     * secreta do GLPI (HMAC-SHA256). Sem a chave, quem edita o banco não recalcula o código.
-     *
-     * @param array{numero: string, versao: int, titulo: string, emissao: string, validade_dias: int, aviso_previo: int, condicoes: string, razao_social: string, cnpj: string, nome_fantasia: string, solicitante: string, exibicao: string} $cabecalho
-     * @param list<array{tipo: string, name: string, quantidade: mixed, valor_unitario: mixed, desconto_pct: mixed}> $itens na ordem exibida
+     * @param array<string, mixed> $cabecalho numero, versao, titulo, emissao, validade_dias, aviso_previo, condicoes, razao_social, cnpj, nome_fantasia, solicitante, exibicao
+     * @param list<array<string, mixed>> $itens na ordem exibida (tipo, name, quantidade, valor_unitario, desconto_pct)
      * @param list<array{titulo: string, conteudo: string, depois: bool}> $blocos na ordem exibida
-     * @param array{nome: string, cpf: string, momento: int} $aceite
+     * @param array{nome: string, cpf: string, momento: int, declaracao: string} $aceite
      */
-    public static function hashValoresFormato3(array $cabecalho, array $itens, array $blocos, string $cargo, array $aceite, string $chave): string
-    {
-        return self::assinado(3, $cabecalho, $itens, $blocos, $cargo, $aceite, $chave, true);
-    }
-
-    /**
-     * Código do aceite no formato 4: o mesmo conteúdo do formato 3, com o subtotal e os totais no
-     * arredondamento certo (meio centavo para cima; ver arredondar()).
-     *
-     * @param array{numero: string, versao: int, titulo: string, emissao: string, validade_dias: int, aviso_previo: int, condicoes: string, razao_social: string, cnpj: string, nome_fantasia: string, solicitante: string, exibicao: string} $cabecalho
-     * @param list<array{tipo: string, name: string, quantidade: mixed, valor_unitario: mixed, desconto_pct: mixed}> $itens na ordem exibida
-     * @param list<array{titulo: string, conteudo: string, depois: bool}> $blocos na ordem exibida
-     * @param array{nome: string, cpf: string, momento: int} $aceite
-     */
-    public static function hashValoresFormato4(array $cabecalho, array $itens, array $blocos, string $cargo, array $aceite, string $chave): string
-    {
-        return self::assinado(4, $cabecalho, $itens, $blocos, $cargo, $aceite, $chave, false);
-    }
-
-    /**
-     * @param array<string, mixed> $cabecalho
-     * @param list<array<string, mixed>> $itens
-     * @param list<array{titulo: string, conteudo: string, depois: bool}> $blocos
-     * @param array{nome: string, cpf: string, momento: int} $aceite
-     */
-    private static function assinado(int $formato, array $cabecalho, array $itens, array $blocos, string $cargo, array $aceite, string $chave, bool $legado): string
-    {
-        $base = self::conteudoFormato2($cabecalho, $itens, $blocos, $cargo, $legado);
-        $base['empresa']['nome_fantasia'] = (string) $cabecalho['nome_fantasia'];
-        $base['blocos'] = array_map(
-            static fn (array $b): array => ['titulo' => (string) $b['titulo'], 'conteudo' => (string) $b['conteudo'], 'depois' => (bool) $b['depois']],
-            array_values($blocos)
-        );
-        $conteudo = ['formato' => $formato] + $base + [
-            'solicitante' => (string) $cabecalho['solicitante'],
-            'exibicao'    => self::exibicaoValida($cabecalho['exibicao']),
-            'aceite'      => [
-                'nome'    => (string) $aceite['nome'],
-                'cpf'     => Cpf::somenteDigitos((string) $aceite['cpf']),
-                'momento' => (int) $aceite['momento'],
-            ],
-        ];
-
-        return hash_hmac('sha256', json_encode($conteudo, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR), $chave);
-    }
-
-    /**
-     * Selo dos códigos dos formatos 1 e 2, calculado na atualização com a chave do GLPI. Sem ele, quem
-     * só tem o banco rebaixaria um aceite do formato 3 para o 2 e recalcularia o código.
-     */
-    public static function seloLegado(int $id, int $formato, string $hash, string $chave): string
-    {
-        return hash_hmac('sha256', "legado|$id|$formato|$hash", $chave);
-    }
-
-    /**
-     * @param array{numero: string, versao: int, titulo: string, emissao: string, validade_dias: int, aviso_previo: int, condicoes: string, razao_social: string, cnpj: string} $cabecalho
-     * @param list<array{tipo: string, name: string, quantidade: mixed, valor_unitario: mixed, desconto_pct: mixed}> $itens
-     * @param list<array{titulo: string, conteudo: string}> $blocos
-     * @return array<string, mixed>
-     */
-    private static function conteudoFormato2(array $cabecalho, array $itens, array $blocos, string $cargo, bool $legado): array
-    {
-        return self::conteudoFormato1($cabecalho, $itens, $legado) + [
-            'formato' => 2,
-            'empresa' => [
-                'razao_social' => (string) $cabecalho['razao_social'],
-                'cnpj'         => Cnpj::normalizar((string) $cabecalho['cnpj']),
-            ],
-            'blocos'  => array_map(
-                static fn (array $b): array => ['titulo' => (string) $b['titulo'], 'conteudo' => (string) $b['conteudo']],
-                array_values($blocos)
-            ),
-            'cargo'   => (string) $cargo,
-        ];
-    }
-
-    /**
-     * @param array<string, mixed> $conteudo
-     */
-    private static function sha256(array $conteudo): string
-    {
-        return hash('sha256', json_encode($conteudo, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
-    }
-
-    /**
-     * @param array<string, mixed> $cabecalho
-     * @param list<array<string, mixed>> $itens
-     * @return array<string, mixed>
-     */
-    private static function conteudoFormato1(array $cabecalho, array $itens, bool $legado): array
+    public static function hashValores(array $cabecalho, array $itens, array $blocos, string $cargo, array $aceite, string $chave): string
     {
         $dec = static fn ($v, int $casas): string => number_format((float) $v, $casas, '.', '');
 
@@ -593,12 +503,13 @@ final class Calculo
                 'quantidade'     => $dec($item['quantidade'], 2),
                 'valor_unitario' => $dec($item['valor_unitario'], 4),
                 'desconto_pct'   => $dec($item['desconto_pct'], 2),
-                'subtotal'       => $dec(self::subtotal($item['quantidade'], $item['valor_unitario'], $item['desconto_pct'], $legado), 2),
+                'subtotal'       => $dec(self::subtotal($item['quantidade'], $item['valor_unitario'], $item['desconto_pct']), 2),
             ];
         }
-        $totais = self::totais($itens, $legado);
+        $totais = self::totais($itens);
 
-        return [
+        $conteudo = [
+            'formato'       => self::HASH_FORMATO_ATUAL,
             'numero'        => (string) $cabecalho['numero'],
             'versao'        => (int) $cabecalho['versao'],
             'titulo'        => (string) $cabecalho['titulo'],
@@ -609,7 +520,45 @@ final class Calculo
             'itens'         => $linhas,
             'total_mensal'  => $dec($totais[self::TIPO_RECORRENTE], 2),
             'total_unico'   => $dec($totais[self::TIPO_PONTUAL], 2),
+            'empresa'       => [
+                'razao_social'  => (string) $cabecalho['razao_social'],
+                'cnpj'          => Cnpj::normalizar((string) $cabecalho['cnpj']),
+                'nome_fantasia' => (string) $cabecalho['nome_fantasia'],
+            ],
+            'blocos'        => array_map(
+                static fn (array $b): array => ['titulo' => (string) $b['titulo'], 'conteudo' => (string) $b['conteudo'], 'depois' => (bool) $b['depois']],
+                array_values($blocos)
+            ),
+            'cargo'         => $cargo,
+            'solicitante'   => (string) $cabecalho['solicitante'],
+            'exibicao'      => self::exibicaoValida($cabecalho['exibicao']),
+            'aceite'        => [
+                'nome'       => (string) $aceite['nome'],
+                'cpf'        => Cpf::somenteDigitos((string) $aceite['cpf']),
+                'momento'    => (int) $aceite['momento'],
+                'declaracao' => (string) $aceite['declaracao'],
+            ],
         ];
+
+        return hash_hmac('sha256', json_encode($conteudo, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR), $chave);
+    }
+
+    /**
+     * Cargo e quem aceitou, como entram no código, a partir da linha gravada do aceite (o CPF já decifrado em
+     * 'cpf'). O aceite e a aba Respostas usam esta mesma função: uma cópia mudada num lado só faria todo aceite
+     * novo deixar de conferir.
+     *
+     * @param array<string, mixed> $linha
+     * @return array{0: string, 1: array{nome: string, cpf: string, momento: int, declaracao: string}}
+     */
+    public static function aceiteDaLinha(array $linha): array
+    {
+        return [(string) ($linha['cargo'] ?? ''), [
+            'nome'       => (string) $linha['nome'],
+            'cpf'        => (string) $linha['cpf'],
+            'momento'    => (int) ($linha['momento_aceite'] ?? 0),
+            'declaracao' => (string) ($linha['declaracao'] ?? ''),
+        ]];
     }
 
     /**

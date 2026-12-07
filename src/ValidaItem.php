@@ -26,6 +26,22 @@ trait ValidaItem
     }
 
     /**
+     * Itens da proposta ou do modelo $pai_id, na ordem exibida (recorrentes antes, depois a ordem).
+     *
+     * @return list<array<string, mixed>>
+     */
+    public static function itensDe(int $pai_id): array
+    {
+        global $DB;
+
+        return iterator_to_array($DB->request([
+            'FROM'  => self::getTable(),
+            'WHERE' => [self::$items_id => $pai_id],
+            'ORDER' => ['tipo DESC', 'ordem ASC', 'id ASC'],
+        ]), false);
+    }
+
+    /**
      * O histórico do pai ($item) mostra a descrição do item, não "Item (id)".
      */
     public function getHistoryNameForItem(CommonDBTM $item, $case)
@@ -98,10 +114,15 @@ trait ValidaItem
      */
     private function validarItem(array $input, bool $is_add): array|false
     {
+        $input = Regras::normalizarOrdem($input);
         foreach (['quantidade', 'valor_unitario', 'desconto_pct'] as $campo) {
             if (isset($input[$campo]) && is_string($input[$campo])) {
                 $input[$campo] = Calculo::normalizarNumero($input[$campo]);
             }
+        }
+        // Desconto apagado na tela = sem desconto (quantidade e valor são obrigatórios no formulário; o desconto não).
+        if (($input['desconto_pct'] ?? null) === '') {
+            $input['desconto_pct'] = '0';
         }
 
         $erros = [];
@@ -119,7 +140,7 @@ trait ValidaItem
             'valor_unitario' => __('Valor unitário inválido.', 'propostas'),
             'desconto_pct'   => __('O desconto deve ficar entre 0 e 100%.', 'propostas'),
         ];
-        foreach (Calculo::errosDoItem($input, $is_add) as $campo) {
+        foreach (Calculo::errosDoItem($input) as $campo) {
             $erros[] = $mensagens[$campo];
         }
 

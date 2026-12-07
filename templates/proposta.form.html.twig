@@ -6,13 +6,11 @@
 {% import 'components/form/fields_macros.html.twig' as fields %}
 
 {% set travado = {disabled: not editavel} %}
+{# O Nome vem do formulário genérico do GLPI e entra no código do aceite: trava junto com os outros. #}
+{% set additional_field_options = {name: travado} %}
 
 {% block more_fields %}
-   {% if ultima %}
-      <div class="col-12 text-muted small"><i class="ti ti-history"></i>
-         {% if ultima.usuario %}{{ __('Última modificação: %s, %s', 'propostas')|format(ultima.usuario, ultima.data|formatted_datetime) }}{% else %}{{ __('Última modificação: %s (ação automática ou cliente)', 'propostas')|format(ultima.data|formatted_datetime) }}{% endif %}
-      </div>
-   {% endif %}
+   {{ include('@propostas/_ultima.html.twig') }}
    {% if not item.isNewItem() %}
       {{ fields.htmlField('', numero|e ~ ' · ' ~ __('versão', 'propostas') ~ ' ' ~ item.fields['versao'], __('Número', 'propostas')) }}
       {{ fields.htmlField('', '<span class="badge bg-blue-lt">' ~ status_label|e ~ '</span>', __('Status')) }}
@@ -522,9 +520,10 @@
                {% endif %}
 
                <div class="d-flex flex-wrap gap-2">
+                  {# Enter num campo usa o primeiro botão de envio do formulário: tem de ser Salvar, nunca Gerar link,
+                     Reabrir ou Duplicar. #}
+                  <button type="submit" name="update" value="1" class="visually-hidden" tabindex="-1" aria-hidden="true"></button>
                   {% if pode_gerar %}
-                     {# Enter num campo usa o primeiro botão de envio do formulário: tem de ser Salvar, não Gerar link. #}
-                     <button type="submit" name="update" value="1" class="visually-hidden" tabindex="-1" aria-hidden="true"></button>
                      <button type="submit" name="gerar_link" value="1" class="btn btn-primary">
                         <i class="ti ti-send"></i> {{ __('Gerar link', 'propostas') }}
                      </button>
@@ -557,7 +556,7 @@
                {% if pode_recusar %}
                   {# Sem "required": o campo escondido barraria o Salvar do formulário. O servidor confere o motivo. #}
                   <div class="collapse mt-3" id="propostas-recusa">
-                     <p class="text-muted small mb-2">{{ __('O cliente disse não por fora (telefone, e-mail): a proposta passa a Recusada, o link deixa de aceitar respostas e o chamado é fechado.', 'propostas') }}</p>
+                     <p class="text-muted small mb-2">{{ __('O cliente disse não por fora (telefone, e-mail): a proposta passa a Recusada e o link deixa de aceitar respostas. O motivo fica na proposta e vai para o chamado, que é encerrado; um chamado já fechado (por exemplo, pela expiração) não recebe o motivo.', 'propostas') }}</p>
                      <div class="row g-2 align-items-end">
                         <div class="col-md-4">
                            <label class="form-label" for="propostas-recusa-motivo">{{ __('Motivo da recusa', 'propostas') }}</label>
@@ -576,7 +575,7 @@
                         </div>
                         <div class="col-md-2">
                            <button type="submit" name="recusar" value="1" class="btn btn-danger w-100"
-                                   onclick="var m = document.getElementById('propostas-recusa-motivo'); if (!m.value) { alert('{{ __('Escolha o motivo da recusa.', 'propostas')|e('js') }}'); return false; } if (m.selectedOptions[0].dataset.exigeDetalhe === '1' &amp;&amp; !document.getElementById('propostas-recusa-detalhe').value.trim()) { alert('{{ __('Este motivo exige o detalhe.', 'propostas')|e('js') }}'); return false; } return confirm('{{ __('Registrar a recusa? O link deixa de aceitar respostas e o chamado é fechado.', 'propostas')|e('js') }}');">
+                                   onclick="var m = document.getElementById('propostas-recusa-motivo'); if (!m.value) { alert('{{ __('Escolha o motivo da recusa.', 'propostas')|e('js') }}'); return false; } if (m.selectedOptions[0].dataset.exigeDetalhe === '1' &amp;&amp; !document.getElementById('propostas-recusa-detalhe').value.trim()) { alert('{{ __('Este motivo exige o detalhe.', 'propostas')|e('js') }}'); return false; } return confirm('{{ __('Registrar a recusa? O link deixa de aceitar respostas e o chamado é encerrado.', 'propostas')|e('js') }}');">
                               {{ __('Registrar', 'propostas') }}
                            </button>
                         </div>

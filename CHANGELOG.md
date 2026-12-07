@@ -5,6 +5,73 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-07
+
+Versão maior: os aceites gravados antes desta versão deixam de ser conferidos na aba Respostas (veja Removed).
+
+### Added
+
+- **Prazos e limites na configuração:** dias do lembrete "cliente não viu" e do "vencendo" (padrão 2 e 2), validade padrão de proposta e modelo novos (15) e dúvidas por proposta a cada 24 horas (5).
+- **Textos na configuração:** título, descrição, acompanhamentos e solução do chamado; quadro de decisão, botões, declaração do aceite, agradecimento opcional depois do aceite, confirmação da dúvida e aviso de contato da página do cliente; mensagens das páginas de aviso do link; vocabulário dos valores. Marcadores como `{numero}`, `{versao}`, `{empresa}`, `{cnpj}` e `{codigo}`; o texto do aceite no chamado não pode perder o `{codigo}`. Em branco, vale o texto de antes.
+- **Chamado:** tipo (requisição ou incidente), urgência, requerente e técnico (o consultor ou ninguém), encerramento (fechar ou só solucionar) e tipo de solução na configuração.
+- **Modelo:** campos categoria e grupo técnico do chamado (em branco, valem os da configuração).
+- **Aceite:** a declaração que o cliente marcou fica gravada com o aceite e aparece na aba Respostas (coluna nova `declaracao` nas respostas).
+- **Aceite:** se a declaração mudou na configuração depois que o cliente abriu a página, o aceite é recusado com o pedido para ler de novo; assim o texto gravado é o que ele leu.
+- README: seção "O que se ajusta no próprio GLPI" (ações automáticas, notificações, regras de negócio, perfis, colunas, fechamento automático).
+- **Relatório:** coluna "Expiradas ou canceladas", também nas exportações; as colunas de conversão passam a somar o total de enviadas.
+- README: limite de pedidos por IP (`limit_req`) no exemplo de Nginx do link público.
+
+### Changed
+
+- O aviso de privacidade da configuração vem preenchido com o texto padrão em vigor.
+- Acompanhamentos e solução do chamado passam a usar o mesmo texto por evento, sem negrito; o cancelamento não diz mais se o link deixou de funcionar.
+- Desinstalar apaga toda a configuração do plugin (inclusive os textos e números novos).
+- **Aviso prévio** (campo antigo, fora da tela e da página do cliente desde a 1.4.0): também não muda mais por um POST direto no modelo; fica o padrão de 60 dias. A coluna continua no banco e no código de verificação dos aceites.
+- Reenvio de proposta reaberta: chamado **solucionado** (não só o fechado) também leva à abertura de um chamado novo.
+- Categoria que não serve para o tipo do chamado (requisição ou incidente) não é usada: o chamado abre sem categoria e o motivo vai para o log do plugin.
+- As mensagens de falha falam em "encerrar" o chamado (fechar ou só solucionar).
+- **Código de verificação, formato 5:** inclui a declaração marcada pelo cliente.
+- A recusa pode ser registrada também com a proposta expirada (antes dependia de a expiração diária já ter rodado).
+- Configuração: com um campo inválido, a tela volta com o que foi digitado (as imagens têm de ser escolhidas de novo). O navegador avisa quando as imagens de um envio passam do limite do servidor (`post_max_size`), que antes descartava o envio sem mensagem.
+- Logotipo que a extensão GD não consegue abrir é recusado, como já acontecia com os elementos decorativos (antes era gravado sem corte nem redução).
+- Equipes: renomear um grupo ou mudar o comentário não refaz mais os observadores dos chamados; várias mudanças de grupo na mesma operação (ação em massa, sincronização com o AD) refazem uma vez só, no fim.
+
+### Fixed
+
+- Os acompanhamentos do plugin não reabrem mais um chamado solucionado.
+- O título do chamado é cortado em 255 caracteres; com um título maior o chamado não abria.
+- Não é mais possível vincular à proposta um chamado solucionado, fechado ou na lixeira, onde a dúvida e o aceite não seriam registrados (o solucionado era trocado em silêncio por um chamado novo ao gerar o link).
+- Lembretes: a decisão é refeita com a proposta relida sob a trava (cliente que acabou de ver, ou proposta reenviada no meio da rodada, não recebem lembrete errado).
+- Página pública: aceite ou dúvida enviados no mesmo instante em que a proposta é reaberta ou cancelada mostram a página de aviso, não o rascunho em edição.
+- Ordem de itens, blocos e modelos e a posição do bloco: valor inválido (texto ou número enorme) vira número aceito pelo banco, em vez de erro 500.
+- Ação em massa "Validade (dias)" dos modelos oferece de 1 a 365 dias (antes, de 0 a 100).
+- Excluir proposta aceita: a mensagem pedia para usar "Cancelar", que não vale para proposta aceita. Agora diz que ela não pode ser excluída por ser a prova do aceite (o README também).
+- Motivo de recusa novo vinha com "Ativo: Não" no formulário; quem não mudasse o campo não via o motivo na recusa. Agora vem ativo.
+- Enter num campo de uma proposta enviada ou aceita acionava "Duplicar" (sem confirmação) ou "Reabrir" (que invalida o link do cliente). Agora Enter sempre salva.
+- O campo Nome ficava editável numa proposta fora do rascunho, mas a mudança era descartada ao salvar. Agora ele trava junto com os outros.
+- Edição de item com preço mínimo ou travado, na aba Itens da proposta: um preço com mais de 4 casas (ex.: 99,99995 com piso de 100) passava na conferência e era gravado abaixo do piso (99,9999). Agora a conferência usa as 4 casas que o banco grava.
+- Elemento decorativo em JPEG é recusado com a explicação (JPEG não tem fundo transparente); antes era aceito e aparecia como um retângulo.
+- Logotipo em JPEG tirado de lado (foto de celular) aparecia deitado: a orientação gravada na foto (EXIF) agora é aplicada, quando o PHP tem a extensão `exif`.
+- Configuração: com equipes ligadas e o grupo pai sem grupos filhos, aparece o aviso de que só quem tem "Ler todas" consegue criar propostas.
+- Item com o campo Desconto apagado era recusado ("O desconto deve ficar entre 0 e 100%") e, na inclusão, o que foi digitado se perdia. Agora desconto em branco vale 0.
+- Página pública: o cliente que aceitava numa aba e confirmava de novo noutra via "Proposta aceita" junto com um erro vermelho. Agora vê só a proposta aceita.
+- Textos da recusa e do chamado (formulário, configuração, README e texto padrão do acompanhamento da recusa): o chamado é "encerrado" (fechado ou só solucionado, conforme a configuração), a recusa vale também para a proposta expirada e um chamado já fechado não recebe o motivo; no reenvio, o chamado solucionado também leva a um chamado novo.
+
+- Página pública: cargo, nome de quem pergunta ou detalhe da recusa digitados exatamente "null" ou "NULL" eram gravados vazios pelo GLPI, e o aceite com esse cargo aparecia "Não confere". Agora o texto é recusado como os outros valores inválidos.
+- Relatório: um aceite feito no último segundo antes da virada do mês podia ficar fora do período; a data de registro passa a ser o momento do aceite.
+### Removed
+
+- **Formatos antigos do código de verificação (1 a 4) e o selo dos formatos 1 e 2:** a aba Respostas confere só o formato atual (5). Aceites gravados antes da 2.0.0 aparecem com um aviso amarelo ("formato antigo, não é possível conferir"), não como adulterados. A coluna `selo` das respostas é apagada na atualização.
+- **Atualização só a partir da 1.18.0:** as conversões de versões anteriores saíram do instalador. Uma instalação mais antiga recusa a atualização com aviso: atualize primeiro para a 1.18.0. Na instalação nova, os perfis que administram a configuração continuam recebendo "Ler todas" e "Ver dados pessoais do cliente".
+- Planos de desenvolvimento já executados (`docs/superpowers`).
+- Parâmetro sem uso em `Calculo::errosDoItem()`.
+- Métodos e constantes repetidos: `PropostaItem::getItensDaProposta()` e `ModeloItem::getItensDoModelo()` (use `itensDe()`), `PropostaItem::TIPO_*` (use `Calculo::TIPO_*`) e `Acesso::mesmaOrigem()` (use `Origem::deIp()`).
+
+### Security
+
+- Exportação do relatório (CSV, XLSX e ODS): todo texto, inclusive a coluna "Motivos da recusa", sai como texto e nunca como fórmula.
+- **Criar proposta:** o consultor passa pelas mesmas conferências da edição (usuário ativo e com acesso à entidade, regra das equipes). Antes, na criação, um pedido montado à mão punha qualquer usuário como consultor.
+
 ## [1.18.0] - 2026-12-04
 
 ### Changed
@@ -532,7 +599,8 @@ Primeira versão publicada. Reúne o que foi desenvolvido nas versões 0.x (abai
 - Depois de criar uma proposta, o GLPI volta para ela, independentemente da preferência "voltar ao item criado".
 - Reinstalar (`plugin:install --force`) falhava com "Duplicate entry" em `glpi_profilerights`. Agora o direito só é criado na primeira instalação e os ajustes feitos nos perfis são mantidos.
 
-[Unreleased]: https://github.com/tsathler/glpi-propostas/compare/v1.18.0...HEAD
+[Unreleased]: https://github.com/tsathler/glpi-propostas/compare/v2.0.0...HEAD
+[2.0.0]: https://github.com/tsathler/glpi-propostas/compare/v1.18.0...v2.0.0
 [1.18.0]: https://github.com/tsathler/glpi-propostas/compare/v1.17.0...v1.18.0
 [1.17.0]: https://github.com/tsathler/glpi-propostas/compare/v1.16.0...v1.17.0
 [1.16.0]: https://github.com/tsathler/glpi-propostas/compare/v1.15.0...v1.16.0

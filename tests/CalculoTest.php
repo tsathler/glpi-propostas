@@ -13,14 +13,13 @@ use PHPUnit\Framework\TestCase;
 final class CalculoTest extends TestCase
 {
     /**
-     * Hash do exemplo abaixo. Conferido contra o algoritmo anterior à criação desta classe
-     * (Proposta::calcularHashValores() na versão 0.4.0). Se este teste quebrar, os aceites já
-     * gravados deixam de "conferir" com os valores: só mude de propósito.
+     * Código do exemplo (formato 5). Se este teste quebrar, os aceites já gravados deixam de "conferir"
+     * com os valores: só mude de propósito.
      */
-    private const HASH_EXEMPLO = '63d46bc1d75406eefa9290deeecc80f72049606ff616029042b1aabcd14f1638';
+    private const HASH_EXEMPLO = 'ef3d1995e3b772f90c1c5d29ff8209cded25b749fd344187d41332d9a279b21e';
 
     /**
-     * @return array{numero: string, versao: int, titulo: string, emissao: string, validade_dias: int, aviso_previo: int, condicoes: string}
+     * @return array<string, mixed>
      */
     private static function cabecalho(): array
     {
@@ -32,6 +31,11 @@ final class CalculoTest extends TestCase
             'validade_dias' => 15,
             'aviso_previo'  => 60,
             'condicoes'     => '<p>Implantação em até 5 dias úteis.</p>',
+            'razao_social'  => 'Empresa Exemplo Ltda',
+            'cnpj'          => '12.ABC.345/01DE-35',
+            'nome_fantasia' => 'Exemplo',
+            'solicitante'   => 'João',
+            'exibicao'      => 'total',
         ];
     }
 
@@ -46,6 +50,24 @@ final class CalculoTest extends TestCase
             ['tipo' => 'recorrente', 'name' => 'Licença', 'quantidade' => '80.00', 'valor_unitario' => '149.9000', 'desconto_pct' => '40.00'],
             ['tipo' => 'pontual', 'name' => 'Onboarding', 'quantidade' => '1.00', 'valor_unitario' => '5000.0000', 'desconto_pct' => '40.00'],
         ];
+    }
+
+    /** @return list<array{titulo: string, conteudo: string, depois: bool}> */
+    private static function blocos(): array
+    {
+        return [['titulo' => 'Sobre o programa', 'conteudo' => '<p>Texto de exemplo.</p>', 'depois' => false]];
+    }
+
+    /** @return array{nome: string, cpf: string, momento: int, declaracao: string} */
+    private static function aceite(): array
+    {
+        return ['nome' => 'Maria Silva', 'cpf' => '52998224725', 'momento' => 1764512400, 'declaracao' => 'Declaro que li e aceito.'];
+    }
+
+    /** Código do exemplo, trocando só o que for passado. */
+    private static function hash(?array $cabecalho = null, ?array $itens = null, ?array $blocos = null, string $cargo = 'Diretora', ?array $aceite = null, string $chave = 'k'): string
+    {
+        return Calculo::hashValores($cabecalho ?? self::cabecalho(), $itens ?? self::itens(), $blocos ?? self::blocos(), $cargo, $aceite ?? self::aceite(), $chave);
     }
 
     /**
@@ -72,11 +94,6 @@ final class CalculoTest extends TestCase
         self::assertSame(['recorrente' => 7195.2, 'pontual' => 3000.0], Calculo::totais(self::itens()));
     }
 
-    public function testTotaisSemItens(): void
-    {
-        self::assertSame(['recorrente' => 0.0, 'pontual' => 0.0], Calculo::totais([]));
-    }
-
     public function testTotaisNaoAcumulaErroDeFloat(): void
     {
         $itens = [
@@ -89,211 +106,95 @@ final class CalculoTest extends TestCase
 
     public function testHashDoExemploNaoMudou(): void
     {
-        self::assertSame(self::HASH_EXEMPLO, Calculo::hashValores(self::cabecalho(), self::itens()));
+        self::assertSame(5, Calculo::HASH_FORMATO_ATUAL);
+        self::assertSame(self::HASH_EXEMPLO, self::hash());
     }
 
     public function testHashIgualParaOsMesmosValores(): void
     {
-        // Mesmo valor escrito de outro jeito (como o banco pode devolver) dá o mesmo hash.
+        // Mesmo valor escrito de outro jeito (como o banco pode devolver), CNPJ e CPF sem pontuação: mesmo código.
         $itens = self::itens();
         $itens[0]['valor_unitario'] = '149.9';
         $itens[0]['quantidade'] = 80;
+        $cabecalho = ['cnpj' => '12abc34501de35'] + self::cabecalho();
+        $aceite = ['cpf' => '529.982.247-25'] + self::aceite();
 
-        self::assertSame(self::HASH_EXEMPLO, Calculo::hashValores(self::cabecalho(), $itens));
+        self::assertSame(self::HASH_EXEMPLO, self::hash($cabecalho, $itens, null, 'Diretora', $aceite));
     }
 
     /**
-     * @return iterable<string, array{callable(array, array): array{0: array, 1: array}}>
+     * Cada caso devolve [cabeçalho, itens, blocos, cargo, aceite] com uma coisa trocada.
+     *
+     * @return iterable<string, array{callable(array, array, array, string, array): array}>
      */
     public static function alteracoes(): iterable
     {
-        yield 'preço' => [static function (array $c, array $i): array { $i[0]['valor_unitario'] = '149.9100'; return [$c, $i]; }];
-        yield 'desconto' => [static function (array $c, array $i): array { $i[1]['desconto_pct'] = '39.00'; return [$c, $i]; }];
-        yield 'quantidade' => [static function (array $c, array $i): array { $i[0]['quantidade'] = '81.00'; return [$c, $i]; }];
-        yield 'nome do item' => [static function (array $c, array $i): array { $i[0]['name'] = 'Licença anual'; return [$c, $i]; }];
-        yield 'tipo do item' => [static function (array $c, array $i): array { $i[1]['tipo'] = 'recorrente'; return [$c, $i]; }];
-        yield 'ordem dos itens' => [static fn (array $c, array $i): array => [$c, array_reverse($i)]];
-        yield 'item a mais' => [static function (array $c, array $i): array { $i[] = $i[1]; return [$c, $i]; }];
-        yield 'versão' => [static function (array $c, array $i): array { $c['versao'] = 4; return [$c, $i]; }];
-        yield 'condições' => [static function (array $c, array $i): array { $c['condicoes'] .= ' '; return [$c, $i]; }];
-        yield 'validade' => [static function (array $c, array $i): array { $c['validade_dias'] = 30; return [$c, $i]; }];
-        yield 'emissão' => [static function (array $c, array $i): array { $c['emissao'] = '2026-11-25'; return [$c, $i]; }];
+        $item = static fn (callable $f): callable => static fn (array $c, array $i, array $b, string $cargo, array $a): array => [$c, $f($i), $b, $cargo, $a];
+        $cab = static fn (string $campo, mixed $valor): callable => static fn (array $c, array $i, array $b, string $cargo, array $a): array => [[$campo => $valor] + $c, $i, $b, $cargo, $a];
+        $bloco = static fn (callable $f): callable => static fn (array $c, array $i, array $b, string $cargo, array $a): array => [$c, $i, $f($b), $cargo, $a];
+        $quem = static fn (string $campo, mixed $valor): callable => static fn (array $c, array $i, array $b, string $cargo, array $a): array => [$c, $i, $b, $cargo, [$campo => $valor] + $a];
+
+        yield 'preço' => [$item(static function (array $i): array { $i[0]['valor_unitario'] = '149.9100'; return $i; })];
+        yield 'desconto' => [$item(static function (array $i): array { $i[1]['desconto_pct'] = '39.00'; return $i; })];
+        yield 'quantidade' => [$item(static function (array $i): array { $i[0]['quantidade'] = '81.00'; return $i; })];
+        yield 'nome do item' => [$item(static function (array $i): array { $i[0]['name'] = 'Licença anual'; return $i; })];
+        yield 'tipo do item' => [$item(static function (array $i): array { $i[1]['tipo'] = 'recorrente'; return $i; })];
+        yield 'ordem dos itens' => [$item(static fn (array $i): array => array_reverse($i))];
+        yield 'item a mais' => [$item(static function (array $i): array { $i[] = $i[1]; return $i; })];
+        yield 'versão' => [$cab('versao', 4)];
+        yield 'condições' => [$cab('condicoes', '<p>Implantação em até 5 dias úteis.</p> ')];
+        yield 'validade' => [$cab('validade_dias', 30)];
+        yield 'emissão' => [$cab('emissao', '2026-11-25')];
+        yield 'CNPJ' => [$cab('cnpj', '11.222.333/0001-81')];
+        yield 'razão social' => [$cab('razao_social', 'Empresa Exemplo Ltda ME')];
+        yield 'nome fantasia' => [$cab('nome_fantasia', 'Outro')];
+        yield 'solicitante' => [$cab('solicitante', 'Joana')];
+        yield 'exibição' => [$cab('exibicao', 'unidade')];
+        yield 'texto do bloco' => [$bloco(static function (array $b): array { $b[0]['conteudo'] = '<p>Outro texto.</p>'; return $b; })];
+        yield 'título do bloco' => [$bloco(static function (array $b): array { $b[0]['titulo'] = 'Outro título'; return $b; })];
+        yield 'depois dos valores' => [$bloco(static function (array $b): array { $b[0]['depois'] = true; return $b; })];
+        yield 'bloco a mais' => [$bloco(static function (array $b): array { $b[] = ['titulo' => 'Fechamento', 'conteudo' => '', 'depois' => true]; return $b; })];
+        yield 'sem blocos' => [$bloco(static fn (array $b): array => [])];
+        yield 'cargo' => [static fn (array $c, array $i, array $b, string $cargo, array $a): array => [$c, $i, $b, 'Gerente', $a]];
+        yield 'nome de quem aceitou' => [$quem('nome', 'Outra Pessoa')];
+        yield 'CPF' => [$quem('cpf', '11144477735')];
+        yield 'momento' => [$quem('momento', 1764512401)];
+        yield 'declaração' => [$quem('declaracao', 'Declaro que li e aceito multa de 50%.')];
     }
 
     #[DataProvider('alteracoes')]
     public function testHashMudaQuandoAlgoAceitoMuda(callable $alterar): void
     {
-        [$cabecalho, $itens] = $alterar(self::cabecalho(), self::itens());
+        [$cabecalho, $itens, $blocos, $cargo, $aceite] = $alterar(self::cabecalho(), self::itens(), self::blocos(), 'Diretora', self::aceite());
 
-        self::assertNotSame(self::HASH_EXEMPLO, Calculo::hashValores($cabecalho, $itens));
+        // Compara com o exemplo calculado agora, não com a constante: um campo que saia do código faz o caso falhar.
+        self::assertNotSame(self::hash(), self::hash($cabecalho, $itens, $blocos, $cargo, $aceite));
     }
 
-    /** Hash do exemplo no formato 2. Mesma regra do HASH_EXEMPLO: só mude de propósito. */
-    private const HASH_EXEMPLO_FORMATO2 = 'b7218b34cae6cce2632b7c54ddaae3024f6c9eca23c528094c123cd6d4f94f8e';
-
-    /**
-     * @return array<string, mixed>
-     */
-    private static function cabecalhoFormato2(): array
+    /** O aceite e a aba Respostas tiram cargo e quem aceitou da mesma linha gravada, pela mesma função. */
+    public function testAceiteDaLinhaGravada(): void
     {
-        return self::cabecalho() + ['razao_social' => 'Empresa Exemplo Ltda', 'cnpj' => '12.ABC.345/01DE-35'];
+        $linha = [
+            'id' => 9, 'nome' => 'Maria Silva', 'cargo' => 'Diretora', 'declaracao' => 'Declaro que li e aceito.',
+            'momento_aceite' => '1764512400', 'cpf' => '52998224725', 'cpf_cifrado' => 'xyz', 'hash_valores' => 'abc',
+        ];
+
+        self::assertSame(['Diretora', self::aceite()], Calculo::aceiteDaLinha($linha));
+        self::assertSame(self::HASH_EXEMPLO, Calculo::hashValores(self::cabecalho(), self::itens(), self::blocos(), ...Calculo::aceiteDaLinha($linha), chave: 'k'));
+        // Coluna NULL no banco vira texto vazio, como no código gravado.
+        self::assertSame(['', ['nome' => 'Maria Silva', 'cpf' => '52998224725', 'momento' => 0, 'declaracao' => '']], Calculo::aceiteDaLinha(['cargo' => null, 'declaracao' => null, 'momento_aceite' => null] + $linha));
     }
 
-    /**
-     * @return list<array{titulo: string, conteudo: string}>
-     */
-    private static function blocos(): array
+    public function testHashUsaAChaveSecreta(): void
     {
-        return [['titulo' => 'Sobre o programa', 'conteudo' => '<p>Texto de exemplo.</p>']];
-    }
-
-    public function testFormato2DoExemploNaoMudou(): void
-    {
-        self::assertSame(
-            self::HASH_EXEMPLO_FORMATO2,
-            Calculo::hashValoresFormato2(self::cabecalhoFormato2(), self::itens(), self::blocos(), 'Diretora')
-        );
-    }
-
-    public function testFormato2EDiferenteDoFormato1(): void
-    {
-        self::assertNotSame(self::HASH_EXEMPLO, self::HASH_EXEMPLO_FORMATO2);
-        // Aceites novos usam o formato 4 (com chave secreta e o arredondamento certo); os formatos 1 a 3 seguem conferidos.
-        self::assertSame(4, Calculo::HASH_FORMATO_ATUAL);
-    }
-
-    public function testFormato2IgnoraPontuacaoDoCnpj(): void
-    {
-        $cabecalho = self::cabecalhoFormato2();
-        $cabecalho['cnpj'] = '12abc34501de35';
-
-        self::assertSame(
-            self::HASH_EXEMPLO_FORMATO2,
-            Calculo::hashValoresFormato2($cabecalho, self::itens(), self::blocos(), 'Diretora')
-        );
-    }
-
-    /**
-     * @return iterable<string, array{callable(array, array, string): array{0: array, 1: array, 2: string}}>
-     */
-    public static function alteracoesFormato2(): iterable
-    {
-        yield 'CNPJ' => [static function (array $c, array $b, string $cargo): array { $c['cnpj'] = '11.222.333/0001-81'; return [$c, $b, $cargo]; }];
-        yield 'razão social' => [static function (array $c, array $b, string $cargo): array { $c['razao_social'] .= ' ME'; return [$c, $b, $cargo]; }];
-        yield 'cargo' => [static fn (array $c, array $b, string $cargo): array => [$c, $b, 'Gerente']];
-        yield 'texto do bloco' => [static function (array $c, array $b, string $cargo): array { $b[0]['conteudo'] = '<p>Outro texto.</p>'; return [$c, $b, $cargo]; }];
-        yield 'título do bloco' => [static function (array $c, array $b, string $cargo): array { $b[0]['titulo'] = 'Outro título'; return [$c, $b, $cargo]; }];
-        yield 'bloco a mais' => [static function (array $c, array $b, string $cargo): array { $b[] = ['titulo' => 'Fechamento', 'conteudo' => '']; return [$c, $b, $cargo]; }];
-        yield 'sem blocos' => [static fn (array $c, array $b, string $cargo): array => [$c, [], $cargo]];
-        yield 'preço (como no formato 1)' => [static fn (array $c, array $b, string $cargo): array => [$c + ['_preco' => true], $b, $cargo]];
-    }
-
-    #[DataProvider('alteracoesFormato2')]
-    public function testFormato2MudaQuandoAlgoAceitoMuda(callable $alterar): void
-    {
-        [$cabecalho, $blocos, $cargo] = $alterar(self::cabecalhoFormato2(), self::blocos(), 'Diretora');
-        $itens = self::itens();
-        if (isset($cabecalho['_preco'])) {
-            unset($cabecalho['_preco']);
-            $itens[0]['valor_unitario'] = '149.9100';
-        }
-
-        self::assertNotSame(self::HASH_EXEMPLO_FORMATO2, Calculo::hashValoresFormato2($cabecalho, $itens, $blocos, $cargo));
-    }
-
-    /** @return array{nome: string, cpf: string, momento: int} */
-    private static function aceite(): array
-    {
-        return ['nome' => 'Maria Silva', 'cpf' => '52998224725', 'momento' => 1764512400];
-    }
-
-    /** @return array<string, mixed> */
-    private static function cabecalhoFormato3(): array
-    {
-        return self::cabecalhoFormato2() + ['nome_fantasia' => 'Exemplo', 'solicitante' => 'João', 'exibicao' => 'total'];
-    }
-
-    /** @return list<array{titulo: string, conteudo: string, depois: bool}> */
-    private static function blocosFormato3(): array
-    {
-        return [['titulo' => 'Sobre o programa', 'conteudo' => '<p>Texto de exemplo.</p>', 'depois' => false]];
-    }
-
-    /** @return iterable<string, array{callable(array, array): array{0: array, 1: array}}> */
-    public static function camposMostradosFormato3(): iterable
-    {
-        yield 'nome fantasia' => [static function (array $c, array $b): array { $c['nome_fantasia'] = 'Outro'; return [$c, $b]; }];
-        yield 'solicitante' => [static function (array $c, array $b): array { $c['solicitante'] = 'Joana'; return [$c, $b]; }];
-        yield 'exibição' => [static function (array $c, array $b): array { $c['exibicao'] = 'unidade'; return [$c, $b]; }];
-        yield 'depois dos valores' => [static function (array $c, array $b): array { $b[0]['depois'] = true; return [$c, $b]; }];
-    }
-
-    #[DataProvider('camposMostradosFormato3')]
-    public function testFormato3MudaComNomeFantasiaSolicitanteExibicaoEDepois(callable $alterar): void
-    {
-        $original = Calculo::hashValoresFormato3(self::cabecalhoFormato3(), self::itens(), self::blocosFormato3(), 'Diretora', self::aceite(), 'k');
-        [$c, $b] = $alterar(self::cabecalhoFormato3(), self::blocosFormato3());
-
-        self::assertNotSame($original, Calculo::hashValoresFormato3($c, self::itens(), $b, 'Diretora', self::aceite(), 'k'));
-    }
-
-    /** Trava o formato 3. Só mude de propósito: os aceites gravados deixam de conferir. */
-    public function testFormato3ValorDeReferencia(): void
-    {
-        self::assertSame(
-            'eafd09388ebfe5eb3732b4c83ebd71747dafe2e6654bc75b18f8dcfb40cb9d48',
-            Calculo::hashValoresFormato3(self::cabecalhoFormato3(), self::itens(), self::blocosFormato3(), 'Diretora', self::aceite(), 'k')
-        );
-    }
-
-    public function testSeloLegadoDependeDaChaveEDoFormato(): void
-    {
-        $base = Calculo::seloLegado(7, 2, 'abc', 'k');
-        self::assertMatchesRegularExpression('/^[0-9a-f]{64}$/', $base);
-        self::assertSame($base, Calculo::seloLegado(7, 2, 'abc', 'k'));
-        self::assertNotSame($base, Calculo::seloLegado(8, 2, 'abc', 'k'));
-        self::assertNotSame($base, Calculo::seloLegado(7, 1, 'abc', 'k'));
-        self::assertNotSame($base, Calculo::seloLegado(7, 2, 'abd', 'k'));
-        self::assertNotSame($base, Calculo::seloLegado(7, 2, 'abc', 'k2'));
-    }
-
-    public function testFormato3UsaAChaveSecreta(): void
-    {
-        $com_a = Calculo::hashValoresFormato3(self::cabecalhoFormato3(), self::itens(), self::blocosFormato3(), 'Diretora', self::aceite(), 'chave-a');
-        self::assertMatchesRegularExpression('/^[0-9a-f]{64}$/', $com_a);
-        self::assertSame($com_a, Calculo::hashValoresFormato3(self::cabecalhoFormato3(), self::itens(), self::blocosFormato3(), 'Diretora', self::aceite(), 'chave-a'));
+        self::assertMatchesRegularExpression('/^[0-9a-f]{64}$/', self::HASH_EXEMPLO);
         // Sem a chave, quem edita o banco não consegue recalcular o código.
-        self::assertNotSame($com_a, Calculo::hashValoresFormato3(self::cabecalhoFormato3(), self::itens(), self::blocosFormato3(), 'Diretora', self::aceite(), 'chave-b'));
-        self::assertNotSame($com_a, Calculo::hashValoresFormato2(self::cabecalhoFormato2(), self::itens(), self::blocos(), 'Diretora'));
-    }
-
-    /** @return iterable<string, array{callable(array{nome: string, cpf: string, momento: int}): array{nome: string, cpf: string, momento: int}}> */
-    public static function alteracoesDoAceite(): iterable
-    {
-        yield 'nome'    => [static fn (array $a): array => ['nome' => 'Outra Pessoa'] + $a];
-        yield 'cpf'     => [static fn (array $a): array => ['cpf' => '11144477735'] + $a];
-        yield 'momento' => [static fn (array $a): array => ['momento' => $a['momento'] + 1] + $a];
-    }
-
-    #[DataProvider('alteracoesDoAceite')]
-    public function testFormato3MudaQuandoQuemAceitouMuda(callable $alterar): void
-    {
-        $original = Calculo::hashValoresFormato3(self::cabecalhoFormato3(), self::itens(), self::blocosFormato3(), 'Diretora', self::aceite(), 'k');
-        self::assertNotSame($original, Calculo::hashValoresFormato3(self::cabecalhoFormato3(), self::itens(), self::blocosFormato3(), 'Diretora', $alterar(self::aceite()), 'k'));
-    }
-
-    public function testFormato3IgnoraPontuacaoDoCpf(): void
-    {
-        $com_pontos = ['cpf' => '529.982.247-25'] + self::aceite();
-        self::assertSame(
-            Calculo::hashValoresFormato3(self::cabecalhoFormato3(), self::itens(), self::blocosFormato3(), 'Diretora', self::aceite(), 'k'),
-            Calculo::hashValoresFormato3(self::cabecalhoFormato3(), self::itens(), self::blocosFormato3(), 'Diretora', $com_pontos, 'k')
-        );
+        self::assertNotSame(self::HASH_EXEMPLO, self::hash(chave: 'outra'));
     }
 
     public function testCodigo(): void
     {
-        self::assertSame('63D4-6BC1-D754-06EE', Calculo::codigo(self::HASH_EXEMPLO));
+        self::assertSame('EF3D-1995-E3B7-72F9', Calculo::codigo(self::HASH_EXEMPLO));
         self::assertSame('', Calculo::codigo(null));
         self::assertSame('', Calculo::codigo(''));
     }
@@ -319,14 +220,14 @@ final class CalculoTest extends TestCase
         self::assertSame(['empresa_cnpj'], $ignorados);
     }
 
-    public function testDecimalSimples(): void
+    public function testLembretesComDiasDaConfiguracao(): void
     {
-        foreach (['0', '12', '1234.56', '-5', '-0.5', 3, 2.5] as $ok) {
-            self::assertTrue(Calculo::decimalSimples($ok), (string) $ok);
-        }
-        foreach (['1e3', '.5', '5.', '0x1A', ' 5', '1,5', 'abc', '--1', '+5', ''] as $ruim) {
-            self::assertFalse(Calculo::decimalSimples($ruim), $ruim);
-        }
+        $agora = new \DateTimeImmutable('2026-11-20 09:00:00');
+
+        // Enviada há 3 dias: com 5 dias configurados ainda não cabe o "não vista".
+        self::assertSame([], Calculo::lembretesDevidos(true, true, '2026-11-17 08:00:00', '2026-11-30 23:59:59', false, false, $agora, 5, 2));
+        // Vence em 4 dias: com 5 dias de antecedência, já cabe o "vencendo".
+        self::assertSame(['vencendo'], Calculo::lembretesDevidos(false, true, '2026-11-10 08:00:00', '2026-11-24 23:59:59', false, false, $agora, 2, 5));
     }
 
     public function testLembretes(): void
@@ -359,23 +260,6 @@ final class CalculoTest extends TestCase
         self::assertSame([], $lembretes(false, true, '2026-11-10 08:00:00', '2026-11-21 23:59:59', false, true));
     }
 
-    public function testErrosDoItem(): void
-    {
-        self::assertSame([], Calculo::errosDoItem(['quantidade' => '2', 'valor_unitario' => '10.5', 'desconto_pct' => '0'], true));
-        self::assertSame([], Calculo::errosDoItem([], false), 'campo ausente não é validado');
-        self::assertSame(['quantidade'], Calculo::errosDoItem(['quantidade' => '0'], true));
-        self::assertSame(['quantidade'], Calculo::errosDoItem(['quantidade' => '0.004'], true), 'arredonda para 0,00');
-        self::assertSame(['valor_unitario'], Calculo::errosDoItem(['valor_unitario' => '-1'], false));
-        self::assertSame(['valor_unitario'], Calculo::errosDoItem(['valor_unitario' => '1e3'], false));
-        self::assertSame(['quantidade'], Calculo::errosDoItem(['quantidade' => '1e3'], false));
-        self::assertSame([], Calculo::errosDoItem(['valor_unitario' => '0'], false));
-        self::assertSame([], Calculo::errosDoItem(['valor_unitario' => '999999999999999'], false));
-        self::assertSame(['valor_unitario'], Calculo::errosDoItem(['valor_unitario' => '1000000000000000'], false), 'o máximo é exclusivo');
-        self::assertSame(['desconto_pct'], Calculo::errosDoItem(['desconto_pct' => '100.01'], false));
-        self::assertSame([], Calculo::errosDoItem(['desconto_pct' => '100'], false));
-        self::assertSame(['quantidade', 'desconto_pct'], Calculo::errosDoItem(['quantidade' => '-2', 'desconto_pct' => '-1'], false));
-    }
-
     // ---- meio centavo (arredondamento) ----
 
     /** @return list<array{tipo: string, name: string, quantidade: string, valor_unitario: string, desconto_pct: string}> */
@@ -388,22 +272,6 @@ final class CalculoTest extends TestCase
         ];
     }
 
-    /**
-     * Códigos calculados com o arredondamento antigo (antes do formato 4), com itens em meio centavo.
-     * Os aceites gravados nos formatos 1 a 3 têm de continuar conferindo: só mude de propósito.
-     */
-    public function testCodigosAntigosNaoMudam(): void
-    {
-        self::pularSemRoundDoPhp84();
-        $itens = self::itensMeioCentavo();
-        self::assertSame('5d74c5f506a9f99b88f7a1d7a0ac1190c1c82bb2f923e44fb25090e682b1d960', Calculo::hashValores(self::cabecalho(), $itens));
-        self::assertSame('01fd3296e4ec2efd72a35fccc76ef1653686437fa8f60eb2e2361402eba18287', Calculo::hashValoresFormato2(self::cabecalhoFormato2(), $itens, self::blocos(), 'Diretora'));
-        self::assertSame(
-            'c31a3b8fe1c0f44a9989efe670e5b96f77d9e8957a1821f04a050274a75bc49a',
-            Calculo::hashValoresFormato3(self::cabecalhoFormato3(), $itens, self::blocosFormato3(), 'Diretora', self::aceite(), 'k')
-        );
-    }
-
     public function testSubtotalArredondaMeioCentavoParaCima(): void
     {
         self::assertSame(0.85, Calculo::subtotal(1, '8.45', 90));
@@ -412,31 +280,9 @@ final class CalculoTest extends TestCase
         self::assertSame(['recorrente' => 4876.35, 'pontual' => 20.0], Calculo::totais(self::itensMeioCentavo()));
     }
 
-    public function testLegadoRepeteORoundDoPhp84(): void
+    /** Trava o código com itens em meio centavo. Só mude de propósito: os aceites gravados deixam de conferir. */
+    public function testHashComMeioCentavoNaoMudou(): void
     {
-        self::pularSemRoundDoPhp84();
-        self::assertSame(0.84, Calculo::subtotal(1, '8.45', 90, true));
-        self::assertSame(4875.49, Calculo::subtotal(57, '855.35', 90, true));
-        self::assertSame(['recorrente' => 4876.33, 'pontual' => 20.0], Calculo::totais(self::itensMeioCentavo(), true));
-    }
-
-    /**
-     * O modo legado é o round() do PHP em uso, o mesmo que gravou os aceites antigos. Até o 8.3 ele pré-arredonda
-     * e dá o meio centavo para cima; os valores e códigos fixos destes testes foram calculados no 8.4.
-     */
-    private static function pularSemRoundDoPhp84(): void
-    {
-        if (PHP_VERSION_ID < 80400) {
-            self::markTestSkipped('Valores de referência calculados com o round() do PHP 8.4.');
-        }
-    }
-
-    public function testFormato4ExisteEDifereDo3(): void
-    {
-        $itens = self::itensMeioCentavo();
-        $f4 = Calculo::hashValoresFormato4(self::cabecalhoFormato3(), $itens, self::blocosFormato3(), 'Diretora', self::aceite(), 'k');
-        self::assertMatchesRegularExpression('/^[0-9a-f]{64}$/', $f4);
-        self::assertNotSame(Calculo::hashValoresFormato3(self::cabecalhoFormato3(), $itens, self::blocosFormato3(), 'Diretora', self::aceite(), 'k'), $f4);
-        self::assertSame(4, Calculo::HASH_FORMATO_ATUAL);
+        self::assertSame('f1e0b897cd102d09c0d96d1f97825d774781638694bbc6c1e768d95b7285053b', self::hash(itens: self::itensMeioCentavo()));
     }
 }

@@ -1,0 +1,9 @@
+{#
+ # Propostas - "Última modificação" no topo dos formulários (proposta, modelo e bloco).
+ # @license GPL-3.0-or-later
+ #}
+{% if ultima %}
+   <div class="col-12 text-muted small"><i class="ti ti-history"></i>
+      {% if ultima.usuario %}{{ __('Última modificação: %s, %s', 'propostas')|format(ultima.usuario, ultima.data|formatted_datetime) }}{% else %}{{ __('Última modificação: %s (ação automática ou cliente)', 'propostas')|format(ultima.data|formatted_datetime) }}{% endif %}
+   </div>
+{% endif %}

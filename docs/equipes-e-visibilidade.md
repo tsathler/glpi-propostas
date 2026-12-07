@@ -36,7 +36,7 @@ Qualquer um dos três dá acesso ao menu e inclui as propostas próprias. `CREAT
 
 ### Atualização de versões anteriores
 
-Na migração (uma vez só), todo perfil que tem `READ` no direito Propostas ganha também o nível *Ler todas*. Assim, nada muda para ninguém até alguém ajustar os perfis.
+Os níveis existem desde a 1.18.0, que é a versão mínima para atualizar; a 2.0.0 não converte perfis. Na instalação nova, os perfis que administram a configuração recebem *Ler todas*.
 
 ## Onde o filtro vale
 
@@ -114,7 +114,7 @@ Nova configuração opcional. Na criação, se o usuário tem acesso a essa enti
 | 10 | Observador adicionado à mão no chamado | Nunca é removido pela sincronização |
 | 11 | Gestor troca o consultor por um usuário de fora das equipes dele | Recusado |
 | 12 | Grupo pai não configurado | Comportamento igual ao da versão anterior |
-| 13 | Atualização de uma versão anterior | Perfis com `READ` ganham "Ler todas" e ninguém perde acesso |
+| 13 | Atualização a partir da 1.18.0 | Os perfis continuam com os níveis que já tinham |
 | 14 | Busca e exportação CSV com o nível *Minhas* | Só as linhas próprias |
 | 15 | Aceite de uma proposta da equipe | O e-mail vai para o consultor e para o gestor atual |
 | 16 | Ação `expirar` | Evento "Proposta expirada" para os destinatários configurados |

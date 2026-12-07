@@ -32,7 +32,24 @@ final class EficienciaTest extends TestCase
             $this->p(['consultor' => 10, 'status' => 'visualizada', 'tickets_id' => 6, 'data_emissao' => '2026-11-10']),
             $this->p(['consultor' => 10, 'status' => 'expirada', 'tickets_id' => 7, 'data_emissao' => '2026-11-02']),
         ], '2026-11-01', '2026-11-30');
-        $this->assertSame(['enviadas' => 3, 'aceitas_envio' => 1, 'em_aberto' => 1, 'recusadas' => 0, 'taxa' => 1 / 3, 'aceitas' => 1, 'recorrente' => 1000.0, 'pontual' => 500.0, 'por_unidade' => 0, 'motivos_recusa' => []], $r[10]);
+        $this->assertSame(['enviadas' => 3, 'aceitas_envio' => 1, 'em_aberto' => 1, 'recusadas' => 0, 'encerradas' => 1, 'taxa' => 1 / 3, 'aceitas' => 1, 'recorrente' => 1000.0, 'pontual' => 500.0, 'por_unidade' => 0, 'motivos_recusa' => []], $r[10]);
+    }
+
+    /** Expirada e cancelada depois do envio têm coluna própria: as colunas somam o total de enviadas. */
+    public function testColunasSomamAsEnviadas(): void
+    {
+        $r = E::porConsultor([
+            $this->p(['status' => 'aceita', 'tickets_id' => 1, 'data_emissao' => '2026-11-03']),
+            $this->p(['status' => 'enviada', 'tickets_id' => 2, 'data_emissao' => '2026-11-03']),
+            $this->p(['status' => 'recusada', 'tickets_id' => 3, 'data_emissao' => '2026-11-03', 'motivo_recusa' => 1]),
+            $this->p(['status' => 'expirada', 'tickets_id' => 4, 'data_emissao' => '2026-11-03']),
+            $this->p(['status' => 'cancelada', 'tickets_id' => 5, 'data_emissao' => '2026-11-03']),
+            $this->p(['status' => 'rascunho', 'versao' => 2, 'data_emissao' => '2026-11-03']),
+        ], '2026-11-01', '2026-11-30')[10];
+
+        $this->assertSame(2, $r['encerradas']);
+        $this->assertSame($r['enviadas'], $r['aceitas_envio'] + $r['em_aberto'] + $r['recusadas'] + $r['encerradas']);
+        $this->assertSame(2, E::porEquipe([10 => $r], [1 => [10]])[1]['encerradas']);
     }
 
     /** Recusada foi enviada (baixa a taxa como a expirada), não está em negociação e conta por motivo. */
@@ -99,17 +116,9 @@ final class EficienciaTest extends TestCase
         $this->assertSame(800.0, $r[10]['recorrente']);
     }
 
-    public function testPorUnidadeNaoSomaValor(): void
-    {
-        $r = E::porConsultor([$this->p(['consultor' => 10, 'status' => 'aceita', 'tickets_id' => 5, 'data_emissao' => '2026-11-03', 'data_aceite' => '2026-11-04', 'por_unidade' => true, 'recorrente' => 12.0])], '2026-11-01', '2026-11-30');
-        $this->assertSame(1, $r[10]['aceitas']);
-        $this->assertSame(0.0, $r[10]['recorrente']);
-        $this->assertSame(1, $r[10]['por_unidade']);
-    }
-
     public function testEquipeSomaMembrosERecalculaTaxa(): void
     {
-        $linha = static fn (int $env, int $ac): array => ['enviadas' => $env, 'aceitas_envio' => $ac, 'em_aberto' => 0, 'recusadas' => 0, 'taxa' => E::taxa($ac, $env), 'aceitas' => $ac, 'recorrente' => 100.0 * $ac, 'pontual' => 0.0, 'por_unidade' => 0, 'motivos_recusa' => []];
+        $linha = static fn (int $env, int $ac): array => ['enviadas' => $env, 'aceitas_envio' => $ac, 'em_aberto' => 0, 'recusadas' => 0, 'encerradas' => 0, 'taxa' => E::taxa($ac, $env), 'aceitas' => $ac, 'recorrente' => 100.0 * $ac, 'pontual' => 0.0, 'por_unidade' => 0, 'motivos_recusa' => []];
         $r = E::porEquipe([10 => $linha(40, 12), 11 => $linha(10, 6)], [1 => [10, 11], 2 => [11], 3 => [99]]);
         $this->assertSame(50, $r[1]['enviadas']);
         $this->assertSame(18 / 50, $r[1]['taxa']);
@@ -129,25 +138,35 @@ final class EficienciaTest extends TestCase
         $this->assertSame(['2026-10-01', '2026-10-31'], E::periodo('2026-10-01', '2026-10-31', $hoje));
     }
 
-    public function testCelulaCsvNeutralizaFormula(): void
-    {
-        $this->assertSame("'=SOMA(A1)", E::celulaCsv('=SOMA(A1)'));
-        $this->assertSame("'-1", E::celulaCsv('-1'));
-        $this->assertSame('Equipe A', E::celulaCsv('Equipe A'));
-    }
-
     public function testLinhasDeExportacaoSeguemOCabecalho(): void
     {
         $linhas = E::linhasExportacao([
-            ['nome' => 'Ana', 'enviadas' => 10, 'aceitas_envio' => 6, 'em_aberto' => 1, 'recusadas' => 2, 'taxa' => 0.6, 'aceitas' => 5, 'recorrente' => 18400.0, 'pontual' => 2000.5, 'por_unidade' => 1, 'motivos_recusa' => [1 => 2], 'motivos_texto' => 'Preço: 2'],
-            ['nome' => 'Bruno', 'enviadas' => 0, 'aceitas_envio' => 0, 'em_aberto' => 0, 'recusadas' => 0, 'taxa' => null, 'aceitas' => 0, 'recorrente' => 0.0, 'pontual' => 0.0, 'por_unidade' => 0, 'motivos_recusa' => [], 'motivos_texto' => ''],
+            ['nome' => 'Ana', 'enviadas' => 10, 'aceitas_envio' => 6, 'em_aberto' => 1, 'recusadas' => 2, 'encerradas' => 1, 'taxa' => 0.6, 'aceitas' => 5, 'recorrente' => 18400.0, 'pontual' => 2000.5, 'por_unidade' => 1, 'motivos_recusa' => [1 => 2], 'motivos_texto' => 'Preço: 2'],
+            ['nome' => 'Bruno', 'enviadas' => 0, 'aceitas_envio' => 0, 'em_aberto' => 0, 'recusadas' => 0, 'encerradas' => 0, 'taxa' => null, 'aceitas' => 0, 'recorrente' => 0.0, 'pontual' => 0.0, 'por_unidade' => 0, 'motivos_recusa' => [], 'motivos_texto' => ''],
         ]);
 
         $this->assertCount(count(E::CABECALHO_EXPORTACAO), $linhas[0]);
         // Valores crus: quem formata é cada formato de saída (a planilha precisa de números).
-        $this->assertSame(['Ana', 10, 6, 1, 2, 0.6, 5, 18400.0, 2000.5, 1, 'Preço: 2'], $linhas[0]);
-        $this->assertSame(['Bruno', 0, 0, 0, 0, null, 0, 0.0, 0.0, 0, ''], $linhas[1]);
+        $this->assertSame(['Ana', 10, 6, 1, 2, 1, 0.6, 5, 18400.0, 2000.5, 1, 'Preço: 2'], $linhas[0]);
+        $this->assertSame(['Bruno', 0, 0, 0, 0, 0, null, 0, 0.0, 0.0, 0, ''], $linhas[1]);
+        foreach (E::COLUNAS_VALOR as $c) {
+            $this->assertIsFloat($linhas[0][$c]);
+        }
         $this->assertSame(E::COLUNA_TAXA, array_search(0.6, $linhas[0], true));
+    }
+
+    public function testLinhaCsvNuncaLevaFormulaEFormataNumeros(): void
+    {
+        $linha = E::linhasExportacao([
+            ['nome' => '=Ana', 'enviadas' => 10, 'aceitas_envio' => 6, 'em_aberto' => 1, 'recusadas' => 2, 'encerradas' => 1, 'taxa' => 0.6, 'aceitas' => 5, 'recorrente' => 18400.0, 'pontual' => 2000.5, 'por_unidade' => 1, 'motivos_recusa' => [1 => 2], 'motivos_texto' => '=HYPERLINK("http://x";"Clique"): 2'],
+        ])[0];
+
+        $this->assertSame(
+            ['Consultor', "'=Ana", '10', '6', '1', '2', '1', '60,0%', '5', '18400,00', '2000,50', '1', "'=HYPERLINK(\"http://x\";\"Clique\"): 2"],
+            array_map('strval', E::linhaCsv('Consultor', $linha))
+        );
+        $this->assertSame('1.234,50', E::emTexto([6 => null, 8 => 1234.5, 9 => 0.0], '.')[8]);
+        $this->assertSame('', E::emTexto([6 => null, 8 => 0.0, 9 => 0.0], '.')[6]);
     }
 
     /** O rótulo "Em aberto" do relatório passou a "Em negociação" (a recusada sai dessa conta). */

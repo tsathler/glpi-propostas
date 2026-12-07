@@ -35,9 +35,15 @@
                         {% if l.aceite %}
                            <div><strong>{{ __('Código', 'propostas') }}:</strong> <code>{{ l.codigo }}</code></div>
                            <div class="small text-muted text-break" title="{{ __('SHA-256 dos valores aceitos', 'propostas') }}">{{ l.hash }}</div>
+                           {% if l.declaracao %}
+                              <div class="small mt-1"><strong>{{ __('Declaração marcada', 'propostas') }}:</strong> {{ l.declaracao }}</div>
+                           {% endif %}
                            {% if l.confere is not null %}
                               {% if l.confere %}
                                  <div class="small text-success"><i class="ti ti-check"></i> {{ __('Confere com os valores atuais da proposta.', 'propostas') }}</div>
+                              {% elseif l.formato_antigo|default(false) %}
+                                 {# Amarelo, não neutro: na base, um aceite novo rebaixado para formato antigo também cai aqui. #}
+                                 <div class="small text-warning"><i class="ti ti-alert-triangle"></i> {{ __('Gravado num formato antigo (antes da versão 2.0.0): não é possível conferir o código.', 'propostas') }}</div>
                               {% else %}
                                  <div class="small text-danger"><i class="ti ti-alert-triangle"></i> {{ __('Não confere com os valores atuais da proposta.', 'propostas') }}</div>
                               {% endif %}

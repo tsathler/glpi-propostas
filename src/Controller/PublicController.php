@@ -23,7 +23,9 @@ use Glpi\Security\Attribute\SecurityStrategy;
 use GlpiPlugin\Propostas\Marca;
 use GlpiPlugin\Propostas\Origem;
 use GlpiPlugin\Propostas\Proposta;
+use GlpiPlugin\Propostas\Regras;
 use GlpiPlugin\Propostas\Acesso;
+use GlpiPlugin\Propostas\Ajustes;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -94,10 +96,11 @@ final class PublicController extends AbstractController
             $cargo,
             $request->request->get('declaracao') === '1',
             (string) $request->getClientIp(),
-            (string) $request->headers->get('User-Agent', '')
+            (string) $request->headers->get('User-Agent', ''),
+            (string) $request->request->get('declaracao_hash', '')
         );
         if ($erros !== []) {
-            $encerrada = $this->recusadaAgora($proposta);
+            $encerrada = $this->encerradaAgora($token);
             if ($encerrada !== null) {
                 return $encerrada;
             }
@@ -108,7 +111,7 @@ final class PublicController extends AbstractController
             ], Response::HTTP_UNPROCESSABLE_ENTITY);
         }
 
-        return new RedirectResponse($this->caminho($token) . '?ok=aceite', Response::HTTP_SEE_OTHER);
+        return new RedirectResponse($this->caminho($token), Response::HTTP_SEE_OTHER);
     }
 
     /**
@@ -125,7 +128,7 @@ final class PublicController extends AbstractController
             return new JsonResponse(null, Response::HTTP_NOT_FOUND);
         }
         // Link vencido ou recusada não tem formulário para enviar (a página aceita não pede token).
-        if ($proposta->isLinkExpirado() || $proposta->fields['status'] === Proposta::STATUS_RECUSADA) {
+        if (Regras::situacaoDoLink((string) $proposta->fields['status'], $proposta->isLinkExpirado()) !== null) {
             return new JsonResponse(null, Response::HTTP_GONE);
         }
         if ($this->estourouLimite($request, 'apoio|', self::LIMITE_APOIO_POR_HORA)) {
@@ -146,8 +149,8 @@ final class PublicController extends AbstractController
     {
         $proposta = Proposta::buscarPorToken($token);
         if (
-            !$request->isMethod(Request::METHOD_POST) || $proposta === null || $proposta->isLinkExpirado()
-            || $proposta->fields['status'] === Proposta::STATUS_RECUSADA
+            !$request->isMethod(Request::METHOD_POST) || $proposta === null
+            || Regras::situacaoDoLink((string) $proposta->fields['status'], $proposta->isLinkExpirado()) !== null
         ) {
             return new Response(status: Response::HTTP_NOT_FOUND);
         }
@@ -186,7 +189,7 @@ final class PublicController extends AbstractController
             (string) $request->headers->get('User-Agent', '')
         );
         if ($erros !== []) {
-            $encerrada = $this->recusadaAgora($proposta);
+            $encerrada = $this->encerradaAgora($token);
             if ($encerrada !== null) {
                 return $encerrada;
             }
@@ -213,13 +216,16 @@ final class PublicController extends AbstractController
     }
 
     /**
-     * Resposta recusada porque o consultor registrou a recusa no mesmo instante: relê o status e mostra
-     * a página de proposta encerrada, em vez do formulário com erro.
+     * Resposta recusada porque o consultor mexeu na proposta no mesmo instante (recusa, reabrir, cancelar):
+     * busca de novo pelo token e mostra a página de aviso, em vez de desenhar o conteúdo atual (que pode
+     * ser um rascunho em edição) para um link que já não vale.
      */
-    private function recusadaAgora(Proposta $proposta): ?Response
+    private function encerradaAgora(string $token): ?Response
     {
-        if (!$proposta->getFromDB($proposta->getID()) || $proposta->fields['status'] !== Proposta::STATUS_RECUSADA) {
-            return null;
+        $proposta = Proposta::buscarPorToken($token);
+        // Aceita noutra aba enquanto esta enviava: mostra a página da aceita, sem o erro ao lado.
+        if ($proposta !== null && $proposta->fields['status'] === Proposta::STATUS_ACEITA) {
+            return new RedirectResponse($this->caminho($token), Response::HTTP_SEE_OTHER);
         }
 
         return $this->verificarDisponivel($proposta);
@@ -234,27 +240,24 @@ final class PublicController extends AbstractController
             return $this->pagina('@propostas/publico/indisponivel.html.twig', [
                 'tipo'     => 'nao_encontrada',
                 'titulo'   => 'Proposta não encontrada',
-                'mensagem' => 'Este link não existe ou não é mais válido. Fale com o seu consultor para receber um link atualizado.',
+                'mensagem' => Ajustes::texto('erro_nao_encontrada'),
             ], Response::HTTP_NOT_FOUND);
         }
 
-        // Antes do vencimento: a recusa encerrou a proposta, mesmo que o prazo também tenha passado.
-        if ($proposta->fields['status'] === Proposta::STATUS_RECUSADA) {
+        $situacao = Regras::situacaoDoLink((string) $proposta->fields['status'], $proposta->isLinkExpirado());
+        if ($situacao === 'encerrada') {
             return $this->pagina('@propostas/publico/indisponivel.html.twig', [
                 'tipo'     => 'encerrada',
                 'titulo'   => 'Proposta encerrada',
-                'mensagem' => 'Esta proposta foi encerrada. Fale com o seu consultor.',
+                'mensagem' => Ajustes::texto('erro_encerrada'),
             ], Response::HTTP_GONE);
         }
 
-        if ($proposta->isLinkExpirado() && $proposta->fields['status'] !== Proposta::STATUS_ACEITA) {
+        if ($situacao === 'expirada') {
             return $this->pagina('@propostas/publico/indisponivel.html.twig', [
                 'tipo'     => 'expirada',
                 'titulo'   => 'Proposta expirada',
-                'mensagem' => sprintf(
-                    'A validade da proposta nº %s terminou. Fale com o seu consultor para receber uma versão atualizada.',
-                    $proposta->getNumero()
-                ),
+                'mensagem' => Ajustes::preencher(Ajustes::texto('erro_expirada'), ['numero' => $proposta->getNumero()]),
             ], Response::HTTP_GONE);
         }
 
@@ -273,7 +276,7 @@ final class PublicController extends AbstractController
         return $this->pagina('@propostas/publico/indisponivel.html.twig', [
             'tipo'     => 'limite',
             'titulo'   => 'Muitas tentativas',
-            'mensagem' => 'Recebemos muitos envios a partir desta conexão. Aguarde alguns minutos e tente de novo, ou fale com o seu consultor.',
+            'mensagem' => Ajustes::texto('erro_limite'),
         ], Response::HTTP_TOO_MANY_REQUESTS);
     }
 
@@ -363,7 +366,7 @@ final class PublicController extends AbstractController
         $nonce = base64_encode(random_bytes(16));
         $response->headers->set('Content-Security-Policy', "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; script-src 'nonce-$nonce'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
 
-        // Logotipo e cores da configuração, em todas as páginas públicas (proposta e avisos).
-        return $this->render($template, $parametros + ['marca' => Marca::dadosPublicos(), 'csp_nonce' => $nonce], $response);
+        // Logotipo, cores e textos da configuração, em todas as páginas públicas (proposta e avisos).
+        return $this->render($template, $parametros + ['marca' => Marca::dadosPublicos(), 't' => Ajustes::textos(), 'csp_nonce' => $nonce], $response);
     }
 }

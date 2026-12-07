@@ -47,7 +47,7 @@ $itens = array_map(
         'desconto' => round((float) $item['desconto_pct'], 2),
         'regra'    => Calculo::normalizarRegra($item['regra_preco'] ?? null),
     ],
-    ModeloItem::getItensDoModelo($modelo->getID())
+    ModeloItem::itensDe($modelo->getID())
 );
 
 $responder([

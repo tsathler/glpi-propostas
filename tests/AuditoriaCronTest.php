@@ -175,7 +175,6 @@ final class AuditoriaCronTest extends TestCase
         }
         // Colunas que vieram em migrações (não estão no CREATE TABLE) precisam aparecer.
         self::assertContains('users_id_logado', $colunas['glpi_plugin_propostas_respostas']);
-        self::assertContains('selo', $colunas['glpi_plugin_propostas_respostas']);
         self::assertContains('lembrete_vencendo', $colunas['glpi_plugin_propostas_propostas']);
         self::assertContains('depois_dos_valores', $colunas['glpi_plugin_propostas_propostablocos']);
     }
@@ -241,8 +240,12 @@ final class AuditoriaCronTest extends TestCase
     public function testRespostaRegistrarSoGravaColunasQueOInstallCria(): void
     {
         $tem = self::colunasDoInstall()['glpi_plugin_propostas_respostas'];
-        preg_match_all('/Resposta::registrar\(\[(.*?)\]\);/s', self::ler('src/Proposta.php'), $blocos);
+        $codigo = self::ler('src/Proposta.php');
+        preg_match_all('/Resposta::registrar\((?:\$linha \+ )?\[(.*?)\]\);/s', $codigo, $blocos);
         self::assertCount(2, $blocos[1]);
+        // O aceite junta as colunas que entram no código ($linha) às demais.
+        self::assertSame(1, preg_match('/\$linha = \[(.*?)\];/s', $codigo, $linha));
+        $blocos[1][] = $linha[1];
         foreach ($blocos[1] as $bloco) {
             preg_match_all('/^\s*\'(\w+)\'\s*=>/m', $bloco, $m);
             foreach ($m[1] as $campo) {
@@ -263,29 +266,14 @@ final class AuditoriaCronTest extends TestCase
         }
     }
 
-    public function testChavesDeConfiguracaoGravadasSaoApagadasNoUninstall(): void
+    public function testUninstallApagaTodaAConfiguracaoDoPlugin(): void
     {
         [, $uninstall] = explode('function plugin_propostas_uninstall', self::ler('hook.php'), 2);
-        $apagadas = [];
-        if (preg_match('/deleteConfigurationValues\(\'plugin:propostas\', \[(.*?)\]\);/s', $uninstall, $bloco)) {
-            preg_match_all("/'(\w+)'/", $bloco[1], $m);
-            $apagadas = $m[1];
-        }
-        self::assertNotEmpty($apagadas);
-
-        $gravadas = [];
-        $arquivos = array_merge(['hook.php', 'setup.php'], array_map(static fn (string $f): string => 'src/' . basename($f), glob(self::RAIZ . '/src/*.php') ?: []),
-            array_map(static fn (string $f): string => 'front/' . basename($f), glob(self::RAIZ . '/front/*.php') ?: []));
-        foreach ($arquivos as $arq) {
-            if (preg_match_all('/setConfigurationValues\(\s*\'plugin:propostas\',\s*(.*?)\);/s', self::ler($arq), $blocos)) {
-                foreach ($blocos[1] as $b) {
-                    preg_match_all('/\'(\w+)\'\s*=>/', $b, $m);
-                    $gravadas = array_merge($gravadas, $m[1]);
-                }
-            }
-        }
-        self::assertNotEmpty($gravadas);
-        self::assertSame([], array_values(array_diff(array_unique($gravadas), $apagadas)), 'chave gravada e não apagada no uninstall');
+        // Todas as chaves do contexto, inclusive as dos números e textos ajustáveis (texto_*).
+        self::assertStringContainsString(
+            "Config::deleteConfigurationValues('plugin:propostas', array_keys(Config::getConfigurationValues('plugin:propostas')));",
+            $uninstall
+        );
     }
 
     public function testCronsRegistradosTemMetodoEInfo(): void

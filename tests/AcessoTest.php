@@ -52,12 +52,4 @@ final class AcessoTest extends TestCase
             $this->assertFalse(Acesso::retencaoValida($valor), var_export($valor, true));
         }
     }
-
-    public function testMesmaOrigemAgrupaIpv6PelaRede64(): void
-    {
-        self::assertTrue(Acesso::mesmaOrigem(['2001:db8:1:2::a'], '2001:db8:1:2::b'));
-        self::assertFalse(Acesso::mesmaOrigem(['2001:db8:1:3::a'], '2001:db8:1:2::b'));
-        self::assertFalse(Acesso::mesmaOrigem(['1.2.3.4'], '1.2.3.5'));
-        self::assertFalse(Acesso::mesmaOrigem([], '1.2.3.4'));
-    }
 }

@@ -103,29 +103,10 @@ class Acesso extends CommonGLPI
             ]);
             $total += $DB->affectedRows();
         }
-        // Envios do limite por hora (PublicController::verificarLimite): fora da janela de 1 hora não servem.
-        $DB->delete('glpi_plugin_propostas_tentativas', ['date_creation' => ['<', date('Y-m-d H:i:s', time() - HOUR_TIMESTAMP)]]);
         $task->addVolume($total);
         $task->log(sprintf('IP e navegador apagados em %d registro(s) com mais de %d dias', $total, $dias));
 
         return $total > 0 ? 1 : 0;
-    }
-
-    /**
-     * Algum dos $ips é da mesma origem que $ip (Origem::deIp)?
-     *
-     * @param list<string> $ips
-     */
-    public static function mesmaOrigem(array $ips, string $ip): bool
-    {
-        $origem = Origem::deIp($ip);
-        foreach ($ips as $outro) {
-            if (Origem::deIp($outro) === $origem) {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     /**
@@ -138,6 +119,7 @@ class Acesso extends CommonGLPI
 
         $ip = mb_substr($ip, 0, 45);
         // Mesma origem = mesmo IPv4 ou mesma rede /64 do IPv6 (um aparelho troca o fim do endereço à vontade).
+        $origem = Origem::deIp($ip);
         $ids = [];
         foreach ($DB->request([
             'SELECT' => ['id', 'ip'],
@@ -148,7 +130,7 @@ class Acesso extends CommonGLPI
                 'date_creation'                 => ['>=', date('Y-m-d H:i:s', time() - self::INTERVALO_MINUTOS * MINUTE_TIMESTAMP)],
             ],
         ]) as $row) {
-            if (self::mesmaOrigem([(string) $row['ip']], $ip)) {
+            if (Origem::deIp((string) $row['ip']) === $origem) {
                 $ids[] = (int) $row['id'];
             }
         }

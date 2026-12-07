@@ -42,10 +42,49 @@ final class Regras
         return in_array($status, [...self::STATUS_EM_ABERTO, self::STATUS_EXPIRADA, self::STATUS_CANCELADA, self::STATUS_RECUSADA], true);
     }
 
-    /** O "não" do cliente por fora (telefone, e-mail) só vale com a proposta com ele; rascunho só cancela. */
+    /**
+     * O "não" do cliente por fora (telefone, e-mail) vale com a proposta com ele ou já expirada (a expiração
+     * roda uma vez por dia, e o mesmo fato não pode virar recusa ou não conforme a hora); rascunho só cancela.
+     */
     public static function podeRecusar(string $status): bool
     {
-        return self::emAberto($status);
+        return self::emAberto($status) || $status === self::STATUS_EXPIRADA;
+    }
+
+    /**
+     * O chamado já está como o plugin deixa: fechado ou, no modo "só solucionar", solucionado ou fechado.
+     *
+     * @param list<int> $solucionados status de solucionado do GLPI
+     * @param list<int> $fechados status de fechado do GLPI
+     */
+    public static function chamadoPronto(int $status, bool $solucionar, array $solucionados, array $fechados): bool
+    {
+        return in_array($status, $solucionar ? [...$solucionados, ...$fechados] : $fechados, false);
+    }
+
+    /** A declaração que o cliente leu (hash enviado pela página) é a que vale agora. */
+    public static function declaracaoConfere(string $texto, string $hash): bool
+    {
+        return $hash !== '' && hash_equals(hash('sha256', $texto), $hash);
+    }
+
+    /**
+     * Ordem e posição do bloco vindas de fora viram número que o banco aceita (texto ou número enorme
+     * davam erro 500).
+     *
+     * @param array<string, mixed> $input
+     * @return array<string, mixed>
+     */
+    public static function normalizarOrdem(array $input): array
+    {
+        if (array_key_exists('ordem', $input)) {
+            $input['ordem'] = max(0, min(2147483647, (int) $input['ordem']));
+        }
+        if (array_key_exists('depois_dos_valores', $input)) {
+            $input['depois_dos_valores'] = (int) !empty($input['depois_dos_valores']);
+        }
+
+        return $input;
     }
 
     /** Detalhe opcional da recusa numa linha, com a mesma limpeza do nome, até 255 caracteres (o histórico do GLPI corta nesse tamanho). */
@@ -57,7 +96,13 @@ final class Regras
     /** Motivo marcado "Exige detalhe" (como o "Outro") sem detalhe depois da limpeza. */
     public static function faltaDetalheRecusa(bool $exige_detalhe, string $detalhe_normalizado): bool
     {
-        return $exige_detalhe && $detalhe_normalizado === '';
+        return $exige_detalhe && ($detalhe_normalizado === '' || self::someNoBanco($detalhe_normalizado));
+    }
+
+    /** O GLPI grava o texto exato "null" ou "NULL" como NULL (DBmysql::quoteValue): o que foi digitado sumiria. */
+    public static function someNoBanco(string $texto): bool
+    {
+        return $texto === 'null' || $texto === 'NULL';
     }
 
     /** Cancelada sem data de link nunca foi enviada: reabri-la é edição, não nova versão. O chamado não conta: pode ter sido vinculado à mão no rascunho. */
@@ -164,7 +209,8 @@ final class Regras
         if (!Cpf::validar($cpf)) {
             $erros[] = 'CPF inválido.';
         }
-        if (mb_strlen($cargo) < 2 || !preg_match('/\p{L}/u', $cargo)) {
+        // O cargo entra no código do aceite: gravado como NULL, o aceite deixaria de conferir.
+        if (mb_strlen($cargo) < 2 || !preg_match('/\p{L}/u', $cargo) || self::someNoBanco($cargo)) {
             $erros[] = 'Informe o seu cargo na empresa.';
         }
         if (!$declaracao) {
@@ -182,7 +228,7 @@ final class Regras
     public static function errosDaDuvida(string $nome, string $mensagem): array
     {
         $erros = [];
-        if (mb_strlen($nome) < 3) {
+        if (mb_strlen($nome) < 3 || self::someNoBanco($nome)) {
             $erros[] = 'Informe o seu nome.';
         }
         if (mb_strlen($mensagem) < 5) {
@@ -215,5 +261,18 @@ final class Regras
         $texto = preg_replace(['/[\p{Cf}\x{115F}\x{1160}\x{3164}\x{FFA0}\x{2800}]/u', '/\p{Cc}/u', '/\s+/u'], ['', ' ', ' '], mb_scrub($texto, 'UTF-8')) ?? '';
 
         return mb_substr(trim($texto), 0, $maximo);
+    }
+
+    /**
+     * O que o link público mostra: 'encerrada' (recusada, mesmo que o prazo também tenha passado),
+     * 'expirada' (prazo vencido; a aceita continua visível como prova) ou null (a proposta).
+     */
+    public static function situacaoDoLink(string $status, bool $expirado): ?string
+    {
+        if ($status === self::STATUS_RECUSADA) {
+            return 'encerrada';
+        }
+
+        return $expirado && $status !== self::STATUS_ACEITA ? 'expirada' : null;
     }
 }

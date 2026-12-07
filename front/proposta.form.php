@@ -55,7 +55,7 @@ if (isset($_POST['add'])) {
     $proposta->check($_POST['id'], READ);
     Session::checkRight(Proposta::$rightname, PURGE);
     if ($proposta->temAceite()) {
-        Session::addMessageAfterRedirect(htmlescape(__('Proposta com aceite registrado não pode ser excluída. Use "Cancelar" se ela não vale mais.', 'propostas')), false, ERROR);
+        Session::addMessageAfterRedirect(htmlescape(__('Proposta aceita não pode ser excluída: ela é a prova do aceite.', 'propostas')), false, ERROR);
         Html::back();
     }
     if (!Regras::podeExcluir((string) $proposta->fields['status'])) {

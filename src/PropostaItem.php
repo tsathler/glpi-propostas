@@ -16,10 +16,12 @@ use Session;
 
 class PropostaItem extends CommonDBChild
 {
+    use AbaDoPai;
     use ValidaItem;
 
     public static $itemtype = Proposta::class;
     public static $items_id = 'plugin_propostas_propostas_id';
+    private const ICONE_ABA = 'ti ti-list-details';
 
     public static $rightname = 'plugin_propostas_proposta';
 
@@ -31,33 +33,9 @@ class PropostaItem extends CommonDBChild
 
     public $dohistory = true;
 
-    public const TIPO_RECORRENTE = Calculo::TIPO_RECORRENTE;
-    public const TIPO_PONTUAL    = Calculo::TIPO_PONTUAL;
-
     public static function getTypeName($nb = 0): string
     {
         return _n('Item', 'Itens', $nb, 'propostas');
-    }
-
-    /**
-     * @return list<array<string, mixed>>
-     */
-    public static function getItensDaProposta(int $propostas_id): array
-    {
-        global $DB;
-
-        $itens = [];
-        foreach (
-            $DB->request([
-                'FROM'  => self::getTable(),
-                'WHERE' => [self::$items_id => $propostas_id],
-                'ORDER' => ['tipo DESC', 'ordem ASC', 'id ASC'],
-            ]) as $row
-        ) {
-            $itens[] = $row;
-        }
-
-        return $itens;
     }
 
     /** Ligado só em Proposta::copiarLinhas: a regra de preço e o preço do modelo não vêm de fora. */
@@ -80,16 +58,9 @@ class PropostaItem extends CommonDBChild
             return false;
         }
 
-        // A regra e o preço do modelo vêm só da cópia; item com regra também não muda de descrição nem de tipo.
-        unset($input['regra_preco'], $input['valor_modelo']);
-        if (Calculo::temRegra($this->fields)) {
-            unset($input['name'], $input['tipo']);
-        }
-        if (
-            isset($input['valor_unitario'])
-            && !Calculo::precoPermitido((string) $this->fields['regra_preco'], $this->fields['valor_modelo'], (float) $input['valor_unitario'])
-        ) {
-            $erro = $this->fields['regra_preco'] === Calculo::REGRA_TRAVADO
+        $input = Calculo::mudancaNoItemDaProposta($input, $this->fields);
+        if (is_string($input)) {
+            $erro = $input === Calculo::REGRA_TRAVADO
                 ? __('O valor deste item é travado pelo modelo.', 'propostas')
                 : sprintf(__('O valor deste item não pode ficar abaixo de R$ %s.', 'propostas'), Calculo::numeroParaCampo($this->fields['valor_modelo']));
             Session::addMessageAfterRedirect(htmlescape($erro), false, ERROR);
@@ -103,7 +74,7 @@ class PropostaItem extends CommonDBChild
     /** Proposta com item de regra de preço: a lista fica só com os itens do modelo. */
     public static function listaFechadaDaProposta(int $propostas_id): bool
     {
-        return Calculo::listaFechada(self::getItensDaProposta($propostas_id));
+        return Calculo::listaFechada(self::itensDe($propostas_id));
     }
 
     /**
@@ -126,19 +97,6 @@ class PropostaItem extends CommonDBChild
         return $this->podeRemoverDoRascunho() && self::podeRemover($this->fields);
     }
 
-    public function getTabNameForItem(CommonGLPI $item, $withtemplate = 0)
-    {
-        if ($item instanceof Proposta && !$item->isNewItem()) {
-            $nb = $_SESSION['glpishow_count_on_tabs']
-                ? countElementsInTable(self::getTable(), [self::$items_id => $item->getID()])
-                : 0;
-
-            return self::createTabEntry(self::getTypeName(Session::getPluralNumber()), $nb, $item::class, 'ti ti-list-details');
-        }
-
-        return '';
-    }
-
     public static function displayTabContentForItem(CommonGLPI $item, $tabnum = 1, $withtemplate = 0)
     {
         if ($item instanceof Proposta) {
@@ -151,7 +109,7 @@ class PropostaItem extends CommonDBChild
     public static function showForProposta(Proposta $proposta): void
     {
         $linhas = [];
-        $itens = self::getItensDaProposta($proposta->getID());
+        $itens = self::itensDe($proposta->getID());
         foreach ($itens as $row) {
             // Sem preço do modelo gravado, a regra não vale (Calculo::precoPermitido): a linha fica livre.
             $linhas[] = array_merge(self::linhaDaTabela($row), [

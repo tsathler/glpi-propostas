@@ -24,6 +24,9 @@ final class Equipe
     /** @var list<int>|null */
     private static ?array $cache_equipes = null;
 
+    /** Sincronização pedida pelos ganchos de grupo, feita uma vez no fim da requisição. */
+    private static bool $sincronizacao_agendada = false;
+
     public static function grupoPai(): int
     {
         return (int) (\Config::getConfigurationValue('plugin:propostas', 'equipes_groups_id') ?? 0);
@@ -165,6 +168,17 @@ final class Equipe
     }
 
     /**
+     * membrosGeridos só quando o nível "da equipe" decide: com "Todas" a lista não muda nada e a consulta é poupada.
+     *
+     * @return list<int>
+     */
+    public static function geridosQueDecidem(int $direitos, int $users_id): array
+    {
+        return ($direitos & Visibilidade::EQUIPE) !== 0 && ($direitos & Visibilidade::TODAS) === 0
+            ? self::membrosGeridos($users_id) : [];
+    }
+
+    /**
      * Membros (inclusive Responsáveis) das equipes que o usuário gere, sem ele mesmo.
      *
      * @return list<int>
@@ -221,6 +235,10 @@ final class Equipe
     {
         if (!self::ativas()) {
             return [];
+        }
+        // Sem equipe, só quem tem "Ler todas" cria proposta (Visibilidade::podeCriar).
+        if (self::equipes() === []) {
+            return [__('O grupo pai não tem grupos filhos: só quem tem "Ler todas" consegue criar propostas.', 'propostas')];
         }
 
         $avisos = [];
@@ -353,15 +371,13 @@ final class Equipe
             'WHERE'  => ['tickets_id' => $tickets_id, 'type' => CommonITILActor::OBSERVER],
         ]), false), 'users_id'));
 
-        foreach (array_diff($postos_pelo_plugin, $desejados) as $users_id) {
+        $mudanca = self::diferencaObservadores($desejados, $postos_pelo_plugin, $observadores);
+        foreach ($mudanca['remover'] as $users_id) {
             self::removerObservador($tickets_id, $users_id);
             $DB->delete(self::TABELA_OBSERVADORES, ['tickets_id' => $tickets_id, 'users_id' => $users_id]);
         }
 
-        foreach ($desejados as $users_id) {
-            if (in_array($users_id, $observadores, true)) {
-                continue; // já observa (posto pelo plugin ou à mão)
-            }
+        foreach ($mudanca['incluir'] as $users_id) {
             $ok = (new \Ticket_User())->add([
                 'tickets_id'    => $tickets_id,
                 'users_id'      => $users_id,
@@ -376,6 +392,23 @@ final class Equipe
                 ]);
             }
         }
+    }
+
+    /**
+     * Quem sai e quem entra como observador: sai só quem o plugin pôs e já não deve observar (nunca quem foi
+     * posto à mão); entra quem deve observar e ainda não observa.
+     *
+     * @param list<int> $desejados gestores dos consultores das propostas do chamado
+     * @param list<int> $postos_pelo_plugin
+     * @param list<int> $observadores observadores atuais do chamado (do plugin e à mão)
+     * @return array{remover: list<int>, incluir: list<int>}
+     */
+    public static function diferencaObservadores(array $desejados, array $postos_pelo_plugin, array $observadores): array
+    {
+        return [
+            'remover' => array_values(array_diff($postos_pelo_plugin, $desejados)),
+            'incluir' => array_values(array_diff($desejados, $observadores)),
+        ];
     }
 
     /**
@@ -411,21 +444,53 @@ final class Equipe
         self::limparCache();
         $equipes = self::equipes();
         if (in_array($grupo, $equipes, true) || in_array($antes, $equipes, true)) {
-            self::sincronizarTudo();
+            self::sincronizarNoFim();
         }
     }
 
     /** Grupo que passa a ser, ou deixa de ser, equipe (pai trocado) ou equipe excluída. */
     public static function aoMudarGrupo(\CommonDBTM $item): void
     {
-        $pai = self::grupoPai();
-        if ($pai <= 0) {
-            return;
-        }
         $agora = (int) ($item->fields['groups_id'] ?? 0);
         $antes = array_key_exists('groups_id', $item->oldvalues) ? (int) $item->oldvalues['groups_id'] : $agora;
-        if ($agora === $pai || $antes === $pai || (int) $item->getID() === $pai) {
-            self::sincronizarTudo();
+        if (self::grupoMexeNasEquipes(self::grupoPai(), (int) $item->getID(), $agora, $antes, $item->updates)) {
+            self::limparCache();
+            self::sincronizarNoFim();
         }
+    }
+
+    /**
+     * Mudança num grupo que muda quem é equipe: grupo que entra ou sai do grupo pai, inclusão ou exclusão de uma
+     * equipe ou do próprio grupo pai. Renomear uma equipe ou mudar o comentário não muda os observadores.
+     *
+     * @param array<int|string, mixed> $updates campos alterados (vazio na inclusão e na exclusão)
+     */
+    public static function grupoMexeNasEquipes(int $pai, int $id, int $agora, int $antes, array $updates): bool
+    {
+        if ($pai <= 0 || ($updates !== [] && !in_array('groups_id', $updates, true))) {
+            return false;
+        }
+
+        return $agora === $pai || $antes === $pai || $id === $pai;
+    }
+
+    /**
+     * Várias mudanças de grupo na mesma requisição (ação em massa, sincronização do AD) sincronizam uma vez só,
+     * no fim, com os grupos já como ficaram.
+     */
+    private static function sincronizarNoFim(): void
+    {
+        if (self::$sincronizacao_agendada) {
+            return;
+        }
+        self::$sincronizacao_agendada = true;
+        register_shutdown_function(static function (): void {
+            self::$sincronizacao_agendada = false;
+            try {
+                self::sincronizarTudo();
+            } catch (\Throwable $e) {
+                \Toolbox::logInFile('propostas', sprintf("Sincronização de observadores falhou: %s\n", $e->getMessage()));
+            }
+        });
     }
 }
