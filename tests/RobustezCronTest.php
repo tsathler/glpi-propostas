@@ -1,7 +1,7 @@
 <?php
 
 /**
- * Auditoria de instalação, notificações e ações automáticas.
+ * Casos de borda de instalação, notificações e ações automáticas.
  * Parte pura (lembretesDevidos) e análise estática do hook.php / src/ por regex, sem GLPI.
  *
  * @license GPL-3.0-or-later https://www.gnu.org/licenses/gpl-3.0.html
@@ -12,7 +12,7 @@ namespace GlpiPlugin\Propostas\Tests;
 use GlpiPlugin\Propostas\Calculo;
 use PHPUnit\Framework\TestCase;
 
-final class AuditoriaCronTest extends TestCase
+final class RobustezCronTest extends TestCase
 {
     private const RAIZ = __DIR__ . '/..';
 
@@ -336,7 +336,7 @@ final class AuditoriaCronTest extends TestCase
 
     public function testArquivosDoPluginUsamSoLf(): void
     {
-        foreach (['hook.php', 'setup.php', 'src/NotificationTargetProposta.php', 'tests/AuditoriaCronTest.php'] as $arq) {
+        foreach (['hook.php', 'setup.php', 'src/NotificationTargetProposta.php', 'tests/RobustezCronTest.php'] as $arq) {
             self::assertStringNotContainsString("\r", self::ler($arq), $arq);
         }
     }

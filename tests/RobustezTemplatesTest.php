@@ -18,7 +18,7 @@ use Twig\Loader\ArrayLoader;
 use Twig\TwigFilter;
 use Twig\TwigFunction;
 
-final class AuditoriaTemplatesTest extends TestCase
+final class RobustezTemplatesTest extends TestCase
 {
     private const XSS = '<img src=x onerror=alert(1)>"\'</script>';
 

@@ -27,8 +27,8 @@ final class ItemSemGlpi
     }
 }
 
-/** Auditoria: criação a partir do modelo com entrada hostil (ids de outro modelo, regra de preço, remoção). */
-final class AuditoriaModeloTest extends TestCase
+/** Casos de borda: criação a partir do modelo com entrada hostil (ids de outro modelo, regra de preço, remoção). */
+final class RobustezModeloTest extends TestCase
 {
     /** @return list<array<string, mixed>> */
     private function modelo(): array

@@ -1,7 +1,7 @@
 <?php
 
 /**
- * Auditoria da página pública: o que o cliente digita (nome, cargo, CPF, dúvida), de onde vem o envio
+ * Casos de borda da página pública: o que o cliente digita (nome, cargo, CPF, dúvida), de onde vem o envio
  * (limite por IP), robôs de prévia e o código de verificação do aceite.
  *
  * @license GPL-3.0-or-later https://www.gnu.org/licenses/gpl-3.0.html
@@ -25,7 +25,7 @@ if (!class_exists('CommonGLPI')) {
     eval('class CommonGLPI {}');
 }
 
-final class AuditoriaPublicoTest extends TestCase
+final class RobustezPublicoTest extends TestCase
 {
     /* ---------------- Nome e cargo ---------------- */
 
