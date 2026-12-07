@@ -127,7 +127,7 @@ class Resposta extends CommonGLPI
                 $cpf = Cpf::formatar((new GLPIKey())->decrypt($row['cpf_cifrado']) ?? '') ?: $cpf;
             }
             $aceite = $row['tipo'] === self::TIPO_ACEITE;
-            // Só o formato atual é conferido: aceite gravado antes da 1.19.0 (formatos 1 a 4) mostra "não confere".
+            // Só o formato atual é conferido: aceite gravado antes da 2.0.0 (formatos 1 a 4) mostra "não confere".
             $confere = null;
             if ($aceite && (int) $row['versao'] === (int) $item->fields['versao']) {
                 $confere = false;
@@ -155,7 +155,7 @@ class Resposta extends CommonGLPI
                 'data'     => self::dataExibida($row),
                 'nome'     => $row['nome'],
                 'cargo'    => $row['cargo'] ?? '',
-                // Frase que o cliente marcou (gravada desde a 1.19.0; antes era fixa).
+                // Frase que o cliente marcou (gravada desde a 2.0.0; antes era fixa).
                 'declaracao' => (string) ($row['declaracao'] ?? ''),
                 'cpf'      => $cpf,
                 'mensagem' => $row['mensagem'],

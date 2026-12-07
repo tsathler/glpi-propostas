@@ -5,17 +5,9 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Unreleased]
 
-### Fixed
+## [2.0.0] - 2026-12-07
 
-- Excluir proposta aceita: a mensagem pedia para usar "Cancelar", que não vale para proposta aceita. Agora diz que ela não pode ser excluída por ser a prova do aceite (o README também).
-- Motivo de recusa novo vinha com "Ativo: Não" no formulário; quem não mudasse o campo não via o motivo na recusa. Agora vem ativo.
-
-### Removed
-
-- Parâmetro sem uso em `Calculo::errosDoItem()`.
-- **Formatos antigos do código de verificação (1 a 4) e o selo dos formatos 1 e 2:** a aba Respostas confere só o formato atual (5). Aceites gravados antes da 1.19.0 passam a aparecer como "não confere". A coluna `selo` das respostas é apagada na atualização.
-
-## [1.19.0] - 2026-12-04
+Versão maior: os aceites gravados antes desta versão deixam de ser conferidos na aba Respostas (veja Removed).
 
 ### Added
 
@@ -52,11 +44,15 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 - Página pública: aceite ou dúvida enviados no mesmo instante em que a proposta é reaberta ou cancelada mostram a página de aviso, não o rascunho em edição.
 - Ordem de itens, blocos e modelos e a posição do bloco: valor inválido (texto ou número enorme) vira número aceito pelo banco, em vez de erro 500.
 - Ação em massa "Validade (dias)" dos modelos oferece de 1 a 365 dias (antes, de 0 a 100).
+- Excluir proposta aceita: a mensagem pedia para usar "Cancelar", que não vale para proposta aceita. Agora diz que ela não pode ser excluída por ser a prova do aceite (o README também).
+- Motivo de recusa novo vinha com "Ativo: Não" no formulário; quem não mudasse o campo não via o motivo na recusa. Agora vem ativo.
 
 ### Removed
 
+- **Formatos antigos do código de verificação (1 a 4) e o selo dos formatos 1 e 2:** a aba Respostas confere só o formato atual (5). Aceites gravados antes da 2.0.0 passam a aparecer como "não confere". A coluna `selo` das respostas é apagada na atualização.
 - **Atualização só a partir da 1.18.0:** as conversões de versões anteriores saíram do instalador. Uma instalação mais antiga recusa a atualização com aviso: atualize primeiro para a 1.18.0. Na instalação nova, os perfis que administram a configuração continuam recebendo "Ler todas" e "Ver dados pessoais do cliente".
 - Planos de desenvolvimento já executados (`docs/superpowers`).
+- Parâmetro sem uso em `Calculo::errosDoItem()`.
 
 ### Security
 
@@ -589,8 +585,8 @@ Primeira versão publicada. Reúne o que foi desenvolvido nas versões 0.x (abai
 - Depois de criar uma proposta, o GLPI volta para ela, independentemente da preferência "voltar ao item criado".
 - Reinstalar (`plugin:install --force`) falhava com "Duplicate entry" em `glpi_profilerights`. Agora o direito só é criado na primeira instalação e os ajustes feitos nos perfis são mantidos.
 
-[Unreleased]: https://github.com/tsathler/glpi-propostas/compare/v1.19.0...HEAD
-[1.19.0]: https://github.com/tsathler/glpi-propostas/compare/v1.18.0...v1.19.0
+[Unreleased]: https://github.com/tsathler/glpi-propostas/compare/v2.0.0...HEAD
+[2.0.0]: https://github.com/tsathler/glpi-propostas/compare/v1.18.0...v2.0.0
 [1.18.0]: https://github.com/tsathler/glpi-propostas/compare/v1.17.0...v1.18.0
 [1.17.0]: https://github.com/tsathler/glpi-propostas/compare/v1.16.0...v1.17.0
 [1.16.0]: https://github.com/tsathler/glpi-propostas/compare/v1.15.0...v1.16.0

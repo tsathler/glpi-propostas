@@ -177,7 +177,7 @@ function plugin_propostas_install(): bool
     // 1.14.0: momento do aceite (segundos desde 1970) que entra no código do formato 3. Fica numa coluna
     // própria porque date_creation, ao ser lida, muda com o fuso do MySQL e do PHP.
     $migration->addField($table, 'momento_aceite', 'int unsigned NOT NULL DEFAULT 0', ['after' => 'hash_formato']);
-    // 1.19.0: só o formato atual do código é conferido; o selo dos formatos 1 e 2 (1.14.0) deixou de ser usado.
+    // 2.0.0: só o formato atual do código é conferido; o selo dos formatos 1 e 2 (1.14.0) deixou de ser usado.
     $migration->dropField($table, 'selo');
     // 1.15.0: quem estava logado no GLPI ao aceitar ou mandar dúvida pela página pública (0 = ninguém).
     $migration->addField($table, 'users_id_logado', 'fkey', ['after' => 'user_agent']);
@@ -388,7 +388,7 @@ function plugin_propostas_install(): bool
     $migration->addField($table, 'plugin_propostas_motivorecusas_id', 'fkey', ['after' => 'lembrete_vencendo']);
     $migration->addKey($table, 'plugin_propostas_motivorecusas_id');
     $migration->migrationOneTable($table);
-    // 1.19.0: categoria e grupo do chamado por modelo (0 = os da configuração) e o texto da declaração
+    // 2.0.0: categoria e grupo do chamado por modelo (0 = os da configuração) e o texto da declaração
     // exibido ao cliente, gravado com o aceite (a frase passou a ser editável).
     $table = 'glpi_plugin_propostas_modelos';
     $migration->addField($table, 'chamado_itilcategories_id', 'fkey', ['after' => 'exibicao']);
