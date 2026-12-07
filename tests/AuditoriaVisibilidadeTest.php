@@ -241,6 +241,8 @@ final class AuditoriaVisibilidadeTest extends TestCase
         self::assertStringContainsString('Visibilidade::LEITURA', (string) file_get_contents($raiz . '/front/relatorio.php'));
         self::assertStringContainsString('Session::checkLoginUser', (string) file_get_contents($raiz . '/ajax/cnpj.php'));
         self::assertStringContainsString('Session::checkLoginUser', (string) file_get_contents($raiz . '/ajax/modelo.php'));
+        // Na criação o GLPI já copiou o POST para fields: sem novo: true, o consultor escolhido não seria conferido.
+        self::assertStringContainsString('validarVinculos($input, $entidade, novo: true)', (string) file_get_contents($raiz . '/src/Proposta.php'));
     }
 
     /** A busca e a API restringem itens e blocos pela visibilidade da proposta (hook addDefaultWhere). */

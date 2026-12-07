@@ -46,6 +46,8 @@ Versão maior: os aceites gravados antes desta versão deixam de ser conferidos 
 - Ação em massa "Validade (dias)" dos modelos oferece de 1 a 365 dias (antes, de 0 a 100).
 - Excluir proposta aceita: a mensagem pedia para usar "Cancelar", que não vale para proposta aceita. Agora diz que ela não pode ser excluída por ser a prova do aceite (o README também).
 - Motivo de recusa novo vinha com "Ativo: Não" no formulário; quem não mudasse o campo não via o motivo na recusa. Agora vem ativo.
+- Enter num campo de uma proposta enviada ou aceita acionava "Duplicar" (sem confirmação) ou "Reabrir" (que invalida o link do cliente). Agora Enter sempre salva.
+- O campo Nome ficava editável numa proposta fora do rascunho, mas a mudança era descartada ao salvar. Agora ele trava junto com os outros.
 
 ### Removed
 
@@ -57,6 +59,7 @@ Versão maior: os aceites gravados antes desta versão deixam de ser conferidos 
 ### Security
 
 - Exportação do relatório (CSV, XLSX e ODS): todo texto, inclusive a coluna "Motivos da recusa", sai como texto e nunca como fórmula.
+- **Criar proposta:** o consultor passa pelas mesmas conferências da edição (usuário ativo e com acesso à entidade, regra das equipes). Antes, na criação, um pedido montado à mão punha qualquer usuário como consultor.
 
 ## [1.18.0] - 2026-12-04
 

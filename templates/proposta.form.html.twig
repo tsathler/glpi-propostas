@@ -6,6 +6,8 @@
 {% import 'components/form/fields_macros.html.twig' as fields %}
 
 {% set travado = {disabled: not editavel} %}
+{# O Nome vem do formulário genérico do GLPI e entra no código do aceite: trava junto com os outros. #}
+{% set additional_field_options = {name: travado} %}
 
 {% block more_fields %}
    {{ include('@propostas/_ultima.html.twig') }}
@@ -518,9 +520,10 @@
                {% endif %}
 
                <div class="d-flex flex-wrap gap-2">
+                  {# Enter num campo usa o primeiro botão de envio do formulário: tem de ser Salvar, nunca Gerar link,
+                     Reabrir ou Duplicar. #}
+                  <button type="submit" name="update" value="1" class="visually-hidden" tabindex="-1" aria-hidden="true"></button>
                   {% if pode_gerar %}
-                     {# Enter num campo usa o primeiro botão de envio do formulário: tem de ser Salvar, não Gerar link. #}
-                     <button type="submit" name="update" value="1" class="visually-hidden" tabindex="-1" aria-hidden="true"></button>
                      <button type="submit" name="gerar_link" value="1" class="btn btn-primary">
                         <i class="ti ti-send"></i> {{ __('Gerar link', 'propostas') }}
                      </button>

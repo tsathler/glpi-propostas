@@ -298,6 +298,27 @@ final class Calculo
     }
 
     /**
+     * Mudança pela tela num item da proposta: a regra e o preço do modelo vêm só da cópia; item com regra
+     * também não muda de descrição nem de tipo; o preço novo respeita a regra.
+     *
+     * @param array<string, mixed> $input
+     * @param array<string, mixed> $item o item como está gravado
+     * @return array<string, mixed>|string o input sem os campos travados, ou a regra que barrou o preço
+     */
+    public static function mudancaNoItemDaProposta(array $input, array $item): array|string
+    {
+        unset($input['regra_preco'], $input['valor_modelo']);
+        if (self::temRegra($item)) {
+            unset($input['name'], $input['tipo']);
+        }
+        if (isset($input['valor_unitario']) && !self::precoPermitido((string) $item['regra_preco'], $item['valor_modelo'], (float) $input['valor_unitario'])) {
+            return (string) $item['regra_preco'];
+        }
+
+        return $input;
+    }
+
+    /**
      * Proposta com algum item de regra: não recebe itens novos.
      *
      * @param iterable<array<string, mixed>> $itens

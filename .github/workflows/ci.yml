@@ -73,6 +73,10 @@ jobs:
       - name: Sintaxe dos templates Twig
         run: php tests/twig-lint.php
 
+      # Escape dos templates: sem o Twig do GLPI (GLPI_DIR) estes testes são pulados no job "testes".
+      - name: Testes dos templates (PHPUnit)
+        run: vendor/bin/phpunit --filter AuditoriaTemplatesTest --fail-on-skipped
+
   conferencias:
     name: Conferências do repositório
     runs-on: ubuntu-latest

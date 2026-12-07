@@ -50,7 +50,8 @@ final class AuditoriaTemplatesTest extends TestCase
         }
 
         $modelos = [
-            'generic_show_form.html.twig'             => '{% block more_fields %}{% endblock %}',
+            // O campo Nome vem do formulário genérico, com as opções de additional_field_options.name.
+            'generic_show_form.html.twig'             => '[NOME:{{ (additional_field_options.name.disabled ?? false) ? "off" : "on" }}]{% block more_fields %}{% endblock %}',
             // Mesmo contrato do GLPI: htmlField não escapa; os campos de texto escapam.
             'components/form/fields_macros.html.twig' =>
                 '{% macro htmlField(n, v, l, o) %}[HTML:{{ v|raw }}]{% endmacro %}'
@@ -331,8 +332,39 @@ final class AuditoriaTemplatesTest extends TestCase
     /** Enter num campo do rascunho salva: o primeiro botão de envio é o update, antes do Gerar link. */
     public function testPrimeiroBotaoDeEnvioDoRascunhoEhSalvar(): void
     {
-        preg_match_all('/<button type="submit" name="(\w+)"/', self::ler('proposta.form.html.twig'), $m);
+        preg_match_all('/<button type="submit" name="(\w+)"/', self::formularioTravado(true), $m);
         self::assertSame(['update', 'gerar_link'], array_slice($m[1], 0, 2));
+    }
+
+    /** Fora do rascunho, Enter também salva: nunca duplica nem reabre (o que invalidaria o link do cliente). */
+    public function testEnterNaPropostaTravadaNaoDuplicaNemReabre(): void
+    {
+        preg_match_all('/<button type="submit" name="(\w+)"/', self::formularioTravado(false), $m);
+        self::assertSame('update', $m[1][0] ?? null);
+    }
+
+    /** O Nome entra no código do aceite: fora do rascunho o campo fica desabilitado, como os outros. */
+    public function testNomeSoEditavelNoRascunho(): void
+    {
+        self::assertStringContainsString('[NOME:off]', self::formularioTravado(false));
+        self::assertStringContainsString('[NOME:on]', self::formularioTravado(true));
+    }
+
+    /** Formulário de uma proposta já criada; $rascunho decide se ela ainda é editável. */
+    private static function formularioTravado(bool $rascunho): string
+    {
+        $item = self::item([
+            'versao' => 1, 'empresa_cnpj' => '', 'empresa_razao_social' => '', 'empresa_nome_fantasia' => '',
+            'solicitante' => '', 'condicoes' => '', 'comment' => '', 'data_emissao' => 'x', 'entities_id' => 0,
+            'exibicao' => 'total', 'validade_dias' => 10,
+        ]);
+
+        return self::twig()->render('proposta.form.html.twig', [
+            'item' => $item, 'numero' => '1', 'status_label' => 'x', 'editavel' => $rascunho, 'modelo' => self::item(['name' => 'm']),
+            'ultima' => ['usuario' => 'x', 'data' => 'x'], 'consultor_fixo' => true, 'consultor_nome' => 'x', 'consultor_id' => 3,
+            'pode_gerar' => $rascunho, 'pode_reabrir' => !$rascunho, 'reabrir_nova_versao' => true, 'pode_duplicar' => true,
+            'exibicoes' => [], 'totais' => null, 'acessos' => null, 'link_expira' => 'x', 'modelo_url' => '/a',
+        ]);
     }
 
     /** "Copiado" só depois que a área de transferência aceitou; sem ela, pede Ctrl+C. */

@@ -330,7 +330,7 @@ class Proposta extends CommonDBTM
         }
 
         $entidade = (int) ($input['entities_id'] ?? Session::getActiveEntity());
-        if (!$this->validarVinculos($input, $entidade)) {
+        if (!$this->validarVinculos($input, $entidade, novo: true)) {
             return false;
         }
 
@@ -559,17 +559,19 @@ class Proposta extends CommonDBTM
      * Chamado vinculado e consultor vindos do formulário (ou de ação em massa). Só valida o que mudou.
      *
      * Com $revalidar (a entidade mudou), vale também o que não mudou: o consultor e o chamado atuais
-     * precisam servir à nova entidade.
+     * precisam servir à nova entidade. Com $novo (criação), tudo o que veio é novidade.
      *
      * @param array<string, mixed> $input
      */
-    private function validarVinculos(array $input, int $entidade, bool $revalidar = false): bool
+    private function validarVinculos(array $input, int $entidade, bool $revalidar = false, bool $novo = false): bool
     {
+        // Na criação, o check(-1, CREATE, $_POST) do GLPI já copiou o POST para fields: não há "antes".
+        $antes = $novo ? ['id' => 0, 'tickets_id' => 0, 'users_id_consultor' => 0] : $this->fields;
         if ($revalidar) {
-            $input += ['tickets_id' => $this->fields['tickets_id'], 'users_id_consultor' => $this->fields['users_id_consultor']];
+            $input += ['tickets_id' => $antes['tickets_id'], 'users_id_consultor' => $antes['users_id_consultor']];
         }
         $tickets_id = (int) ($input['tickets_id'] ?? 0);
-        if ($tickets_id > 0 && ($revalidar || $tickets_id !== (int) ($this->fields['tickets_id'] ?? 0))) {
+        if ($tickets_id > 0 && ($revalidar || $tickets_id !== (int) ($antes['tickets_id'] ?? 0))) {
             $ticket = new \Ticket();
             $mesmo_ramo = array_merge(
                 getAncestorsOf('glpi_entities', $entidade),
@@ -587,7 +589,7 @@ class Proposta extends CommonDBTM
             }
             // Mesma regra do envio (chamadoFechado(true)): solucionado, fechado ou na lixeira seria trocado
             // por um chamado novo ao gerar o link. Só ao trocar o chamado: o do aceite já foi fechado pelo plugin.
-            $trocou = $tickets_id !== (int) ($this->fields['tickets_id'] ?? 0);
+            $trocou = $tickets_id !== (int) ($antes['tickets_id'] ?? 0);
             if (
                 $trocou
                 && (!empty($ticket->fields['is_deleted'])
@@ -598,7 +600,7 @@ class Proposta extends CommonDBTM
             }
             $outras = countElementsInTable(self::getTable(), [
                 'tickets_id' => $tickets_id,
-                'NOT'        => ['id' => (int) ($this->fields['id'] ?? 0)],
+                'NOT'        => ['id' => (int) ($antes['id'] ?? 0)],
             ]);
             if ($outras > 0) {
                 Session::addMessageAfterRedirect(htmlescape(__('Este chamado já está vinculado a outra proposta.', 'propostas')), false, ERROR);
@@ -607,7 +609,7 @@ class Proposta extends CommonDBTM
         }
 
         $users_id = (int) ($input['users_id_consultor'] ?? 0);
-        if ($users_id > 0 && ($revalidar || $users_id !== (int) ($this->fields['users_id_consultor'] ?? 0))) {
+        if ($users_id > 0 && ($revalidar || $users_id !== (int) ($antes['users_id_consultor'] ?? 0))) {
             $user = new \User();
             if (
                 !$user->getFromDB($users_id)

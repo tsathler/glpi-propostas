@@ -80,16 +80,9 @@ class PropostaItem extends CommonDBChild
             return false;
         }
 
-        // A regra e o preço do modelo vêm só da cópia; item com regra também não muda de descrição nem de tipo.
-        unset($input['regra_preco'], $input['valor_modelo']);
-        if (Calculo::temRegra($this->fields)) {
-            unset($input['name'], $input['tipo']);
-        }
-        if (
-            isset($input['valor_unitario'])
-            && !Calculo::precoPermitido((string) $this->fields['regra_preco'], $this->fields['valor_modelo'], (float) $input['valor_unitario'])
-        ) {
-            $erro = $this->fields['regra_preco'] === Calculo::REGRA_TRAVADO
+        $input = Calculo::mudancaNoItemDaProposta($input, $this->fields);
+        if (is_string($input)) {
+            $erro = $input === Calculo::REGRA_TRAVADO
                 ? __('O valor deste item é travado pelo modelo.', 'propostas')
                 : sprintf(__('O valor deste item não pode ficar abaixo de R$ %s.', 'propostas'), Calculo::numeroParaCampo($this->fields['valor_modelo']));
             Session::addMessageAfterRedirect(htmlescape($erro), false, ERROR);

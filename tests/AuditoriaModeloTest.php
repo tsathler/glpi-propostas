@@ -91,13 +91,32 @@ final class AuditoriaModeloTest extends TestCase
         self::assertFalse(Calculo::listaFechada([$semPreco]));
     }
 
-    public function testEditarItemRespeitaARegraDaProposta(): void
+    public function testEditarItemComRegraNaoMudaDescricaoTipoNemRegra(): void
     {
-        // Proposta guarda a regra e o preço do modelo; a mudança de preço passa por precoPermitido.
-        self::assertFalse(Calculo::precoPermitido('travado', '100.0000', 99.99));
-        self::assertTrue(Calculo::precoPermitido('travado', '100.0000', 100.00001)); // 4 casas: igual
-        self::assertFalse(Calculo::precoPermitido('minimo', '100.0000', 99.9999));
-        self::assertTrue(Calculo::precoPermitido('minimo', '100.0000', 100.0));
+        $travado = ['regra_preco' => 'travado', 'valor_modelo' => '100.0000'];
+        self::assertSame(
+            ['quantidade' => '3'],
+            Calculo::mudancaNoItemDaProposta(['quantidade' => '3', 'name' => 'Outro', 'tipo' => 'pontual', 'regra_preco' => 'livre', 'valor_modelo' => '1'], $travado)
+        );
+    }
+
+    public function testEditarItemSemRegraMudaDescricaoETipoMasNaoARegra(): void
+    {
+        $livre = ['regra_preco' => 'livre', 'valor_modelo' => null];
+        self::assertSame(
+            ['name' => 'Outro', 'tipo' => 'pontual', 'valor_unitario' => '1'],
+            Calculo::mudancaNoItemDaProposta(['name' => 'Outro', 'tipo' => 'pontual', 'valor_unitario' => '1', 'regra_preco' => 'travado', 'valor_modelo' => '999'], $livre)
+        );
+    }
+
+    public function testEditarItemBarraPrecoForaDaRegra(): void
+    {
+        $travado = ['regra_preco' => 'travado', 'valor_modelo' => '100.0000'];
+        $minimo = ['regra_preco' => 'minimo', 'valor_modelo' => '100.0000'];
+        self::assertSame('travado', Calculo::mudancaNoItemDaProposta(['valor_unitario' => '99.99'], $travado));
+        self::assertSame('minimo', Calculo::mudancaNoItemDaProposta(['valor_unitario' => '99.9999'], $minimo));
+        self::assertSame(['valor_unitario' => '150'], Calculo::mudancaNoItemDaProposta(['valor_unitario' => '150'], $minimo));
+        self::assertSame(['valor_unitario' => '100'], Calculo::mudancaNoItemDaProposta(['valor_unitario' => '100'], $travado));
     }
 
     public function testErrosDoItemRecusaNumeroForaDoFormato(): void
