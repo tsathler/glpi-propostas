@@ -27,6 +27,7 @@ final class OrigemTest extends TestCase
         self::assertSame('2001:db8:1:2::/64', Origem::deIp('2001:db8:1:2::1'));
         self::assertSame(Origem::deIp('2001:db8:1:2::1'), Origem::deIp('2001:db8:1:2:aaaa:bbbb:cccc:dddd'));
         self::assertNotSame(Origem::deIp('2001:db8:1:2::1'), Origem::deIp('2001:db8:1:3::1'));
+        self::assertNotSame(Origem::deIp('1.2.3.4'), Origem::deIp('1.2.3.5'));
     }
 
     public function testTextoQueNaoEIpVoltaComoVeio(): void

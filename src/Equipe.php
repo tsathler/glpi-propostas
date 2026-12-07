@@ -165,6 +165,17 @@ final class Equipe
     }
 
     /**
+     * membrosGeridos só quando o nível "da equipe" decide: com "Todas" a lista não muda nada e a consulta é poupada.
+     *
+     * @return list<int>
+     */
+    public static function geridosQueDecidem(int $direitos, int $users_id): array
+    {
+        return ($direitos & Visibilidade::EQUIPE) !== 0 && ($direitos & Visibilidade::TODAS) === 0
+            ? self::membrosGeridos($users_id) : [];
+    }
+
+    /**
      * Membros (inclusive Responsáveis) das equipes que o usuário gere, sem ele mesmo.
      *
      * @return list<int>
@@ -221,6 +232,10 @@ final class Equipe
     {
         if (!self::ativas()) {
             return [];
+        }
+        // Sem equipe, só quem tem "Ler todas" cria proposta (Visibilidade::podeCriar).
+        if (self::equipes() === []) {
+            return [__('O grupo pai não tem grupos filhos: só quem tem "Ler todas" consegue criar propostas.', 'propostas')];
         }
 
         $avisos = [];

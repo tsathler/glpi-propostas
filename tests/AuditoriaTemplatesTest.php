@@ -176,6 +176,18 @@ final class AuditoriaTemplatesTest extends TestCase
         self::semTagInjetada($html);
     }
 
+    /** Aceite de antes da 2.0.0 não é conferido: aviso próprio, sem o alerta de "não confere" (que sugere fraude). */
+    public function testAceiteDeFormatoAntigoNaoPareceAdulterado(): void
+    {
+        $html = self::twig()->render('respostas.html.twig', ['linhas' => [[
+            'data' => 'x', 'tipo' => 'Aceite', 'aceite' => true, 'versao' => 1, 'nome' => 'a', 'cargo' => '', 'cpf' => '',
+            'mensagem' => '', 'codigo' => 'c', 'hash' => 'h', 'ip' => '1.1.1.1', 'agente' => 'ua', 'logado' => '',
+            'confere' => false, 'formato_antigo' => true,
+        ]]]);
+        self::assertStringContainsString('formato antigo', $html);
+        self::assertStringNotContainsString('Não confere', $html);
+    }
+
     public function testAcessosEscapaUserAgentEIp(): void
     {
         $html = self::twig()->render('acessos.html.twig', ['limite' => 100, 'ver_dados_pessoais' => true, 'linhas' => [[

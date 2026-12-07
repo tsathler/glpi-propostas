@@ -269,6 +269,10 @@ final class Marca
             return $recebido;
         }
         [$origem, $tipo] = $recebido;
+        // JPEG não tem transparência: viraria um quadrado branco espalhado pela página.
+        if ($tipo === 'image/jpeg') {
+            return sprintf(__('%s: envie a decoração em PNG ou WebP com fundo transparente (JPEG não tem transparência).', 'propostas'), $nome);
+        }
         $imagem = self::carregarComGd($origem, $tipo);
         if ($imagem === null) {
             return sprintf(__('%s: o servidor não conseguiu abrir a imagem (extensão GD do PHP).', 'propostas'), $nome);
@@ -333,7 +337,7 @@ final class Marca
 
     /**
      * Guarda o logotipo enviado pelo formulário. Com o GD (exigido pelo GLPI), corta as margens
-     * transparentes e reduz a altura; o resultado vira PNG. Sem o GD, guarda o arquivo como veio.
+     * transparentes e reduz a altura; o resultado vira PNG.
      *
      * @param array<string, mixed> $arquivo item de $_FILES
      * @return string|null mensagem de erro, ou null se deu certo
@@ -421,12 +425,35 @@ final class Marca
         return [$origem, $tipo];
     }
 
+    /**
+     * Giro (anti-horário, como o imagerotate) que endireita a imagem conforme a orientação EXIF.
+     * shortcut: as orientações espelhadas (2, 4, 5, 7) ficam como vieram; são raras em fotos de celular.
+     */
+    public static function anguloExif(int $orientacao): int
+    {
+        return match ($orientacao) {
+            3       => 180,
+            6       => 270,
+            8       => 90,
+            default => 0,
+        };
+    }
+
     private static function carregarComGd(string $origem, string $tipo): ?\GdImage
     {
         $dados = @file_get_contents($origem);
         $imagem = $dados !== false ? @imagecreatefromstring($dados) : false;
         if (!$imagem instanceof \GdImage) {
             return null;
+        }
+        // Foto de celular guarda o giro no EXIF, que o GD ignora e a regravação descarta.
+        if ($tipo === 'image/jpeg' && function_exists('exif_read_data')) {
+            $exif = @exif_read_data($origem);
+            $angulo = self::anguloExif((int) (is_array($exif) ? ($exif['Orientation'] ?? 1) : 1));
+            $girada = $angulo !== 0 ? imagerotate($imagem, $angulo, 0) : false;
+            if ($girada instanceof \GdImage) {
+                $imagem = $girada;
+            }
         }
         if (!imageistruecolor($imagem)) {
             imagepalettetotruecolor($imagem);

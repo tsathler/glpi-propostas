@@ -30,20 +30,6 @@ class ModeloItem extends CommonDBChild
         return _n('Item', 'Itens', $nb, 'propostas');
     }
 
-    /**
-     * @return list<array<string, mixed>>
-     */
-    public static function getItensDoModelo(int $modelos_id): array
-    {
-        global $DB;
-
-        return iterator_to_array($DB->request([
-            'FROM'  => self::getTable(),
-            'WHERE' => [self::$items_id => $modelos_id],
-            'ORDER' => ['tipo DESC', 'ordem ASC', 'id ASC'],
-        ]), false);
-    }
-
     public function prepareInputForAdd($input)
     {
         $input = $this->validarItem($input, true);
@@ -78,7 +64,7 @@ class ModeloItem extends CommonDBChild
         }
 
         $linhas = [];
-        $itens = self::getItensDoModelo($item->getID());
+        $itens = self::itensDe($item->getID());
         $totais = Calculo::totais($itens);
         foreach ($itens as $row) {
             $linhas[] = self::linhaDaTabela($row) + ['piso' => null, 'pode_remover' => true];

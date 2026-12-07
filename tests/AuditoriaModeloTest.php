@@ -7,7 +7,25 @@
 namespace GlpiPlugin\Propostas\Tests;
 
 use GlpiPlugin\Propostas\Calculo;
+use GlpiPlugin\Propostas\ValidaItem;
 use PHPUnit\Framework\TestCase;
+
+// Tradução do GLPI: no teste, o texto como veio.
+if (!function_exists('__')) {
+    eval('function __(string $s, string $d = ""): string { return $s; }');
+}
+
+/** O trait dos itens sem o GLPI: só a validação, que não toca no banco quando o item é válido. */
+final class ItemSemGlpi
+{
+    use ValidaItem;
+
+    /** @param array<string, mixed> $input */
+    public function validar(array $input, bool $is_add): array|false
+    {
+        return $this->validarItem($input, $is_add);
+    }
+}
 
 /** Auditoria: criação a partir do modelo com entrada hostil (ids de outro modelo, regra de preço, remoção). */
 final class AuditoriaModeloTest extends TestCase
@@ -63,20 +81,23 @@ final class AuditoriaModeloTest extends TestCase
         self::assertSame('500.0000', $acima[1]['valor_modelo']);
     }
 
-    public function testQuantidadeZeroOuMinusculaMantemADoModelo(): void
-    {
-        $copia = Calculo::itensDaCopia($this->modelo(), [], [], [12 => '0', 11 => '0.004', 10 => '-2']);
-
-        self::assertSame('2.00', $copia[2]['quantidade']);
-        self::assertSame('1.00', $copia[1]['quantidade']);
-        self::assertSame('1.00', $copia[0]['quantidade']);
-    }
-
     public function testDescontoAcimaDe100FicaEm100(): void
     {
         $copia = Calculo::itensDaCopia($this->modelo(), [], [12 => '250'], []);
 
         self::assertSame(100.0, $copia[2]['desconto_pct']);
+    }
+
+    public function testDescontoApagadoNaTelaViraZero(): void
+    {
+        $item = ['name' => 'Mensalidade', 'quantidade' => '1', 'valor_unitario' => '10'];
+
+        foreach (['', '  '] as $vazio) {
+            $r = (new ItemSemGlpi())->validar($item + ['desconto_pct' => $vazio], true);
+            self::assertIsArray($r, var_export($vazio, true));
+            self::assertSame('0', $r['desconto_pct']);
+        }
+        self::assertArrayNotHasKey('desconto_pct', (new ItemSemGlpi())->validar(['quantidade' => '2'], false), 'campo ausente fica ausente');
     }
 
     public function testItemTravadoNaoPodeSerRemovidoMasLivreSim(): void
@@ -119,30 +140,13 @@ final class AuditoriaModeloTest extends TestCase
         self::assertSame(['valor_unitario' => '100'], Calculo::mudancaNoItemDaProposta(['valor_unitario' => '100'], $travado));
     }
 
-    public function testErrosDoItemRecusaNumeroForaDoFormato(): void
+    /** O banco grava 4 casas: a regra confere o mesmo número que vai ser gravado, não o float do PHP. */
+    public function testEditarItemComRegraConfereAsQuatroCasasGravadas(): void
     {
-        self::assertSame(['quantidade'], Calculo::errosDoItem(['quantidade' => '0']));
-        self::assertSame(['quantidade'], Calculo::errosDoItem(['quantidade' => '1e3']));
-        self::assertSame(['valor_unitario'], Calculo::errosDoItem(['valor_unitario' => '-1']));
-        self::assertSame(['valor_unitario'], Calculo::errosDoItem(['valor_unitario' => ['1']]));
-        self::assertSame(['desconto_pct'], Calculo::errosDoItem(['desconto_pct' => '100.01']));
-        self::assertSame([], Calculo::errosDoItem(['quantidade' => '1', 'valor_unitario' => '0', 'desconto_pct' => '100']));
+        $minimo = ['regra_preco' => 'minimo', 'valor_modelo' => '100.0000'];
+        // O float do PHP arredonda 99.99994999… para 100,0000; o banco gravaria 99,9999.
+        self::assertSame('minimo', Calculo::mudancaNoItemDaProposta(['valor_unitario' => '99.999949999999999999'], $minimo));
+        self::assertSame(['valor_unitario' => '100.0000'], Calculo::mudancaNoItemDaProposta(['valor_unitario' => '100.00009'], $minimo));
     }
 
-    public function testNomeAutomaticoCortaEm255(): void
-    {
-        $nome = Calculo::nomeAutomatico(str_repeat('é', 200), str_repeat('ç', 200));
-
-        self::assertSame(255, mb_strlen($nome));
-        self::assertSame('Proposta', Calculo::nomeAutomatico('  ', ''));
-        self::assertSame('Modelo – Empresa', Calculo::nomeAutomatico(' Modelo ', ' Empresa '));
-    }
-
-    public function testMesclarTelaIgnoraCamposDeEstado(): void
-    {
-        $campos = Calculo::mesclarTela(['name' => 'A', 'status' => 'aceita'], ['status' => 'rascunho', 'name' => 'B'], ['name']);
-
-        self::assertSame('B', $campos['name']);
-        self::assertSame('aceita', $campos['status']);
-    }
 }

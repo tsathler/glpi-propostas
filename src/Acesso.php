@@ -110,23 +110,6 @@ class Acesso extends CommonGLPI
     }
 
     /**
-     * Algum dos $ips é da mesma origem que $ip (Origem::deIp)?
-     *
-     * @param list<string> $ips
-     */
-    public static function mesmaOrigem(array $ips, string $ip): bool
-    {
-        $origem = Origem::deIp($ip);
-        foreach ($ips as $outro) {
-            if (Origem::deIp($outro) === $origem) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    /**
      * Uma linha por origem (IPv4, ou rede /64 do IPv6) a cada 10 minutos. $visto = a página confirmou que foi vista (marca também a
      * linha da abertura, gravada segundos antes).
      */
@@ -136,6 +119,7 @@ class Acesso extends CommonGLPI
 
         $ip = mb_substr($ip, 0, 45);
         // Mesma origem = mesmo IPv4 ou mesma rede /64 do IPv6 (um aparelho troca o fim do endereço à vontade).
+        $origem = Origem::deIp($ip);
         $ids = [];
         foreach ($DB->request([
             'SELECT' => ['id', 'ip'],
@@ -146,7 +130,7 @@ class Acesso extends CommonGLPI
                 'date_creation'                 => ['>=', date('Y-m-d H:i:s', time() - self::INTERVALO_MINUTOS * MINUTE_TIMESTAMP)],
             ],
         ]) as $row) {
-            if (self::mesmaOrigem([(string) $row['ip']], $ip)) {
+            if (Origem::deIp((string) $row['ip']) === $origem) {
                 $ids[] = (int) $row['id'];
             }
         }

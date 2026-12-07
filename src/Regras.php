@@ -255,4 +255,17 @@ final class Regras
 
         return mb_substr(trim($texto), 0, $maximo);
     }
+
+    /**
+     * O que o link público mostra: 'encerrada' (recusada, mesmo que o prazo também tenha passado),
+     * 'expirada' (prazo vencido; a aceita continua visível como prova) ou null (a proposta).
+     */
+    public static function situacaoDoLink(string $status, bool $expirado): ?string
+    {
+        if ($status === self::STATUS_RECUSADA) {
+            return 'encerrada';
+        }
+
+        return $expirado && $status !== self::STATUS_ACEITA ? 'expirada' : null;
+    }
 }

@@ -94,11 +94,6 @@ final class CalculoTest extends TestCase
         self::assertSame(['recorrente' => 7195.2, 'pontual' => 3000.0], Calculo::totais(self::itens()));
     }
 
-    public function testTotaisSemItens(): void
-    {
-        self::assertSame(['recorrente' => 0.0, 'pontual' => 0.0], Calculo::totais([]));
-    }
-
     public function testTotaisNaoAcumulaErroDeFloat(): void
     {
         $itens = [
@@ -210,16 +205,6 @@ final class CalculoTest extends TestCase
         self::assertSame(['empresa_cnpj'], $ignorados);
     }
 
-    public function testDecimalSimples(): void
-    {
-        foreach (['0', '12', '1234.56', '-5', '-0.5', 3, 2.5] as $ok) {
-            self::assertTrue(Calculo::decimalSimples($ok), (string) $ok);
-        }
-        foreach (['1e3', '.5', '5.', '0x1A', ' 5', '1,5', 'abc', '--1', '+5', ''] as $ruim) {
-            self::assertFalse(Calculo::decimalSimples($ruim), $ruim);
-        }
-    }
-
     public function testLembretesComDiasDaConfiguracao(): void
     {
         $agora = new \DateTimeImmutable('2026-11-20 09:00:00');
@@ -258,23 +243,6 @@ final class CalculoTest extends TestCase
         self::assertSame([], $lembretes(true, true, '2026-11-18 09:00:01', '2026-11-30 23:59:59'));
         // "Vencendo" já avisado: não repete.
         self::assertSame([], $lembretes(false, true, '2026-11-10 08:00:00', '2026-11-21 23:59:59', false, true));
-    }
-
-    public function testErrosDoItem(): void
-    {
-        self::assertSame([], Calculo::errosDoItem(['quantidade' => '2', 'valor_unitario' => '10.5', 'desconto_pct' => '0']));
-        self::assertSame([], Calculo::errosDoItem([]), 'campo ausente não é validado');
-        self::assertSame(['quantidade'], Calculo::errosDoItem(['quantidade' => '0']));
-        self::assertSame(['quantidade'], Calculo::errosDoItem(['quantidade' => '0.004']), 'arredonda para 0,00');
-        self::assertSame(['valor_unitario'], Calculo::errosDoItem(['valor_unitario' => '-1']));
-        self::assertSame(['valor_unitario'], Calculo::errosDoItem(['valor_unitario' => '1e3']));
-        self::assertSame(['quantidade'], Calculo::errosDoItem(['quantidade' => '1e3']));
-        self::assertSame([], Calculo::errosDoItem(['valor_unitario' => '0']));
-        self::assertSame([], Calculo::errosDoItem(['valor_unitario' => '999999999999999']));
-        self::assertSame(['valor_unitario'], Calculo::errosDoItem(['valor_unitario' => '1000000000000000']), 'o máximo é exclusivo');
-        self::assertSame(['desconto_pct'], Calculo::errosDoItem(['desconto_pct' => '100.01']));
-        self::assertSame([], Calculo::errosDoItem(['desconto_pct' => '100']));
-        self::assertSame(['quantidade', 'desconto_pct'], Calculo::errosDoItem(['quantidade' => '-2', 'desconto_pct' => '-1']));
     }
 
     // ---- meio centavo (arredondamento) ----

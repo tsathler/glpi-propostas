@@ -191,4 +191,99 @@ linha   dois", Marca::PRIVACIDADE_MAXIMO));
         $codigo = (string) file_get_contents(__DIR__ . '/../src/NotificationTargetProposta.php');
         self::assertStringContainsString("self::textoPuro((string) \$proposta->fields['name'])", $codigo);
     }
+
+    /** Foto de celular: a orientação EXIF vira o giro que o imagerotate do GD aplica (anti-horário). */
+    public function testAnguloExif(): void
+    {
+        self::assertSame(0, Marca::anguloExif(1));
+        self::assertSame(180, Marca::anguloExif(3));
+        self::assertSame(270, Marca::anguloExif(6));
+        self::assertSame(90, Marca::anguloExif(8));
+        self::assertSame(0, Marca::anguloExif(0));
+    }
+
+    /* ---------------- Imagem de verdade (GD e EXIF) ---------------- */
+
+    private static function exigirGd(): void
+    {
+        if (!extension_loaded('gd') || !function_exists('exif_read_data')) {
+            self::markTestSkipped('Sem as extensões gd e exif.');
+        }
+    }
+
+    private static function chamar(string $metodo, mixed ...$args): mixed
+    {
+        return (new \ReflectionMethod(Marca::class, $metodo))->invoke(null, ...$args);
+    }
+
+    /** JPEG 40x20 branco com um quadrado vermelho no canto de cima à esquerda, marcado com a orientação EXIF. */
+    private static function jpegComOrientacao(int $orientacao): string
+    {
+        $img = imagecreatetruecolor(40, 20);
+        imagefill($img, 0, 0, imagecolorallocate($img, 255, 255, 255));
+        imagefilledrectangle($img, 0, 0, 9, 9, imagecolorallocate($img, 255, 0, 0));
+        ob_start();
+        imagejpeg($img, null, 95);
+        $jpeg = (string) ob_get_clean();
+
+        // Bloco APP1 "Exif" mínimo: TIFF big-endian, uma entrada 0x0112 (Orientation), SHORT.
+        $exif = "Exif\0\0MM\0\x2A\0\0\0\x08\0\x01\x01\x12\0\x03\0\0\0\x01" . pack('n', $orientacao) . "\0\0\0\0\0\0";
+        $arquivo = (string) tempnam(sys_get_temp_dir(), 'prop');
+        file_put_contents($arquivo, substr($jpeg, 0, 2) . "\xFF\xE1" . pack('n', strlen($exif) + 2) . $exif . substr($jpeg, 2));
+
+        return $arquivo;
+    }
+
+    private static function vermelho(\GdImage $img, int $x, int $y): bool
+    {
+        $c = imagecolorat($img, $x, $y);
+
+        return (($c >> 16) & 0xFF) > 200 && (($c >> 8) & 0xFF) < 80;
+    }
+
+    public function testJpegDeLadoFicaEmPe(): void
+    {
+        self::exigirGd();
+        $arquivo = self::jpegComOrientacao(6);
+        try {
+            $img = self::chamar('carregarComGd', $arquivo, 'image/jpeg');
+        } finally {
+            unlink($arquivo);
+        }
+
+        // Orientação 6 = girar 90° no sentido horário: 40x20 vira 20x40 e o canto de cima à esquerda vai para cima à direita.
+        self::assertInstanceOf(\GdImage::class, $img);
+        self::assertSame([20, 40], [imagesx($img), imagesy($img)]);
+        self::assertTrue(self::vermelho($img, 15, 5), 'quadrado em cima à direita');
+        self::assertFalse(self::vermelho($img, 4, 5));
+    }
+
+    public function testJpegSemGiroFicaComoVeio(): void
+    {
+        self::exigirGd();
+        $arquivo = self::jpegComOrientacao(1);
+        try {
+            $img = self::chamar('carregarComGd', $arquivo, 'image/jpeg');
+        } finally {
+            unlink($arquivo);
+        }
+
+        self::assertSame([40, 20], [imagesx($img), imagesy($img)]);
+        self::assertTrue(self::vermelho($img, 5, 5));
+    }
+
+    public function testAjustarCortaMargensTransparentesEReduzAAltura(): void
+    {
+        self::exigirGd();
+        $img = imagecreatetruecolor(100, 50);
+        imagealphablending($img, false);
+        imagefill($img, 0, 0, imagecolorallocatealpha($img, 0, 0, 0, 127));
+        imagefilledrectangle($img, 10, 5, 29, 14, imagecolorallocatealpha($img, 0, 0, 255, 0));
+        $cortada = self::chamar('ajustar', $img);
+        self::assertSame([20, 10], [imagesx($cortada), imagesy($cortada)], 'só a parte visível');
+
+        $alta = imagecreatetruecolor(50, Marca::ALTURA_MAXIMA * 2);
+        $menor = self::chamar('ajustar', $alta);
+        self::assertSame([25, Marca::ALTURA_MAXIMA], [imagesx($menor), imagesy($menor)], 'reduz mantendo a proporção');
+    }
 }

@@ -127,10 +127,13 @@ class Resposta extends CommonGLPI
                 $cpf = Cpf::formatar((new GLPIKey())->decrypt($row['cpf_cifrado']) ?? '') ?: $cpf;
             }
             $aceite = $row['tipo'] === self::TIPO_ACEITE;
-            // Só o formato atual é conferido: aceite gravado antes da 2.0.0 (formatos 1 a 4) mostra "não confere".
+            // Só o formato atual é conferido. Aceite gravado antes da 2.0.0 (formatos 1 a 4) nunca confere,
+            // mas ganha aviso próprio: "não confere" sugeriria adulteração.
             $confere = null;
+            $formato_antigo = false;
             if ($aceite && (int) $row['versao'] === (int) $item->fields['versao']) {
                 $confere = false;
+                $formato_antigo = (int) ($row['hash_formato'] ?? 0) < Calculo::HASH_FORMATO_ATUAL;
                 if ((int) ($row['hash_formato'] ?? 0) === Calculo::HASH_FORMATO_ATUAL) {
                     try {
                         $confere = hash_equals(
@@ -151,6 +154,7 @@ class Resposta extends CommonGLPI
                 'tipo'     => $aceite ? __('Aceite', 'propostas') : __('Dúvida', 'propostas'),
                 'aceite'   => $aceite,
                 'confere'  => $confere,
+                'formato_antigo' => $formato_antigo,
                 'versao'   => $row['versao'],
                 'data'     => self::dataExibida($row),
                 'nome'     => $row['nome'],

@@ -30,7 +30,7 @@ Versão maior: os aceites gravados antes desta versão deixam de ser conferidos 
 - Reenvio de proposta reaberta: chamado **solucionado** (não só o fechado) também leva à abertura de um chamado novo.
 - Categoria que não serve para o tipo do chamado (requisição ou incidente) não é usada: o chamado abre sem categoria e o motivo vai para o log do plugin.
 - As mensagens de falha falam em "encerrar" o chamado (fechar ou só solucionar).
-- **Código de verificação, formato 5:** inclui a declaração marcada pelo cliente; os aceites dos formatos 1 a 4 continuam conferidos como foram gravados.
+- **Código de verificação, formato 5:** inclui a declaração marcada pelo cliente.
 - A recusa pode ser registrada também com a proposta expirada (antes dependia de a expiração diária já ter rodado).
 - Configuração: com um campo inválido, a tela volta com o que foi digitado (as imagens têm de ser escolhidas de novo). O navegador avisa quando as imagens de um envio passam do limite do servidor (`post_max_size`), que antes descartava o envio sem mensagem.
 - Logotipo que a extensão GD não consegue abrir é recusado, como já acontecia com os elementos decorativos (antes era gravado sem corte nem redução).
@@ -48,13 +48,20 @@ Versão maior: os aceites gravados antes desta versão deixam de ser conferidos 
 - Motivo de recusa novo vinha com "Ativo: Não" no formulário; quem não mudasse o campo não via o motivo na recusa. Agora vem ativo.
 - Enter num campo de uma proposta enviada ou aceita acionava "Duplicar" (sem confirmação) ou "Reabrir" (que invalida o link do cliente). Agora Enter sempre salva.
 - O campo Nome ficava editável numa proposta fora do rascunho, mas a mudança era descartada ao salvar. Agora ele trava junto com os outros.
+- Edição de item com preço mínimo ou travado, na aba Itens da proposta: um preço com mais de 4 casas (ex.: 99,99995 com piso de 100) passava na conferência e era gravado abaixo do piso (99,9999). Agora a conferência usa as 4 casas que o banco grava.
+- Elemento decorativo em JPEG é recusado com a explicação (JPEG não tem fundo transparente); antes era aceito e aparecia como um retângulo.
+- Logotipo em JPEG tirado de lado (foto de celular) aparecia deitado: a orientação gravada na foto (EXIF) agora é aplicada, quando o PHP tem a extensão `exif`.
+- Configuração: com equipes ligadas e o grupo pai sem grupos filhos, aparece o aviso de que só quem tem "Ler todas" consegue criar propostas.
+- Item com o campo Desconto apagado era recusado ("O desconto deve ficar entre 0 e 100%") e, na inclusão, o que foi digitado se perdia. Agora desconto em branco vale 0.
+- Página pública: o cliente que aceitava numa aba e confirmava de novo noutra via "Proposta aceita" junto com um erro vermelho. Agora vê só a proposta aceita.
 
 ### Removed
 
-- **Formatos antigos do código de verificação (1 a 4) e o selo dos formatos 1 e 2:** a aba Respostas confere só o formato atual (5). Aceites gravados antes da 2.0.0 passam a aparecer como "não confere". A coluna `selo` das respostas é apagada na atualização.
+- **Formatos antigos do código de verificação (1 a 4) e o selo dos formatos 1 e 2:** a aba Respostas confere só o formato atual (5). Aceites gravados antes da 2.0.0 aparecem com um aviso amarelo ("formato antigo, não é possível conferir"), não como adulterados. A coluna `selo` das respostas é apagada na atualização.
 - **Atualização só a partir da 1.18.0:** as conversões de versões anteriores saíram do instalador. Uma instalação mais antiga recusa a atualização com aviso: atualize primeiro para a 1.18.0. Na instalação nova, os perfis que administram a configuração continuam recebendo "Ler todas" e "Ver dados pessoais do cliente".
 - Planos de desenvolvimento já executados (`docs/superpowers`).
 - Parâmetro sem uso em `Calculo::errosDoItem()`.
+- Métodos e constantes repetidos: `PropostaItem::getItensDaProposta()` e `ModeloItem::getItensDoModelo()` (use `itensDe()`), `PropostaItem::TIPO_*` (use `Calculo::TIPO_*`) e `Acesso::mesmaOrigem()` (use `Origem::deIp()`).
 
 ### Security
 

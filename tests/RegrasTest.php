@@ -226,4 +226,14 @@ final class RegrasTest extends TestCase
         self::assertContains('Informe o seu cargo na empresa.', $erros);
         self::assertSame('José Ñúñez 李雷', Regras::normalizarNome('José Ñúñez 李雷'));
     }
+
+    /** O que o link público mostra: a recusa vence o prazo; a aceita continua visível depois do vencimento. */
+    public function testSituacaoDoLink(): void
+    {
+        self::assertNull(Regras::situacaoDoLink(Regras::STATUS_ENVIADA, false));
+        self::assertSame('expirada', Regras::situacaoDoLink(Regras::STATUS_ENVIADA, true));
+        self::assertSame('encerrada', Regras::situacaoDoLink(Regras::STATUS_RECUSADA, true));
+        self::assertSame('encerrada', Regras::situacaoDoLink(Regras::STATUS_RECUSADA, false));
+        self::assertNull(Regras::situacaoDoLink(Regras::STATUS_ACEITA, true));
+    }
 }

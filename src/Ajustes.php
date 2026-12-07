@@ -326,7 +326,7 @@ final class Ajustes
      * Textos agrupados para a página de configuração, com o valor em vigor (o padrão, se em branco).
      *
      * @param array<string, mixed> $config
-     * @return list<array{titulo: string, ajuda: string, textos: list<array{chave: string, rotulo: string, valor: string, padrao: string, linhas: bool, marcadores: string}>}>
+     * @return list<array{titulo: string, ajuda: string, textos: list<array{chave: string, rotulo: string, valor: string, linhas: bool, marcadores: string}>}>
      */
     public static function gruposParaATela(array $config): array
     {
@@ -344,7 +344,6 @@ final class Ajustes
                     'chave'      => $chave,
                     'rotulo'     => self::rotuloDoTexto($chave),
                     'valor'      => self::textoDe($config, $chave),
-                    'padrao'     => self::PADROES[$chave],
                     'linhas'     => self::variasLinhas($chave),
                     'marcadores' => self::marcadoresDoTexto($chave),
                 ];

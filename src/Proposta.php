@@ -77,10 +77,7 @@ class Proposta extends CommonDBTM
     {
         $direitos = Equipe::direitosAtuais();
         $usuario  = Equipe::usuarioAtual();
-        // As equipes só são consultadas quando o nível "da equipe" decide.
-        $membros  = ($direitos & Visibilidade::EQUIPE) !== 0 ? Equipe::membrosGeridos($usuario) : [];
-
-        return Visibilidade::podeVer($direitos, $usuario, $consultor, $membros);
+        return Visibilidade::podeVer($direitos, $usuario, $consultor, Equipe::geridosQueDecidem($direitos, $usuario));
     }
 
     /**
@@ -92,10 +89,7 @@ class Proposta extends CommonDBTM
     {
         $direitos = Equipe::direitosAtuais();
         $usuario  = Equipe::usuarioAtual();
-        // Sem consultar as equipes quando o nível é Todas (sem filtro) ou não é Da equipe.
-        $membros  = ($direitos & Visibilidade::EQUIPE) !== 0 && ($direitos & Visibilidade::TODAS) === 0
-            ? Equipe::membrosGeridos($usuario) : [];
-        $ids = Visibilidade::consultoresVisiveis($direitos, $usuario, $membros);
+        $ids = Visibilidade::consultoresVisiveis($direitos, $usuario, Equipe::geridosQueDecidem($direitos, $usuario));
 
         return $ids === null ? [] : [self::getTable() . '.users_id_consultor' => $ids];
     }
@@ -294,9 +288,8 @@ class Proposta extends CommonDBTM
             $input['users_id_consultor'] = Equipe::usuarioAtual();
         }
 
-        // Entidade padrão das propostas, quando o usuário tem acesso a ela.
-        $padrao = (int) (\Config::getConfigurationValue('plugin:propostas', 'propostas_entities_id') ?? -1);
-        if ($padrao >= 0 && Session::haveAccessToEntity($padrao) && (int) ($input['entities_id'] ?? -1) !== $padrao) {
+        $padrao = self::entidadePadrao();
+        if ($padrao !== null && (int) ($input['entities_id'] ?? -1) !== $padrao) {
             $input['entities_id']  = $padrao;
             $input['is_recursive'] = 0;
         }
@@ -629,7 +622,7 @@ class Proposta extends CommonDBTM
                 $users_id,
                 Equipe::ativas(),
                 Equipe::usuarioEmEquipe($users_id),
-                ($direitos & Visibilidade::EQUIPE) !== 0 ? Equipe::membrosGeridos($usuario) : []
+                Equipe::geridosQueDecidem($direitos, $usuario)
             )) {
                 $erro = ($direitos & Visibilidade::TODAS) !== 0
                     ? __('Você não pode pôr este usuário como consultor: ele precisa estar numa equipe de consultores.', 'propostas')
@@ -712,9 +705,15 @@ class Proposta extends CommonDBTM
      */
     public static function entidadeDeCriacao(): int
     {
+        return self::entidadePadrao() ?? (int) Session::getActiveEntity();
+    }
+
+    /** Entidade padrão das propostas (configuração), quando o usuário tem acesso a ela. */
+    private static function entidadePadrao(): ?int
+    {
         $padrao = (int) (\Config::getConfigurationValue('plugin:propostas', 'propostas_entities_id') ?? -1);
 
-        return $padrao >= 0 && Session::haveAccessToEntity($padrao) ? $padrao : (int) Session::getActiveEntity();
+        return $padrao >= 0 && Session::haveAccessToEntity($padrao) ? $padrao : null;
     }
 
     /**
@@ -734,7 +733,7 @@ class Proposta extends CommonDBTM
             Equipe::ativas(),
             Equipe::usuarioEmEquipe($usuario),
             ($direitos & Visibilidade::TODAS) !== 0 ? Equipe::membrosDasEquipes() : [],
-            ($direitos & Visibilidade::EQUIPE) !== 0 ? Equipe::membrosGeridos($usuario) : []
+            Equipe::geridosQueDecidem($direitos, $usuario)
         );
         if ($ids === null) {
             return null;
@@ -975,7 +974,7 @@ class Proposta extends CommonDBTM
             return false;
         }
 
-        self::copiarLinhas((int) $id, PropostaItem::getItensDaProposta($this->getID()), PropostaBloco::getBlocosDaProposta($this->getID()));
+        self::copiarLinhas((int) $id, PropostaItem::itensDe($this->getID()), PropostaBloco::getBlocosDaProposta($this->getID()));
 
         Session::addMessageAfterRedirect(htmlescape(sprintf(
             __('Proposta duplicada a partir da nº %s. Confira os dados e os itens antes de gerar o link.', 'propostas'),
@@ -1045,7 +1044,7 @@ class Proposta extends CommonDBTM
             $this->avisarStatusMudou();
             return false;
         }
-        if (PropostaItem::getItensDaProposta($this->getID()) === []) {
+        if (PropostaItem::itensDe($this->getID()) === []) {
             Session::addMessageAfterRedirect(htmlescape(__('Inclua ao menos um item antes de gerar o link.', 'propostas')), false, ERROR);
             return false;
         }
@@ -1413,12 +1412,20 @@ class Proposta extends CommonDBTM
             'solicitante'   => (string) $this->fields['solicitante'],
             'exibicao'      => (string) $this->fields['exibicao'],
         ];
-        $blocos = array_map(
+        return Calculo::hashValores($cabecalho, PropostaItem::itensDe($this->getID()), $this->blocosDoCliente(), $cargo, $aceite, $chave);
+    }
+
+    /**
+     * Blocos de texto como o cliente vê: a mesma lista vai para a página e para o código do aceite.
+     *
+     * @return list<array{titulo: string, conteudo: string, depois: bool}>
+     */
+    private function blocosDoCliente(): array
+    {
+        return array_map(
             static fn (array $b): array => ['titulo' => (string) $b['name'], 'conteudo' => (string) $b['conteudo'], 'depois' => !empty($b['depois_dos_valores'])],
             PropostaBloco::getBlocosDaProposta($this->getID())
         );
-
-        return Calculo::hashValores($cabecalho, PropostaItem::getItensDaProposta($this->getID()), $blocos, $cargo, $aceite, $chave);
     }
 
     /**
@@ -1747,8 +1754,8 @@ class Proposta extends CommonDBTM
         $cores = ['#2563eb', '#0ea5e9', '#8b5cf6', '#10b981', '#f59e0b', '#ef4444', '#14b8a6', '#6366f1'];
 
         $totais = $this->getTotais();
-        $grupos = [PropostaItem::TIPO_RECORRENTE => [], PropostaItem::TIPO_PONTUAL => []];
-        foreach (PropostaItem::getItensDaProposta($this->getID()) as $i => $item) {
+        $grupos = [Calculo::TIPO_RECORRENTE => [], Calculo::TIPO_PONTUAL => []];
+        foreach (PropostaItem::itensDe($this->getID()) as $i => $item) {
             $subtotal = Calculo::subtotal($item['quantidade'], $item['valor_unitario'], $item['desconto_pct']);
             $total_tipo = $totais[$item['tipo']] ?? 0.0;
             $grupos[$item['tipo']][] = [
@@ -1805,27 +1812,19 @@ class Proposta extends CommonDBTM
                 ),
                 'cnpj'          => Cnpj::formatar((string) $this->fields['empresa_cnpj']),
             ],
-            'blocos'        => array_map(
-                static fn (array $b): array => [
-                    'titulo'   => (string) $b['name'],
-                    'conteudo' => (string) $b['conteudo'],
-                    'depois'   => !empty($b['depois_dos_valores']),
-                ],
-                PropostaBloco::getBlocosDaProposta($this->getID())
-            ),
+            'blocos'        => $this->blocosDoCliente(),
             'versao'        => (int) $this->fields['versao'],
             'emissao'       => $emissao ? $emissao->format('d/m/Y') : '',
             'validade_dias' => (int) $this->fields['validade_dias'],
             'valida_ate'    => $this->calcularExpiracao()->format('d/m/Y'),
             'solicitante'   => (string) $this->fields['solicitante'],
             'consultor'     => $consultor,
-            'aviso_previo'  => (int) $this->fields['aviso_previo_dias'],
             'condicoes'     => (string) $this->fields['condicoes'],
             'exibicao'      => Calculo::exibicaoValida($this->fields['exibicao'] ?? null),
-            'recorrentes'   => $grupos[PropostaItem::TIPO_RECORRENTE],
-            'pontuais'      => $grupos[PropostaItem::TIPO_PONTUAL],
-            'total_mensal'  => Calculo::moeda($totais[PropostaItem::TIPO_RECORRENTE]),
-            'total_unico'   => Calculo::moeda($totais[PropostaItem::TIPO_PONTUAL]),
+            'recorrentes'   => $grupos[Calculo::TIPO_RECORRENTE],
+            'pontuais'      => $grupos[Calculo::TIPO_PONTUAL],
+            'total_mensal'  => Calculo::moeda($totais[Calculo::TIPO_RECORRENTE]),
+            'total_unico'   => Calculo::moeda($totais[Calculo::TIPO_PONTUAL]),
             'declaracao'    => $declaracao = $this->textoDaDeclaracao(),
             'declaracao_hash' => hash('sha256', $declaracao),
         ];
@@ -1855,7 +1854,7 @@ class Proposta extends CommonDBTM
      */
     public function getTotais(): array
     {
-        return Calculo::totais(PropostaItem::getItensDaProposta($this->getID()));
+        return Calculo::totais(PropostaItem::itensDe($this->getID()));
     }
 
     /**

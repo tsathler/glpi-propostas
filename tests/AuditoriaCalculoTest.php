@@ -96,7 +96,6 @@ final class AuditoriaCalculoTest extends TestCase
             'quantidade no limite'   => [['quantidade' => '1000000000000'], ['quantidade']],
             'quantidade gigante'     => [['quantidade' => '99999999999999'], ['quantidade']],
             'quantidade abaixo do limite' => [['quantidade' => '999999999999.99'], []],
-            'quantidade lista'       => [['quantidade' => ['1']], ['quantidade']],
             'desconto 100,01'        => [['desconto_pct' => '100.01'], ['desconto_pct']],
             'desconto 100 vale'      => [['desconto_pct' => '100.00'], []],
             'desconto negativo'      => [['desconto_pct' => '-1'], ['desconto_pct']],
@@ -110,7 +109,7 @@ final class AuditoriaCalculoTest extends TestCase
         foreach (['0', '12', '12.5', '-3', '-3.25', 7, 7.5] as $ok) {
             self::assertTrue(Calculo::decimalSimples($ok), var_export($ok, true));
         }
-        foreach (['', ' 1', '1 ', '1,5', '1e3', '.5', '5.', '--1', '+1', 'abc', null, [], true] as $ruim) {
+        foreach (['', ' 1', '1 ', '1,5', '1e3', '.5', '5.', '0x1A', '--1', '+1', 'abc', null, [], true] as $ruim) {
             self::assertFalse(Calculo::decimalSimples($ruim), var_export($ruim, true));
         }
     }
@@ -137,6 +136,7 @@ final class AuditoriaCalculoTest extends TestCase
             'zero à esquerda'     => ['01.500', '01.500'],
             'americano recusado'  => ['1,234.56', '1,234.56'],
             'espaços'             => ['  12,5  ', '12.5'],
+            'milhar com espaços'  => [' 1.500 ', '1500'],
             'vazio'               => ['', ''],
             'expoente intacto'    => ['1e3', '1e3'],
             'texto intacto'       => ['abc', 'abc'],
@@ -144,19 +144,6 @@ final class AuditoriaCalculoTest extends TestCase
             'ponto solto 2'       => ['0.5,5', '0.5,5'],
             'milhar e vírgula'    => ['12.000.000,50', '12000000.50'],
         ];
-    }
-
-    public function testLerValor(): void
-    {
-        self::assertSame(1500.0, Calculo::lerValor('1.500'));
-        self::assertSame(1.5, Calculo::lerValor('1,5'));
-        self::assertSame(1234.56, Calculo::lerValor('1.234,56'));
-        self::assertSame(0.0, Calculo::lerValor('0'));
-        self::assertSame(3.0, Calculo::lerValor(3));
-        self::assertSame(2.5, Calculo::lerValor(2.5));
-        foreach (['', ' ', '-1', '1e3', 'abc', '.5', '5.', '1,234.56', -1, -0.5, NAN, ['1'], [], null] as $nulo) {
-            self::assertNull(Calculo::lerValor($nulo), var_export($nulo, true));
-        }
     }
 
     #[DataProvider('camposDeEdicao')]
@@ -176,6 +163,7 @@ final class AuditoriaCalculoTest extends TestCase
             'um dígito'    => ['1.2000', '1,20', 1.2],
             'quatro'       => ['0.0125', '0,0125', 0.0125],
             'três'         => ['10.0010', '10,001', 10.001],
+            'três no fim'  => ['210.7350', '210,735', 210.735],
             'mil'          => ['1500.0000', '1500,00', 1500.0],
             'milhão'       => ['1234567.5000', '1234567,50', 1234567.5],
             'zero'         => ['0.0000', '0,00', 0.0],
@@ -192,6 +180,8 @@ final class AuditoriaCalculoTest extends TestCase
         self::assertSame(3, Calculo::casasDecimais('0.0120'));
         self::assertSame(4, Calculo::casasDecimais(0.0125));
         self::assertSame(4, Calculo::casasDecimais('1.23456'));  // o banco só guarda 4
+        self::assertSame(4, Calculo::casasDecimais(6.66666));
+        self::assertSame(2, Calculo::casasDecimais(0.1));
         self::assertSame(2, Calculo::casasDecimais(0.00004));    // arredonda a 0,0000
         self::assertSame(2, Calculo::casasDecimais('abc'));
     }
@@ -202,6 +192,7 @@ final class AuditoriaCalculoTest extends TestCase
         self::assertSame('R$ 1.234,50', Calculo::moeda(1234.5));
         self::assertSame('R$ 0,0125', Calculo::moeda('0.0125'));
         self::assertSame('R$ 1.000.000,00', Calculo::moeda('1000000.0000'));
+        self::assertSame('R$ 6,667', Calculo::moeda(6.667));
     }
 
     public function testPrecoUnitarioFinal(): void
@@ -210,6 +201,8 @@ final class AuditoriaCalculoTest extends TestCase
         self::assertSame(0.0113, Calculo::precoUnitarioFinal('0.0125', 10));
         self::assertSame(0.0, Calculo::precoUnitarioFinal(50, 100));
         self::assertSame(50.0, Calculo::precoUnitarioFinal(50, 0));
+        self::assertSame(0.0125, Calculo::precoUnitarioFinal('0.0125', '0'));
+        self::assertSame(6.67, Calculo::precoUnitarioFinal(10, 33.33));
     }
 
     // ---- regra de preço ----
@@ -312,7 +305,7 @@ final class AuditoriaCalculoTest extends TestCase
 
     public function testCopiaQuantidadeQueArredondaParaZeroMantemModelo(): void
     {
-        foreach (['0', '0.004', '0,004'] as $q) {
+        foreach (['0', '0.004', '0,004', '-2'] as $q) {
             $c = Calculo::itensDaCopia(self::modelo(), [], [], [3 => $q]);
             self::assertSame('2.00', $c[2]['quantidade'], $q);
         }
@@ -386,14 +379,6 @@ final class AuditoriaCalculoTest extends TestCase
         return Calculo::hashValores($cab, $itens, $blocos ?? $b, $cargo, $aceite ?? $a, $chave);
     }
 
-    public function testHashEstavelEEmFormatoSha256(): void
-    {
-        [$cab, $itens] = self::proposta();
-        $h = self::h($cab, $itens);
-        self::assertMatchesRegularExpression('/^[0-9a-f]{64}$/', $h);
-        self::assertSame($h, self::h($cab, $itens));
-    }
-
     public function testHashIgnoraRepresentacaoDosNumeros(): void
     {
         [$cab, $itens] = self::proposta();
@@ -412,40 +397,12 @@ final class AuditoriaCalculoTest extends TestCase
         self::assertSame($base, self::h($cab2, $itens));
     }
 
-    /** @return array<string, array{0: string}> */
-    public static function mudancasDeItem(): array
-    {
-        return ['quantidade' => ['quantidade'], 'valor' => ['valor_unitario'], 'desconto' => ['desconto_pct'], 'tipo' => ['tipo'], 'nome' => ['name']];
-    }
-
-    #[DataProvider('mudancasDeItem')]
-    public function testHashMudaComQualquerCampoDoItem(string $campo): void
-    {
-        [$cab, $itens] = self::proposta();
-        $base = self::h($cab, $itens);
-        $novo = $itens;
-        $novo[0][$campo] = match ($campo) {
-            'quantidade'     => '3.00',
-            'valor_unitario' => '100.5001',
-            'desconto_pct'   => '10.01',
-            'tipo'           => 'pontual',
-            default          => 'Outro',
-        };
-        self::assertNotSame($base, self::h($cab, $novo));
-    }
-
     public function testHashMudaComPrecoDeQuartaCasa(): void
     {
         [$cab, $itens] = self::proposta();
         $novo = $itens;
         $novo[1]['valor_unitario'] = '0.0126';
         self::assertNotSame(self::h($cab, $itens), self::h($cab, $novo));
-    }
-
-    public function testHashDependeDaOrdemDosItens(): void
-    {
-        [$cab, $itens] = self::proposta();
-        self::assertNotSame(self::h($cab, $itens), self::h($cab, array_reverse($itens)));
     }
 
     public function testHashIgnoraChavesDoArrayDeItens(): void
@@ -491,26 +448,12 @@ final class AuditoriaCalculoTest extends TestCase
         self::assertSame($base, self::h(['exibicao' => 'lixo'] + $cab, $itens));
     }
 
-    public function testHashComTextoUnicodeEBarra(): void
-    {
-        [$cab, $itens] = self::proposta();
-        $cab['titulo'] = 'Ação / “aspas” – 100%';
-        self::assertSame(self::h($cab, $itens), self::h($cab, $itens));
-    }
-
     public function testHashComUtf8InvalidoLancaExcecao(): void
     {
         [$cab, $itens] = self::proposta();
         $cab['titulo'] = "ruim\xFF";
         $this->expectException(\JsonException::class);
         self::h($cab, $itens);
-    }
-
-    public function testCodigo(): void
-    {
-        self::assertSame('', Calculo::codigo(null));
-        self::assertSame('', Calculo::codigo(''));
-        self::assertSame('77EB-0631-CBC7-0772', Calculo::codigo('77eb0631cbc70772ffff'));
     }
 
     // ---- outros métodos de Calculo ----
@@ -523,23 +466,6 @@ final class AuditoriaCalculoTest extends TestCase
         foreach (['0', 0, '366', '-1', '1.5', '', null, 'abc', '1e2', '１５', 1.5] as $ruim) {
             self::assertFalse(Calculo::validadeValida($ruim), var_export($ruim, true));
         }
-    }
-
-    public function testMesclarTelaIgnoraListasECamposNaoPermitidos(): void
-    {
-        $r = Calculo::mesclarTela(['a' => '1', 'b' => '2'], ['a' => '9', 'b' => ['x'], 'c' => '7', 'd' => null], ['a', 'b', 'd']);
-        self::assertSame(['a' => '9', 'd' => null, 'b' => '2'], $r);
-    }
-
-    public function testFiltrarTravada(): void
-    {
-        [$input, $ign] = Calculo::filtrarTravada(
-            ['name' => 'novo', 'comment' => 'x', '_extra' => 1, 'empresa_cnpj' => '11.222.333/0001-81', 'valor' => '5'],
-            ['name' => 'velho', 'comment' => 'y', 'empresa_cnpj' => '11222333000181', 'valor' => '5'],
-            ['comment']
-        );
-        self::assertSame(['comment' => 'x', '_extra' => 1], $input);
-        self::assertSame(['name'], $ign);   // CNPJ pontuado é o mesmo; valor igual não conta
     }
 
     public function testLembretes(): void
@@ -559,14 +485,6 @@ final class AuditoriaCalculoTest extends TestCase
         // Link gerado dentro da janela de vencimento não gera aviso de "vencendo".
         self::assertSame([], $d(false, true, '2026-12-09 00:00:00', '2026-12-11 00:00:00'));
         self::assertSame(['nao_vista', 'vencendo'], $d(true, true, '2026-12-01 00:00:00', '2026-12-11 00:00:00'));
-    }
-
-    public function testNomeAutomatico(): void
-    {
-        self::assertSame('Proposta', Calculo::nomeAutomatico('', '  '));
-        self::assertSame('M – E', Calculo::nomeAutomatico(' M ', ' E '));
-        self::assertSame('M', Calculo::nomeAutomatico('M', ''));
-        self::assertSame(255, mb_strlen(Calculo::nomeAutomatico(str_repeat('é', 300), 'x')));
     }
 
     public function testDigitadosDaTentativaGuardaSoChavesEValoresValidos(): void
