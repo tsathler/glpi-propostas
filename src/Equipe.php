@@ -489,8 +489,7 @@ final class Equipe
             try {
                 self::sincronizarTudo();
             } catch (\Throwable $e) {
-                \Toolbox::logInFile('propostas', sprintf("Sincronização de observadores falhou: %s
-", $e->getMessage()));
+                \Toolbox::logInFile('propostas', sprintf("Sincronização de observadores falhou: %s\n", $e->getMessage()));
             }
         });
     }
