@@ -96,7 +96,13 @@ final class Regras
     /** Motivo marcado "Exige detalhe" (como o "Outro") sem detalhe depois da limpeza. */
     public static function faltaDetalheRecusa(bool $exige_detalhe, string $detalhe_normalizado): bool
     {
-        return $exige_detalhe && $detalhe_normalizado === '';
+        return $exige_detalhe && ($detalhe_normalizado === '' || self::someNoBanco($detalhe_normalizado));
+    }
+
+    /** O GLPI grava o texto exato "null" ou "NULL" como NULL (DBmysql::quoteValue): o que foi digitado sumiria. */
+    public static function someNoBanco(string $texto): bool
+    {
+        return $texto === 'null' || $texto === 'NULL';
     }
 
     /** Cancelada sem data de link nunca foi enviada: reabri-la é edição, não nova versão. O chamado não conta: pode ter sido vinculado à mão no rascunho. */
@@ -203,7 +209,8 @@ final class Regras
         if (!Cpf::validar($cpf)) {
             $erros[] = 'CPF inválido.';
         }
-        if (mb_strlen($cargo) < 2 || !preg_match('/\p{L}/u', $cargo)) {
+        // O cargo entra no código do aceite: gravado como NULL, o aceite deixaria de conferir.
+        if (mb_strlen($cargo) < 2 || !preg_match('/\p{L}/u', $cargo) || self::someNoBanco($cargo)) {
             $erros[] = 'Informe o seu cargo na empresa.';
         }
         if (!$declaracao) {
@@ -221,7 +228,7 @@ final class Regras
     public static function errosDaDuvida(string $nome, string $mensagem): array
     {
         $erros = [];
-        if (mb_strlen($nome) < 3) {
+        if (mb_strlen($nome) < 3 || self::someNoBanco($nome)) {
             $erros[] = 'Informe o seu nome.';
         }
         if (mb_strlen($mensagem) < 5) {

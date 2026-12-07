@@ -171,6 +171,20 @@ final class CalculoTest extends TestCase
         self::assertNotSame(self::hash(), self::hash($cabecalho, $itens, $blocos, $cargo, $aceite));
     }
 
+    /** O aceite e a aba Respostas tiram cargo e quem aceitou da mesma linha gravada, pela mesma função. */
+    public function testAceiteDaLinhaGravada(): void
+    {
+        $linha = [
+            'id' => 9, 'nome' => 'Maria Silva', 'cargo' => 'Diretora', 'declaracao' => 'Declaro que li e aceito.',
+            'momento_aceite' => '1764512400', 'cpf' => '52998224725', 'cpf_cifrado' => 'xyz', 'hash_valores' => 'abc',
+        ];
+
+        self::assertSame(['Diretora', self::aceite()], Calculo::aceiteDaLinha($linha));
+        self::assertSame(self::HASH_EXEMPLO, Calculo::hashValores(self::cabecalho(), self::itens(), self::blocos(), ...Calculo::aceiteDaLinha($linha), chave: 'k'));
+        // Coluna NULL no banco vira texto vazio, como no código gravado.
+        self::assertSame(['', ['nome' => 'Maria Silva', 'cpf' => '52998224725', 'momento' => 0, 'declaracao' => '']], Calculo::aceiteDaLinha(['cargo' => null, 'declaracao' => null, 'momento_aceite' => null] + $linha));
+    }
+
     public function testHashUsaAChaveSecreta(): void
     {
         self::assertMatchesRegularExpression('/^[0-9a-f]{64}$/', self::HASH_EXEMPLO);

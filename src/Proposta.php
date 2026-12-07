@@ -1388,9 +1388,9 @@ class Proposta extends CommonDBTM
      * Código do aceite (Calculo::hashValores) com o que está gravado na proposta: gravado no aceite e
      * recalculado na aba Respostas para provar que nada mudou depois.
      *
-     * @param array{nome: string, cpf: string, momento: int, declaracao: string} $aceite quem aceitou
+     * @param array<string, mixed> $linha a linha do aceite (Calculo::aceiteDaLinha), com o CPF em 'cpf'
      */
-    public function calcularHashValores(string $cargo, array $aceite): string
+    public function calcularHashValores(array $linha): string
     {
         $chave = (new \GLPIKey())->get();
         if ($chave === null || $chave === '') {
@@ -1412,6 +1412,8 @@ class Proposta extends CommonDBTM
             'solicitante'   => (string) $this->fields['solicitante'],
             'exibicao'      => (string) $this->fields['exibicao'],
         ];
+        [$cargo, $aceite] = Calculo::aceiteDaLinha($linha);
+
         return Calculo::hashValores($cabecalho, PropostaItem::itensDe($this->getID()), $this->blocosDoCliente(), $cargo, $aceite, $chave);
     }
 
@@ -1474,24 +1476,25 @@ class Proposta extends CommonDBTM
             // O momento entra no código e fica gravado como número (momento_aceite): a data em texto
             // mudaria com o fuso do MySQL e do PHP quando fosse lida de novo.
             $momento = time();
-            $hash = $this->calcularHashValores($cargo, [
-                'nome'       => $nome,
-                'cpf'        => $digitos,
-                'momento'    => $momento,
-                'declaracao' => $texto_declaracao,
-            ]);
-            $id = Resposta::registrar([
+            // O que entra no código é gravado tal como foi usado; a aba Respostas lê de volta pela mesma função.
+            $linha = [
+                'nome'           => $nome,
+                'cargo'          => $cargo,
+                'declaracao'     => $texto_declaracao,
+                'momento_aceite' => $momento,
+            ];
+            $hash = $this->calcularHashValores($linha + ['cpf' => $digitos]);
+            $id = Resposta::registrar($linha + [
                 'plugin_propostas_propostas_id' => $this->getID(),
                 'tipo'                          => Resposta::TIPO_ACEITE,
                 'versao'                        => (int) $this->fields['versao'],
-                'nome'                          => $nome,
                 'cpf_cifrado'                   => (new \GLPIKey())->encrypt($digitos),
                 'cpf_mascarado'                 => Cpf::mascarar($digitos),
-                'cargo'                         => $cargo,
-                'declaracao'                    => $texto_declaracao,
                 'hash_valores'                  => $hash,
                 'hash_formato'                  => Calculo::HASH_FORMATO_ATUAL,
-                'momento_aceite'                => $momento,
+                // O relatório filtra o período por date_creation e mostra o momento: os dois no mesmo segundo,
+                // senão um aceite na virada do mês ficaria fora dos dois meses.
+                'date_creation'                 => date('Y-m-d H:i:s', $momento),
                 'ip'                            => mb_substr($ip, 0, 45),
                 'user_agent'                    => mb_substr(mb_scrub($user_agent, 'UTF-8'), 0, 255),
                 'users_id_logado'               => (int) (Session::getLoginUserID() ?: 0),

@@ -42,4 +42,36 @@ final class EquipeTest extends TestCase
         $this->assertNull(Equipe::restringirAsEquipes([], ['users_id' => 10]));
         $this->assertNull(Equipe::restringirAsEquipes(self::EQUIPES, ['groups_id' => []]));
     }
+
+    /** Gestores 1 e 2 devem observar; o plugin pôs 2 e 3; no chamado estão 2, 3 e 9 (o 9 posto à mão). */
+    public function testDiferencaDeObservadoresNuncaTiraQuemFoiPostoAMao(): void
+    {
+        $this->assertSame(
+            ['remover' => [3], 'incluir' => [1]],
+            Equipe::diferencaObservadores([1, 2], [2, 3], [2, 3, 9])
+        );
+        // Gestor que já observava à mão não é incluído de novo nem passa a ser "do plugin".
+        $this->assertSame(['remover' => [], 'incluir' => []], Equipe::diferencaObservadores([9], [], [9]));
+        // Posto pelo plugin e tirado à mão do chamado, mas ainda gestor: volta.
+        $this->assertSame(['remover' => [], 'incluir' => [2]], Equipe::diferencaObservadores([2], [2], []));
+        // Sem equipes (grupo pai desligado): sai só o que o plugin pôs.
+        $this->assertSame(['remover' => [2, 3], 'incluir' => []], Equipe::diferencaObservadores([], [2, 3], [2, 3, 9]));
+    }
+
+    public function testSoMudancaDeGrupoPaiMexeNasEquipes(): void
+    {
+        $pai = 5;
+        // Equipe 7 renomeada ou com comentário novo: nada muda nos observadores.
+        $this->assertFalse(Equipe::grupoMexeNasEquipes($pai, 7, $pai, $pai, ['name']));
+        $this->assertFalse(Equipe::grupoMexeNasEquipes($pai, $pai, 0, 0, ['comment']));
+        // Grupo que entra ou sai do grupo pai.
+        $this->assertTrue(Equipe::grupoMexeNasEquipes($pai, 7, $pai, 3, ['groups_id']));
+        $this->assertTrue(Equipe::grupoMexeNasEquipes($pai, 7, 3, $pai, ['groups_id', 'name']));
+        // Inclusão ou exclusão (sem lista de campos alterados) de uma equipe ou do próprio grupo pai.
+        $this->assertTrue(Equipe::grupoMexeNasEquipes($pai, 7, $pai, $pai, []));
+        $this->assertTrue(Equipe::grupoMexeNasEquipes($pai, $pai, 0, 0, []));
+        // Grupo de fora das equipes, ou equipes desligadas.
+        $this->assertFalse(Equipe::grupoMexeNasEquipes($pai, 7, 3, 3, ['groups_id']));
+        $this->assertFalse(Equipe::grupoMexeNasEquipes(0, 7, 0, 0, []));
+    }
 }

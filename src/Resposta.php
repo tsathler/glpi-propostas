@@ -138,12 +138,7 @@ class Resposta extends CommonGLPI
                     try {
                         $confere = hash_equals(
                             (string) $row['hash_valores'],
-                            $item->calcularHashValores((string) ($row['cargo'] ?? ''), [
-                                'nome'       => (string) $row['nome'],
-                                'cpf'        => (string) ((new GLPIKey())->decrypt((string) $row['cpf_cifrado']) ?? ''),
-                                'momento'    => (int) ($row['momento_aceite'] ?? 0),
-                                'declaracao' => (string) ($row['declaracao'] ?? ''),
-                            ])
+                            $item->calcularHashValores(['cpf' => (string) ((new GLPIKey())->decrypt((string) $row['cpf_cifrado']) ?? '')] + $row)
                         );
                     } catch (\RuntimeException) {
                         // Sem a chave do GLPI não dá para conferir: fica "não confere" e a aba continua.

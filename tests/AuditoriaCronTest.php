@@ -240,8 +240,12 @@ final class AuditoriaCronTest extends TestCase
     public function testRespostaRegistrarSoGravaColunasQueOInstallCria(): void
     {
         $tem = self::colunasDoInstall()['glpi_plugin_propostas_respostas'];
-        preg_match_all('/Resposta::registrar\(\[(.*?)\]\);/s', self::ler('src/Proposta.php'), $blocos);
+        $codigo = self::ler('src/Proposta.php');
+        preg_match_all('/Resposta::registrar\((?:\$linha \+ )?\[(.*?)\]\);/s', $codigo, $blocos);
         self::assertCount(2, $blocos[1]);
+        // O aceite junta as colunas que entram no código ($linha) às demais.
+        self::assertSame(1, preg_match('/\$linha = \[(.*?)\];/s', $codigo, $linha));
+        $blocos[1][] = $linha[1];
         foreach ($blocos[1] as $bloco) {
             preg_match_all('/^\s*\'(\w+)\'\s*=>/m', $bloco, $m);
             foreach ($m[1] as $campo) {

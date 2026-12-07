@@ -85,6 +85,23 @@ final class AuditoriaPublicoTest extends TestCase
         self::assertContains('Informe o seu cargo na empresa.', Regras::errosDoAceite('Maria Silva', '529.982.247-25', $cargo, true));
     }
 
+    /**
+     * O GLPI grava o texto exato "null"/"NULL" como NULL (DBmysql::quoteValue): o cargo entraria no código como
+     * "null" e voltaria vazio, e um aceite verdadeiro mostraria "Não confere"; o nome da dúvida e o detalhe sumiriam.
+     */
+    public function testTextoNullQueOBancoApagaERecusado(): void
+    {
+        foreach (['null', 'NULL'] as $nulo) {
+            self::assertContains('Informe o seu cargo na empresa.', Regras::errosDoAceite('Maria Silva', '529.982.247-25', $nulo, true), $nulo);
+            self::assertSame(['Informe o seu nome.'], Regras::errosDaDuvida($nulo, 'Qual o prazo?'), $nulo);
+            self::assertTrue(Regras::faltaDetalheRecusa(true, $nulo), $nulo);
+        }
+        // Só o texto exato some no banco: "Null", "nulo" e "null x" são gravados como foram digitados.
+        self::assertSame([], Regras::errosDoAceite('Maria Silva', '529.982.247-25', 'Null', true));
+        self::assertSame([], Regras::errosDaDuvida('Null Silva', 'Qual o prazo?'));
+        self::assertFalse(Regras::faltaDetalheRecusa(true, 'nulo'));
+    }
+
     public function testAceiteSemDeclaracaoERecusado(): void
     {
         self::assertSame(['Marque a declaração para confirmar o aceite.'], Regras::errosDoAceite('Maria Silva', '52998224725', 'Diretora', false));

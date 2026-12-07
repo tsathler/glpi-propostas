@@ -34,6 +34,7 @@ Versão maior: os aceites gravados antes desta versão deixam de ser conferidos 
 - A recusa pode ser registrada também com a proposta expirada (antes dependia de a expiração diária já ter rodado).
 - Configuração: com um campo inválido, a tela volta com o que foi digitado (as imagens têm de ser escolhidas de novo). O navegador avisa quando as imagens de um envio passam do limite do servidor (`post_max_size`), que antes descartava o envio sem mensagem.
 - Logotipo que a extensão GD não consegue abrir é recusado, como já acontecia com os elementos decorativos (antes era gravado sem corte nem redução).
+- Equipes: renomear um grupo ou mudar o comentário não refaz mais os observadores dos chamados; várias mudanças de grupo na mesma operação (ação em massa, sincronização com o AD) refazem uma vez só, no fim.
 
 ### Fixed
 
@@ -56,6 +57,8 @@ Versão maior: os aceites gravados antes desta versão deixam de ser conferidos 
 - Página pública: o cliente que aceitava numa aba e confirmava de novo noutra via "Proposta aceita" junto com um erro vermelho. Agora vê só a proposta aceita.
 - Textos da recusa e do chamado (formulário, configuração, README e texto padrão do acompanhamento da recusa): o chamado é "encerrado" (fechado ou só solucionado, conforme a configuração), a recusa vale também para a proposta expirada e um chamado já fechado não recebe o motivo; no reenvio, o chamado solucionado também leva a um chamado novo.
 
+- Página pública: cargo, nome de quem pergunta ou detalhe da recusa digitados exatamente "null" ou "NULL" eram gravados vazios pelo GLPI, e o aceite com esse cargo aparecia "Não confere". Agora o texto é recusado como os outros valores inválidos.
+- Relatório: um aceite feito no último segundo antes da virada do mês podia ficar fora do período; a data de registro passa a ser o momento do aceite.
 ### Removed
 
 - **Formatos antigos do código de verificação (1 a 4) e o selo dos formatos 1 e 2:** a aba Respostas confere só o formato atual (5). Aceites gravados antes da 2.0.0 aparecem com um aviso amarelo ("formato antigo, não é possível conferir"), não como adulterados. A coluna `selo` das respostas é apagada na atualização.

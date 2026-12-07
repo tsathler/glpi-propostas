@@ -544,6 +544,24 @@ final class Calculo
     }
 
     /**
+     * Cargo e quem aceitou, como entram no código, a partir da linha gravada do aceite (o CPF já decifrado em
+     * 'cpf'). O aceite e a aba Respostas usam esta mesma função: uma cópia mudada num lado só faria todo aceite
+     * novo deixar de conferir.
+     *
+     * @param array<string, mixed> $linha
+     * @return array{0: string, 1: array{nome: string, cpf: string, momento: int, declaracao: string}}
+     */
+    public static function aceiteDaLinha(array $linha): array
+    {
+        return [(string) ($linha['cargo'] ?? ''), [
+            'nome'       => (string) $linha['nome'],
+            'cpf'        => (string) $linha['cpf'],
+            'momento'    => (int) ($linha['momento_aceite'] ?? 0),
+            'declaracao' => (string) ($linha['declaracao'] ?? ''),
+        ]];
+    }
+
+    /**
      * Código de verificação exibido: os 16 primeiros caracteres do hash, em grupos de 4 (ex.: 77EB-0631-CBC7-0772).
      */
     public static function codigo(?string $hash): string
