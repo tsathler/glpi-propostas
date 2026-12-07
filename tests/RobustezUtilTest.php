@@ -1,7 +1,7 @@
 <?php
 
 /**
- * Casos de borda de Cnpj, Cpf, Eficiencia e Cabecalho (auditoria de dezembro/2026).
+ * Casos de borda de Cnpj, Cpf, Eficiencia e Cabecalho.
  *
  * @license GPL-3.0-or-later https://www.gnu.org/licenses/gpl-3.0.html
  */
@@ -15,7 +15,7 @@ use GlpiPlugin\Propostas\Eficiencia as E;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
-final class AuditoriaUtilTest extends TestCase
+final class RobustezUtilTest extends TestCase
 {
     // ---- CPF ----
 

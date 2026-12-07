@@ -208,7 +208,7 @@ Versão maior: os aceites gravados antes desta versão deixam de ser conferidos 
 - **Ações em massa:** a validade vai de 1 a 365 dias (antes, 0 a 100); a emissão, que não muda por ali, saiu da lista.
 - **Desinstalação:** tira dos chamados abertos os gestores que o plugin tinha posto como observadores, pelo GLPI (fica no histórico do chamado) e sem mandar e-mail; chamados fechados não mudam. A sincronização das equipes também deixou de mandar e-mail ao remover um observador. A pasta de arquivos do plugin só é removida se estiver vazia (o log fica como registro).
 - **Ajuda da configuração:** explica que cancelar fecha o chamado só quando a proposta já tinha sido enviada.
-- **Itens menores da auditoria:** números só no formato decimal; URL pública sem aspas nem `<>`; permissão conferida antes do aceite na exclusão; consultor e chamado conferidos de novo ao mudar a entidade do rascunho; regra de preço não pode ser enviada pela API ao incluir item; tentativas de envio antigas apagadas na ação automática `limpar`; aviso falso de "proposta travada" com CNPJ pontuado; nome do item e do bloco no histórico do modelo, e nas alterações de item o campo com o antes e depois ("Mensalidade — Preço: livre → minimo"); colunas só de histórico fora das listas; "Última modificação" só com o autor para quem tem o direito Histórico; nome da cópia cortado em 255 caracteres; URL pública sem `?` e `#`; marcas de instalação das notificações gravadas só depois de criá-las; ação `lembrar` com a trava da proposta; logotipo limitado a 4 milhões de pixels.
+- **Correções menores:** números só no formato decimal; URL pública sem aspas nem `<>`; permissão conferida antes do aceite na exclusão; consultor e chamado conferidos de novo ao mudar a entidade do rascunho; regra de preço não pode ser enviada pela API ao incluir item; tentativas de envio antigas apagadas na ação automática `limpar`; aviso falso de "proposta travada" com CNPJ pontuado; nome do item e do bloco no histórico do modelo, e nas alterações de item o campo com o antes e depois ("Mensalidade — Preço: livre → minimo"); colunas só de histórico fora das listas; "Última modificação" só com o autor para quem tem o direito Histórico; nome da cópia cortado em 255 caracteres; URL pública sem `?` e `#`; marcas de instalação das notificações gravadas só depois de criá-las; ação `lembrar` com a trava da proposta; logotipo limitado a 4 milhões de pixels.
 
 ### Removed
 
@@ -354,7 +354,7 @@ Versão maior: os aceites gravados antes desta versão deixam de ser conferidos 
 
 ### Fixed
 
-Pontos menores da auditoria de 25/11/2026:
+Correções menores:
 
 - **Cancelar a proposta** soluciona e fecha o chamado, como o aceite e a expiração. **Reabrir** registra um acompanhamento no chamado.
 - **Chamado vinculado apagado ou na lixeira** conta como fechado: o próximo link abre um chamado novo (antes os acompanhamentos se perdiam).
@@ -374,7 +374,7 @@ Pontos menores da auditoria de 25/11/2026:
 
 ### Fixed
 
-Correções da auditoria de 25/11/2026:
+Correções:
 
 - **Itens e blocos das propostas na busca e na API REST** seguem a visibilidade da proposta (nível de leitura e entidades ativas). Antes, quem lia só as próprias propostas listava itens, preços e textos de todas pela API.
 - **Chamado vinculado à mão** precisa ser um chamado que a pessoa pode editar e que não esteja em outra proposta (o aceite e a expiração solucionam e fecham o chamado). Antes bastava ver o chamado.

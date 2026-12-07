@@ -1,7 +1,7 @@
 <?php
 
 /**
- * Auditoria de autorização: consistência entre as regras de Visibilidade (ver, filtrar a busca,
+ * Casos de borda de autorização: consistência entre as regras de Visibilidade (ver, filtrar a busca,
  * atribuir, listar consultores) e guardas de código nos front/ajax (sem GLPI).
  *
  * @license GPL-3.0-or-later https://www.gnu.org/licenses/gpl-3.0.html
@@ -15,7 +15,7 @@ use GlpiPlugin\Propostas\Visibilidade as V;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
-final class AuditoriaVisibilidadeTest extends TestCase
+final class RobustezVisibilidadeTest extends TestCase
 {
     private const USUARIO = 20;
     private const UNIVERSO = [10, 11, 20, 30, 40];

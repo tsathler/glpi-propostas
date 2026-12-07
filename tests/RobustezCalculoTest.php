@@ -10,8 +10,8 @@ use GlpiPlugin\Propostas\Calculo;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
-/** Auditoria: arredondamento, limites, regra de preço, cópia do modelo e estabilidade dos hashes. */
-final class AuditoriaCalculoTest extends TestCase
+/** Casos de borda: arredondamento, limites, regra de preço, cópia do modelo e estabilidade dos hashes. */
+final class RobustezCalculoTest extends TestCase
 {
     // ---- subtotal e totais ----
 

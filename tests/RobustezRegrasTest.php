@@ -12,10 +12,10 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Auditoria do ciclo de vida: transições proibidas, campos que um POST direto tenta mudar numa
+ * Casos de borda do ciclo de vida: transições proibidas, campos que um POST direto tenta mudar numa
  * proposta travada (mass assignment) e a normalização do que o cliente digita no aceite.
  */
-final class AuditoriaRegrasTest extends TestCase
+final class RobustezRegrasTest extends TestCase
 {
     private const TODOS = ['rascunho', 'enviada', 'visualizada', 'duvida', 'aceita', 'expirada', 'cancelada', 'recusada'];
 
