@@ -43,20 +43,20 @@ class Bloco extends CommonDBTM
 
     public function prepareInputForAdd($input)
     {
-        return $this->temTitulo($input, true) ? parent::prepareInputForAdd($input) : false;
+        return self::temTitulo($input, true) ? parent::prepareInputForAdd($input) : false;
     }
 
     public function prepareInputForUpdate($input)
     {
-        return $this->temTitulo($input, false) ? parent::prepareInputForUpdate($input) : false;
+        return self::temTitulo($input, false) ? parent::prepareInputForUpdate($input) : false;
     }
 
     /**
-     * A cópia para a proposta exige título: sem ele, o bloco sumiria das propostas novas.
+     * Bloco do catálogo ou da proposta exige título: sem ele, o bloco sumiria das propostas novas.
      *
      * @param array<string, mixed> $input
      */
-    private function temTitulo(array $input, bool $is_add): bool
+    public static function temTitulo(array $input, bool $is_add): bool
     {
         if (($is_add || array_key_exists('name', $input)) && trim((string) ($input['name'] ?? '')) === '') {
             Session::addMessageAfterRedirect(htmlescape(__('Informe o título do bloco.', 'propostas')), false, ERROR);
