@@ -556,7 +556,7 @@
                {% if pode_recusar %}
                   {# Sem "required": o campo escondido barraria o Salvar do formulário. O servidor confere o motivo. #}
                   <div class="collapse mt-3" id="propostas-recusa">
-                     <p class="text-muted small mb-2">{{ __('O cliente disse não por fora (telefone, e-mail): a proposta passa a Recusada, o link deixa de aceitar respostas e o chamado é fechado.', 'propostas') }}</p>
+                     <p class="text-muted small mb-2">{{ __('O cliente disse não por fora (telefone, e-mail): a proposta passa a Recusada e o link deixa de aceitar respostas. O motivo fica na proposta e vai para o chamado, que é encerrado; um chamado já fechado (por exemplo, pela expiração) não recebe o motivo.', 'propostas') }}</p>
                      <div class="row g-2 align-items-end">
                         <div class="col-md-4">
                            <label class="form-label" for="propostas-recusa-motivo">{{ __('Motivo da recusa', 'propostas') }}</label>
@@ -575,7 +575,7 @@
                         </div>
                         <div class="col-md-2">
                            <button type="submit" name="recusar" value="1" class="btn btn-danger w-100"
-                                   onclick="var m = document.getElementById('propostas-recusa-motivo'); if (!m.value) { alert('{{ __('Escolha o motivo da recusa.', 'propostas')|e('js') }}'); return false; } if (m.selectedOptions[0].dataset.exigeDetalhe === '1' &amp;&amp; !document.getElementById('propostas-recusa-detalhe').value.trim()) { alert('{{ __('Este motivo exige o detalhe.', 'propostas')|e('js') }}'); return false; } return confirm('{{ __('Registrar a recusa? O link deixa de aceitar respostas e o chamado é fechado.', 'propostas')|e('js') }}');">
+                                   onclick="var m = document.getElementById('propostas-recusa-motivo'); if (!m.value) { alert('{{ __('Escolha o motivo da recusa.', 'propostas')|e('js') }}'); return false; } if (m.selectedOptions[0].dataset.exigeDetalhe === '1' &amp;&amp; !document.getElementById('propostas-recusa-detalhe').value.trim()) { alert('{{ __('Este motivo exige o detalhe.', 'propostas')|e('js') }}'); return false; } return confirm('{{ __('Registrar a recusa? O link deixa de aceitar respostas e o chamado é encerrado.', 'propostas')|e('js') }}');">
                               {{ __('Registrar', 'propostas') }}
                            </button>
                         </div>

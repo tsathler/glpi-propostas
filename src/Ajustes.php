@@ -89,7 +89,7 @@ final class Ajustes
         'acomp_envio'       => "Proposta nº {numero} (versão {versao}) enviada ao cliente.\nLink válido até {validade}.",
         'acomp_aceite'      => "Proposta nº {numero} (versão {versao}) aceita pelo cliente.\nEmpresa: {empresa} (CNPJ {cnpj})\nCódigo de verificação: {codigo}",
         'acomp_duvida'      => "Dúvida do cliente sobre a proposta nº {numero} (versão {versao}).\nDe: {cliente}\n{mensagem}",
-        'acomp_recusa'      => "Proposta nº {numero} (versão {versao}) recusada pelo cliente.\nMotivo: {motivo}\nDetalhe: {detalhe}\nO link deixou de aceitar respostas.",
+        'acomp_recusa'      => "Proposta nº {numero} (versão {versao}) recusada pelo cliente.\nMotivo: {motivo}\nDetalhe: {detalhe}\nO link não aceita mais respostas.",
         'acomp_expirada'    => 'Proposta nº {numero} (versão {versao}) expirou sem resposta do cliente.',
         'acomp_cancelada'   => 'Proposta nº {numero} (versão {versao}) cancelada.',
         'acomp_reaberta'    => 'Proposta nº {numero} reaberta para edição como versão {versao}. O link anterior deixou de funcionar.',

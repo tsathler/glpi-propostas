@@ -54,6 +54,7 @@ Versão maior: os aceites gravados antes desta versão deixam de ser conferidos 
 - Configuração: com equipes ligadas e o grupo pai sem grupos filhos, aparece o aviso de que só quem tem "Ler todas" consegue criar propostas.
 - Item com o campo Desconto apagado era recusado ("O desconto deve ficar entre 0 e 100%") e, na inclusão, o que foi digitado se perdia. Agora desconto em branco vale 0.
 - Página pública: o cliente que aceitava numa aba e confirmava de novo noutra via "Proposta aceita" junto com um erro vermelho. Agora vê só a proposta aceita.
+- Textos da recusa e do chamado (formulário, configuração, README e texto padrão do acompanhamento da recusa): o chamado é "encerrado" (fechado ou só solucionado, conforme a configuração), a recusa vale também para a proposta expirada e um chamado já fechado não recebe o motivo; no reenvio, o chamado solucionado também leva a um chamado novo.
 
 ### Removed
 

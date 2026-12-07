@@ -125,7 +125,7 @@
       <hr>
       <h4>{{ __('Chamado automático', 'propostas') }}</h4>
       <p class="text-muted small">
-         {{ __('Ao gerar o link de uma proposta sem chamado vinculado, o plugin abre um chamado na entidade da proposta, com as opções abaixo. Envio, aceite, dúvida, recusa, cancelamento e expiração viram acompanhamentos privados nele (textos em "Textos"). No aceite, na recusa e na expiração, o plugin encerra o chamado; no cancelamento, só se a proposta já tinha sido enviada (cancelar um rascunho deixa o chamado aberto). Se a proposta for reaberta e reenviada com o chamado já fechado, o plugin abre outro. Urgência, SLA e outros campos também podem vir das regras de negócio para chamados do GLPI.', 'propostas') }}
+         {{ __('Ao gerar o link de uma proposta sem chamado vinculado, o plugin abre um chamado na entidade da proposta, com as opções abaixo. Envio, aceite, dúvida, recusa, cancelamento e expiração viram acompanhamentos privados nele (textos em "Textos"). No aceite, na recusa e na expiração, o plugin encerra o chamado; no cancelamento, só se a proposta já tinha sido enviada (cancelar um rascunho deixa o chamado aberto). Se a proposta for reaberta e reenviada com o chamado já solucionado ou fechado, o plugin abre outro. Urgência, SLA e outros campos também podem vir das regras de negócio para chamados do GLPI.', 'propostas') }}
       </p>
       <div class="row">
          {{ fields.dropdownField('ITILCategory', 'chamado_itilcategories_id', chamado_itilcategories_id, __('Categoria do chamado', 'propostas'), {
