@@ -950,6 +950,10 @@ class Proposta extends CommonDBTM
      */
     public function duplicar(array $tela = []): int|false
     {
+        if (Regras::empresaApagadaNaTela($this->fields, $tela)) {
+            Session::addMessageAfterRedirect(htmlescape(__('Informe o CNPJ e a razão social da empresa antes de duplicar.', 'propostas')), false, ERROR);
+            return false;
+        }
         $nova = new self();
         $nova->copia_de_proposta = true;
         $entidade = $this->entidadeDeTrabalho();
@@ -1770,8 +1774,8 @@ class Proposta extends CommonDBTM
                 'subtotal'    => Calculo::moeda($subtotal),
                 // Exibição por unidade: com quantidade diferente de 1, o cartão mostra a conta.
                 'quantidade_um' => abs((float) $item['quantidade'] - 1.0) < 0.00001,
-                // Exibição por unidade: o preço de uma unidade já com o desconto (de/por).
-                'final'       => Calculo::moeda(Calculo::precoUnitarioFinal($item['valor_unitario'], $item['desconto_pct'])),
+                // Exibição por unidade: o preço de uma unidade já com o desconto (de/por), que fecha com o subtotal.
+                'final'       => Calculo::moeda(Calculo::precoUnitarioExibido($item['quantidade'], $item['valor_unitario'], $item['desconto_pct'])),
                 'percentual'  => $total_tipo > 0 ? round($subtotal / $total_tipo * 100, 2) : 0,
                 'cor'         => $cores[$i % count($cores)],
             ];

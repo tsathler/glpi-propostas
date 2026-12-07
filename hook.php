@@ -22,6 +22,40 @@ function plugin_propostas_install(): bool
         return false;
     }
 
+    // 1.18.0: motivos da recusa numa lista editável (Configurar > Listas suspensas). A instalação traz a lista
+    // abaixo (nome => exige detalhe). Criada antes da tabela das propostas: a trava acima usa as duas, e uma
+    // instalação que parasse entre elas não poderia ser refeita.
+    $motivos_iniciais = [
+        'Preço / taxa acima do esperado' => false,
+        'Fechou com outro agente de integração' => false,
+        'Vai contratar direto, sem agente' => false,
+        'Já cumpre a cota de aprendizagem / não precisa agora' => false,
+        'Sem vaga ou sem orçamento no momento' => false,
+        'Condições do contrato' => false,
+        'Outro' => true,
+    ];
+    $table = 'glpi_plugin_propostas_motivorecusas';
+    if (!$DB->tableExists($table)) {
+        $DB->doQuery("CREATE TABLE `{$table}` (
+            `id`            INT {$sign} NOT NULL AUTO_INCREMENT,
+            `name`          VARCHAR(255) DEFAULT NULL,
+            `comment`       TEXT,
+            `is_active`     TINYINT NOT NULL DEFAULT 1,
+            `exige_detalhe` TINYINT NOT NULL DEFAULT 0,
+            `date_mod`      TIMESTAMP NULL DEFAULT NULL,
+            `date_creation` TIMESTAMP NULL DEFAULT NULL,
+            PRIMARY KEY (`id`),
+            KEY `name` (`name`),
+            KEY `is_active` (`is_active`)
+        ) ENGINE=InnoDB DEFAULT CHARSET={$charset} COLLATE={$collation} ROW_FORMAT=DYNAMIC");
+        $agora = date('Y-m-d H:i:s');
+        foreach ($motivos_iniciais as $nome => $exige_detalhe) {
+            $DB->insert($table, [
+                'name' => $nome, 'is_active' => 1, 'exige_detalhe' => (int) $exige_detalhe, 'date_mod' => $agora, 'date_creation' => $agora,
+            ]);
+        }
+    }
+
     // Proposta (cabeçalho). Os campos do token já existem para a etapa 2 (link público).
     $table = 'glpi_plugin_propostas_propostas';
     if (!$DB->tableExists($table)) {
@@ -352,38 +386,6 @@ function plugin_propostas_install(): bool
     $migration->addField($table, 'recusa_em', 'timestamp', ['after' => 'users_id_recusa']);
     $migration->migrationOneTable($table);
 
-    // 1.18.0: motivos da recusa numa lista editável (Configurar > Listas suspensas). A instalação traz a lista
-    // abaixo (nome => exige detalhe).
-    $motivos_iniciais = [
-        'Preço / taxa acima do esperado' => false,
-        'Fechou com outro agente de integração' => false,
-        'Vai contratar direto, sem agente' => false,
-        'Já cumpre a cota de aprendizagem / não precisa agora' => false,
-        'Sem vaga ou sem orçamento no momento' => false,
-        'Condições do contrato' => false,
-        'Outro' => true,
-    ];
-    $table = 'glpi_plugin_propostas_motivorecusas';
-    if (!$DB->tableExists($table)) {
-        $DB->doQuery("CREATE TABLE `{$table}` (
-            `id`            INT {$sign} NOT NULL AUTO_INCREMENT,
-            `name`          VARCHAR(255) DEFAULT NULL,
-            `comment`       TEXT,
-            `is_active`     TINYINT NOT NULL DEFAULT 1,
-            `exige_detalhe` TINYINT NOT NULL DEFAULT 0,
-            `date_mod`      TIMESTAMP NULL DEFAULT NULL,
-            `date_creation` TIMESTAMP NULL DEFAULT NULL,
-            PRIMARY KEY (`id`),
-            KEY `name` (`name`),
-            KEY `is_active` (`is_active`)
-        ) ENGINE=InnoDB DEFAULT CHARSET={$charset} COLLATE={$collation} ROW_FORMAT=DYNAMIC");
-        $agora = date('Y-m-d H:i:s');
-        foreach ($motivos_iniciais as $nome => $exige_detalhe) {
-            $DB->insert($table, [
-                'name' => $nome, 'is_active' => 1, 'exige_detalhe' => (int) $exige_detalhe, 'date_mod' => $agora, 'date_creation' => $agora,
-            ]);
-        }
-    }
     $table = 'glpi_plugin_propostas_propostas';
     $migration->addField($table, 'plugin_propostas_motivorecusas_id', 'fkey', ['after' => 'lembrete_vencendo']);
     $migration->addKey($table, 'plugin_propostas_motivorecusas_id');

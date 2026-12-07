@@ -99,6 +99,27 @@ final class Regras
         return $exige_detalhe && ($detalhe_normalizado === '' || self::someNoBanco($detalhe_normalizado));
     }
 
+    /**
+     * Duplicar com o CNPJ ou a razão social apagados na tela (estavam gravados e vieram vazios): a cópia não pode
+     * sair sem eles. Proposta antiga sem esses dados continua podendo ser duplicada.
+     *
+     * @param array<string, mixed> $salvos
+     * @param array<string, mixed> $tela
+     */
+    public static function empresaApagadaNaTela(array $salvos, array $tela): bool
+    {
+        foreach (['empresa_cnpj', 'empresa_razao_social'] as $campo) {
+            if (
+                array_key_exists($campo, $tela) && is_scalar($tela[$campo]) && trim((string) $tela[$campo]) === ''
+                && trim((string) ($salvos[$campo] ?? '')) !== ''
+            ) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /** O GLPI grava o texto exato "null" ou "NULL" como NULL (DBmysql::quoteValue): o que foi digitado sumiria. */
     public static function someNoBanco(string $texto): bool
     {

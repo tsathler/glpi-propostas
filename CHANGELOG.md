@@ -35,6 +35,7 @@ Versão maior: os aceites gravados antes desta versão deixam de ser conferidos 
 - Configuração: com um campo inválido, a tela volta com o que foi digitado (as imagens têm de ser escolhidas de novo). O navegador avisa quando as imagens de um envio passam do limite do servidor (`post_max_size`), que antes descartava o envio sem mensagem.
 - Logotipo que a extensão GD não consegue abrir é recusado, como já acontecia com os elementos decorativos (antes era gravado sem corte nem redução).
 - Equipes: renomear um grupo ou mudar o comentário não refaz mais os observadores dos chamados; várias mudanças de grupo na mesma operação (ação em massa, sincronização com o AD) refazem uma vez só, no fim.
+- Quadro "Valores desta proposta" e cópia do modelo: desconto acima de 100% é inválido e fica o do modelo, como na edição do item (antes virava 100%).
 
 ### Fixed
 
@@ -59,6 +60,10 @@ Versão maior: os aceites gravados antes desta versão deixam de ser conferidos 
 
 - Página pública: cargo, nome de quem pergunta ou detalhe da recusa digitados exatamente "null" ou "NULL" eram gravados vazios pelo GLPI, e o aceite com esse cargo aparecia "Não confere". Agora o texto é recusado como os outros valores inválidos.
 - Relatório: um aceite feito no último segundo antes da virada do mês podia ficar fora do período; a data de registro passa a ser o momento do aceite.
+- Exibição por unidade: o preço "por R$ X" não fechava com o total da linha (R$ 10,00 com 33,33% em 3 unidades mostrava R$ 6,67 e total R$ 20,00). Quando o preço nas casas originais não fecha, ele aparece com até 4 casas (R$ 6,667); o total não muda.
+- Instalação nova que parasse no meio não podia ser refeita (pedia para atualizar para a 1.18.0): a tabela dos motivos de recusa passa a ser criada antes da das propostas.
+- Duplicar com o CNPJ ou a razão social apagados na tela criava a cópia sem eles. Agora a cópia é recusada com o pedido para preencher.
+- Página pública com o GLPI numa subpasta (ex.: `https://host/glpi/`): aceite e dúvida enviavam para um endereço sem a subpasta (erro 404).
 ### Removed
 
 - **Formatos antigos do código de verificação (1 a 4) e o selo dos formatos 1 e 2:** a aba Respostas confere só o formato atual (5). Aceites gravados antes da 2.0.0 aparecem com um aviso amarelo ("formato antigo, não é possível conferir"), não como adulterados. A coluna `selo` das respostas é apagada na atualização.

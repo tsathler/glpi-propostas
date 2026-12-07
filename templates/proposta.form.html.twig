@@ -129,9 +129,9 @@
                return (limpo < 0 ? -unidades : unidades) / fator;
             }
 
-            // Mesmo limite de Calculo::VALOR_MAXIMO.
-            const VALOR_MAXIMO = 1e15;
-            const QUANTIDADE_MAXIMA = 1e12; // Calculo::QUANTIDADE_MAXIMA
+            // Limites do servidor (Calculo).
+            const VALOR_MAXIMO = {{ constant('GlpiPlugin\\Propostas\\Calculo::VALOR_MAXIMO') }};
+            const QUANTIDADE_MAXIMA = {{ constant('GlpiPlugin\\Propostas\\Calculo::QUANTIDADE_MAXIMA') }};
 
             // Só decimal simples, como Calculo::decimalSimples: sem expoente, sinal, ".5" nem "5.".
             function decimal(texto) {
@@ -155,17 +155,20 @@
                   let valor = digitado >= 0 && digitado < VALOR_MAXIMO ? digitado : modelo;
                   if (tr.dataset.regra === 'travado' || (tr.dataset.regra === 'minimo' && valor < modelo)) { valor = modelo; }
                   const pDigitado = decimal(tr.querySelector('.propostas-campo-desconto').value);
-                  const p = arredondar(Math.min(pDigitado >= 0 && pDigitado < VALOR_MAXIMO ? pDigitado : Number(tr.dataset.desconto), 100), 2);
+                  const p = arredondar(pDigitado >= 0 && pDigitado <= 100 ? pDigitado : Number(tr.dataset.desconto), 2);
                   // Quantidade como Calculo::itensDaCopia: só vale acima de zero (2 casas); senão, a do modelo.
                   const qDigitada = decimal(tr.querySelector('.propostas-campo-qtd').value);
                   const qtd = qDigitada < QUANTIDADE_MAXIMA && arredondar(qDigitada, 2) > 0 ? arredondar(qDigitada, 2) : (Number(tr.dataset.quantidade) || 1);
                   // Como Calculo::subtotal: multiplica pela quantidade e só então arredonda o total.
                   diferenca += arredondar(qtd * valor, 2) - arredondar(qtd * valor * (1 - p / 100), 2);
-                  // Uma unidade com o desconto, nas casas do preço (Calculo::precoUnitarioFinal).
-                  const c = casas(valor);
-                  const final = arredondar(valor * (1 - p / 100), c);
+                  // Uma unidade com o desconto, nas casas do preço; com até 4 casas se, vezes a quantidade, não
+                  // desse o total (Calculo::precoUnitarioExibido).
+                  let final = arredondar(valor * (1 - p / 100), casas(valor));
+                  if (Math.abs(arredondar(qtd * final, 2) - arredondar(qtd * valor * (1 - p / 100), 2)) >= 0.001) {
+                     final = arredondar(valor * (1 - p / 100), 4);
+                  }
                   const celula = tr.querySelector('.col-final');
-                  celula.textContent = 'R$ ' + final.toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: c});
+                  celula.textContent = 'R$ ' + final.toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: casas(final)});
                   if (qtd !== 1) {
                      const total = document.createElement('div');
                      total.className = 'small fw-normal';

@@ -205,6 +205,22 @@ final class AuditoriaCalculoTest extends TestCase
         self::assertSame(6.67, Calculo::precoUnitarioFinal(10, 33.33));
     }
 
+    /** O cartão por unidade mostra "por R$ X" e "N unidades: R$ Y": X vezes N tem de dar Y. */
+    public function testPrecoUnitarioExibidoFechaComOSubtotal(): void
+    {
+        // 3 x 6,67 = 20,01, mas o subtotal é 20,00: mostra o preço com 4 casas.
+        self::assertSame(6.667, Calculo::precoUnitarioExibido(3, 10, 33.33));
+        self::assertSame(20.0, Calculo::subtotal(3, 10, 33.33));
+        // 2 x 2,16 = 4,32, mas o subtotal é 4,31.
+        self::assertSame(2.155, Calculo::precoUnitarioExibido(2, '4.31', 50));
+        // Quando a conta já fecha, fica nas casas do preço.
+        self::assertSame(2.16, Calculo::precoUnitarioExibido(1, '4.31', 50));
+        self::assertSame(189.66, Calculo::precoUnitarioExibido(1, '210.7300', '10.00'));
+        self::assertSame(6.67, Calculo::precoUnitarioExibido(1, 10, 33.33));
+        self::assertSame(45.0, Calculo::precoUnitarioExibido(4, 50, 10));
+        self::assertSame(0.0113, Calculo::precoUnitarioExibido(1, '0.0125', 10));
+    }
+
     // ---- regra de preço ----
 
     public function testPrecoPermitidoComparaEmQuatroCasas(): void
@@ -262,8 +278,16 @@ final class AuditoriaCalculoTest extends TestCase
         self::assertSame(0.0, $c[1]['desconto_pct']);                   // desconto é livre
         self::assertSame('100.0000', $c[2]['valor_unitario']);          // abaixo do piso: fica no piso
         self::assertTrue($c[2]['_ajustado']);
-        self::assertSame(100.0, $c[2]['desconto_pct']);                 // acima de 100 vira 100
+        self::assertSame('0.00', $c[2]['desconto_pct']);                // acima de 100 é inválido: fica o do modelo, como na edição
         self::assertSame(5.0, $c[2]['quantidade']);
+    }
+
+    public function testCopiaAceitaDescontoDeZeroACem(): void
+    {
+        $c = Calculo::itensDaCopia(self::modelo(), [], [1 => '100', 2 => '100.01', 3 => '0']);
+        self::assertSame(100.0, $c[0]['desconto_pct']);
+        self::assertSame('5.00', $c[1]['desconto_pct']);
+        self::assertSame(0.0, $c[2]['desconto_pct']);
     }
 
     public function testCopiaMinimoAceitaIgualEMais(): void

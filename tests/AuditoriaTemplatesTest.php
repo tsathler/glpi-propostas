@@ -11,6 +11,7 @@
 namespace GlpiPlugin\Propostas\Tests;
 
 use GlpiPlugin\Propostas\Ajustes;
+use GlpiPlugin\Propostas\Calculo;
 use PHPUnit\Framework\TestCase;
 use Twig\Environment;
 use Twig\Loader\ArrayLoader;
@@ -402,6 +403,25 @@ final class AuditoriaTemplatesTest extends TestCase
             self::assertNotEmpty($m, $arquivo);
             self::assertStringContainsString($esperado, $m[0], $arquivo);
         }
+    }
+
+    /** Os limites do quadro de valores vêm do Calculo, não de uma cópia à mão que poderia ficar para trás. */
+    public function testQuadroDeValoresUsaOsLimitesDoServidor(): void
+    {
+        $texto = self::ler('proposta.form.html.twig');
+        foreach (['VALOR_MAXIMO', 'QUANTIDADE_MAXIMA'] as $limite) {
+            // Texto do template, com a barra dobrada que a string do Twig pede.
+            self::assertStringContainsString('const ' . $limite . " = {{ constant('GlpiPlugin\\\\Propostas\\\\Calculo::" . $limite . "') }};", $texto);
+        }
+        $item = self::item(['entities_id' => 0, 'empresa_cnpj' => '', 'empresa_razao_social' => '', 'comment' => ''], true);
+        $html = self::twig()->render('proposta.form.html.twig', [
+            'item' => $item, 'editavel' => true, 'modelo_url' => '/x', 'exibicoes' => [], 'consultor_fixo' => true,
+            'consultor_nome' => 'x', 'consultor_id' => 1,
+        ]);
+        self::assertSame(1, preg_match('/const VALOR_MAXIMO = ([^;]+);/', $html, $v));
+        self::assertSame(1, preg_match('/const QUANTIDADE_MAXIMA = ([^;]+);/', $html, $q));
+        self::assertSame(Calculo::VALOR_MAXIMO, (float) $v[1]);
+        self::assertSame(Calculo::QUANTIDADE_MAXIMA, (float) $q[1]);
     }
 
     /** O servidor só aceita bloco visível na entidade do modelo: o menu não lista os das entidades filhas. */
