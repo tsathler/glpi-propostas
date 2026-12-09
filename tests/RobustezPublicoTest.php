@@ -306,6 +306,14 @@ final class RobustezPublicoTest extends TestCase
         self::assertStringContainsString('<div class="faixa ok" id="aviso" role="status">', self::pagina([], ['sucesso' => 'duvida']));
     }
 
+    /** O ?ok=duvida fica no endereço: reaberto depois do aceite, não mostra "dúvida enviada" junto de "aceita". */
+    public function testFaixaDaDuvidaNaoApareceNaPropostaAceita(): void
+    {
+        $html = self::pagina(['pode_responder' => false, 'aceite' => ['data' => '01/12/2026', 'codigo' => 'ABCD']], ['sucesso' => 'duvida']);
+        self::assertStringContainsString('<strong>Proposta aceita</strong>', $html);
+        self::assertStringNotContainsString('id="aviso"', $html);
+    }
+
     /**
      * Dúvida enviada depois que outra pessoa aceitou: a página da aceita volta com o erro no alto (ela abre no
      * topo, porque não tem #responder), para o cliente saber que a dúvida não foi enviada.

@@ -288,4 +288,33 @@ final class RegrasTest extends TestCase
         self::assertFalse(Regras::expirado($no_dia, new \DateTimeImmutable('2026-12-08 23:59:58')));
         self::assertTrue(Regras::expirado($no_dia, new \DateTimeImmutable('2026-12-09 00:00:00')));
     }
+
+    /** CommonDBTM::add grava `_raw<campo>` no lugar do campo validado: vindas de fora, essas chaves saem. */
+    public function testSemChavesRawTiraSoAsChavesRaw(): void
+    {
+        self::assertSame(
+            ['plugin_propostas_propostas_id' => 1, 'nome' => 'x', '_no_history' => true, 0 => 'a'],
+            Regras::semChavesRaw([
+                'plugin_propostas_propostas_id'    => 1,
+                '_rawplugin_propostas_propostas_id' => 2,
+                'nome'                             => 'x',
+                '_rawstatus'                       => 'aceita',
+                '_no_history'                      => true,
+                0                                  => 'a',
+            ])
+        );
+    }
+
+    /** Proposta já enviada: o chamado aberto continua vinculado até ser encerrado, senão ninguém o encerra. */
+    public function testTrocaDeChamadoPresa(): void
+    {
+        // Enviada, chamado 5 ainda aberto: não troca nem apaga.
+        self::assertTrue(Regras::trocaDeChamadoPresa(5, 0, true, false));
+        self::assertTrue(Regras::trocaDeChamadoPresa(5, 9, true, false));
+        // Mesmo chamado, chamado já encerrado, rascunho nunca enviado ou sem chamado: livre.
+        self::assertFalse(Regras::trocaDeChamadoPresa(5, 5, true, false));
+        self::assertFalse(Regras::trocaDeChamadoPresa(5, 9, true, true));
+        self::assertFalse(Regras::trocaDeChamadoPresa(5, 9, false, false));
+        self::assertFalse(Regras::trocaDeChamadoPresa(0, 9, true, false));
+    }
 }

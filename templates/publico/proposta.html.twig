@@ -70,7 +70,8 @@
    {# Sem formulário (aceita) a página abre no topo e o aviso fica aqui; com ele, no quadro de decisão, onde a âncora #responder o mostra. #}
    {% if not p.pode_responder %}{{ faixa_erros }}{% endif %}
 
-   {% if sucesso == 'duvida' %}
+   {# O ?ok=duvida fica no endereço: reaberto depois do aceite, a faixa não aparece junto de "Proposta aceita". #}
+   {% if sucesso == 'duvida' and p.pode_responder %}
       {# O redirecionamento depois da dúvida aponta para #aviso. #}
       <div class="faixa ok" id="aviso" role="status">{{ t.duvida_enviada|nl2br }}</div>
    {% endif %}

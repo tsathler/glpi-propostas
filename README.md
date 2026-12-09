@@ -64,7 +64,7 @@ O plugin usa os recursos nativos do GLPI, que já são editáveis pela tela:
 ## Segurança do link público
 
 - **Token:** 32 bytes aleatórios (base64url, 43 caracteres). O banco guarda o SHA-256 do token, usado na busca, e uma cópia cifrada com a chave do GLPI, que permite ao consultor copiar o link de novo.
-- **Validade:** o link vale até as 23:59:59 do último dia de validade. Link vencido responde 410; token inexistente ou revogado responde 404.
+- **Validade:** o link vale até as 23:59:59 do último dia de validade. Link vencido responde 410, exceto o de proposta aceita, que continua abrindo com o código do aceite; token inexistente ou revogado responde 404.
 - **Proteção dos envios:** o GLPI confere o token anti-falsificação (CSRF). Antes de enviar, a página pede um token novo (`/csrf`), para o envio não falhar quando a sessão expira com a página aberta. O limite é de 20 envios por IP (ou rede /64 do IPv6) por hora, contando também os recusados pela validação, e de 5 dúvidas por proposta a cada 24 horas (ajustável em **Configuração > Plug-ins > Propostas**). Os pedidos de apoio da página (`/csrf` e a confirmação de "visto") têm um limite à parte, de 300 por IP por hora. O banco guarda só o hash do IP.
 - **Respostas simultâneas:** aceite, dúvida e as ações do consultor travam a proposta no banco, então duas respostas ao mesmo tempo não geram aceite duplo nem aceite numa versão reaberta.
 - **Quem vê o link:** só quem pode editar a proposta vê e copia o link; quem só lê vê que ele foi enviado e a validade.

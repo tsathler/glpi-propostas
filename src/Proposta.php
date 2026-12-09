@@ -515,6 +515,13 @@ class Proposta extends CommonDBTM
             }
             unset($input['tickets_id']);
         }
+        if (
+            array_key_exists('tickets_id', $input)
+            && Regras::trocaDeChamadoPresa((int) $this->fields['tickets_id'], (int) $input['tickets_id'], Eficiencia::enviada($this->fields), $this->chamadoFechado(true))
+        ) {
+            Session::addMessageAfterRedirect(htmlescape(__('O chamado vinculado não pode ser trocado: a proposta já foi enviada e o chamado atual está aberto. Encerre-o antes de trocar.', 'propostas')), false, ERROR);
+            return false;
+        }
 
         if (!$this->isEditavel()) {
             [$input, $ignorados] = Calculo::filtrarTravada($input, $this->fields, Regras::camposLivresTravada((string) $this->fields['status']));
@@ -1244,6 +1251,10 @@ class Proposta extends CommonDBTM
         $texto = $this->textoDoChamado('acomp_cancelada');
         if ($ok) {
             $this->adicionarAcompanhamento($texto);
+        }
+        // O chamado do rascunho nunca enviado (o pedido do cliente) fica livre para a próxima proposta; o acompanhamento guarda o vínculo.
+        if ($ok && !$foi_enviada && (int) $this->fields['tickets_id'] > 0) {
+            $this->atualizarInterno(['id' => $this->getID(), 'tickets_id' => 0]);
         }
         if ($ok && $foi_enviada && !$this->fecharChamado($texto)) {
             Session::addMessageAfterRedirect(htmlescape(__('A proposta foi cancelada, mas o chamado vinculado não pôde ser encerrado. Encerre-o à mão.', 'propostas')), false, WARNING);

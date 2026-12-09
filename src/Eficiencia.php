@@ -40,7 +40,7 @@ final class Eficiencia
      */
     public static function enviada(array $p): bool
     {
-        // shortcut: rascunho com chamado vinculado à mão e cancelado sem envio conta como enviado, e enviada cuja abertura de chamado falhou e foi cancelada na versão 1 não conta; guardar a data de envio numa coluna se isso incomodar
+        // shortcut: enviada cuja abertura de chamado falhou e foi cancelada na versão 1 não conta; guardar a data de envio numa coluna se isso incomodar
         return match ($p['status']) {
             Regras::STATUS_RASCUNHO  => (int) $p['versao'] > 1,
             Regras::STATUS_CANCELADA => (int) $p['tickets_id'] > 0 || (int) $p['versao'] > 1,
@@ -58,9 +58,15 @@ final class Eficiencia
     {
         $linhas = [];
         foreach ($propostas as $p) {
+            $enviada_no_periodo = self::enviada($p) && self::dentro($p['data_emissao'] ?? null, $inicio, $fim);
+            $aceita_no_periodo  = $p['status'] === Regras::STATUS_ACEITA && self::dentro($p['data_aceite'] ?? null, $inicio, $fim);
+            // Rascunho e cancelada sem envio entram na consulta, mas não criam linha zerada do consultor.
+            if (!$enviada_no_periodo && !$aceita_no_periodo) {
+                continue;
+            }
             $l = $linhas[(int) $p['consultor']] ?? self::VAZIA;
 
-            if (self::enviada($p) && self::dentro($p['data_emissao'] ?? null, $inicio, $fim)) {
+            if ($enviada_no_periodo) {
                 $l['enviadas']++;
                 if ($p['status'] === Regras::STATUS_ACEITA) {
                     $l['aceitas_envio']++;
@@ -75,7 +81,7 @@ final class Eficiencia
                 }
             }
 
-            if ($p['status'] === Regras::STATUS_ACEITA && self::dentro($p['data_aceite'] ?? null, $inicio, $fim)) {
+            if ($aceita_no_periodo) {
                 $l['aceitas']++;
                 if ($p['por_unidade']) {
                     $l['por_unidade']++;

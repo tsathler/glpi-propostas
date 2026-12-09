@@ -582,6 +582,14 @@ function plugin_propostas_soltarRelacoes(CommonDBTM $item): void
     }
 }
 
+/** Antes de criar um item do plugin: tira as chaves `_raw` do pedido (Regras::semChavesRaw). */
+function plugin_propostas_semRaw(CommonDBTM $item): void
+{
+    if (is_array($item->input)) {
+        $item->input = GlpiPlugin\Propostas\Regras::semChavesRaw($item->input);
+    }
+}
+
 /**
  * Filtro da lista e da busca de propostas pelo nível de leitura do perfil
  * (as próprias, as da equipe ou todas). Chamado pelo GLPI para os tipos do plugin.

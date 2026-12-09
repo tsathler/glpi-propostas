@@ -191,4 +191,15 @@ final class EficienciaTest extends TestCase
             ['t.id' => 'SUBCONSULTA'],
         ]], $where);
     }
+
+    /** Consultor com só rascunhos (ou cancelada sem envio) no período não aparece com uma linha zerada. */
+    public function testConsultorSemNadaContadoNaoTemLinha(): void
+    {
+        $r = E::porConsultor([
+            $this->p(['consultor' => 10, 'status' => 'rascunho', 'data_emissao' => '2026-11-03']),
+            $this->p(['consultor' => 11, 'status' => 'cancelada', 'data_emissao' => '2026-11-03']),
+            $this->p(['consultor' => 12, 'status' => 'enviada', 'tickets_id' => 1, 'data_emissao' => '2026-11-03']),
+        ], '2026-11-01', '2026-11-30');
+        $this->assertSame([12], array_keys($r));
+    }
 }

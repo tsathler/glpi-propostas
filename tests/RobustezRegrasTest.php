@@ -287,4 +287,54 @@ final class RobustezRegrasTest extends TestCase
             }
         }
     }
+
+    /** Toda classe registrada (menos a aba de perfil) passa pelo gancho que tira as chaves `_raw` antes de criar. */
+    public function testCriacaoDescartaChavesRawEmTodaClasseDoPlugin(): void
+    {
+        $raiz  = dirname(__DIR__);
+        $setup = (string) file_get_contents($raiz . '/setup.php');
+        preg_match_all('/Plugin::registerClass\((\w+)::class/', $setup, $registradas);
+        $esperadas = array_values(array_diff($registradas[1], ['Profile']));
+        self::assertNotEmpty($esperadas);
+
+        self::assertSame(1, preg_match(
+            '/foreach \(\[([^\]]+)\] as \$classe\) \{\s*\$PLUGIN_HOOKS\[Hooks::PRE_ITEM_ADD\]\[\'propostas\'\]\[\$classe\] = \'plugin_propostas_semRaw\';/',
+            $setup,
+            $lista
+        ), 'setup.php deve registrar plugin_propostas_semRaw no PRE_ITEM_ADD');
+        preg_match_all('/(\w+)::class/', $lista[1], $no_gancho);
+        self::assertEqualsCanonicalizing($esperadas, $no_gancho[1]);
+
+        self::assertStringContainsString('$item->input = GlpiPlugin\Propostas\Regras::semChavesRaw($item->input);', (string) file_get_contents($raiz . '/hook.php'));
+    }
+
+    /** Vale na proposta travada e no rascunho reaberto: a checagem vem antes de separar os dois. */
+    public function testTrocaDeChamadoDaPropostaEnviadaPassaPelaRegra(): void
+    {
+        $corpo  = self::metodo('prepareInputForUpdate');
+        $regra  = (int) strpos($corpo, 'Regras::trocaDeChamadoPresa(');
+        self::assertGreaterThan(0, $regra, 'prepareInputForUpdate deve usar Regras::trocaDeChamadoPresa');
+        self::assertGreaterThan((int) strpos($corpo, 'Regras::telaDesatualizada('), $regra, 'depois de descartar o chamado da tela velha');
+        self::assertLessThan((int) strpos($corpo, 'if (!$this->isEditavel())'), $regra);
+    }
+
+    /** Rascunho nunca enviado: depois do acompanhamento de cancelamento, o chamado fica livre para outra proposta. */
+    public function testCancelarRascunhoNuncaEnviadoSoltaOChamado(): void
+    {
+        $corpo  = self::metodo('cancelarTravado');
+        $acomp  = (int) strpos($corpo, '$this->adicionarAcompanhamento($texto);');
+        $solta  = (int) strpos($corpo, "\$this->atualizarInterno(['id' => \$this->getID(), 'tickets_id' => 0]);");
+        self::assertGreaterThan(0, $acomp);
+        self::assertGreaterThan($acomp, $solta, 'o chamado é solto depois do acompanhamento');
+        self::assertStringContainsString('!$foi_enviada', substr($corpo, $acomp, $solta - $acomp));
+    }
+
+    private static function metodo(string $nome): string
+    {
+        $codigo = (string) file_get_contents(dirname(__DIR__) . '/src/Proposta.php');
+        $inicio = (int) strpos($codigo, 'function ' . $nome . '(');
+        self::assertGreaterThan(0, $inicio, $nome);
+
+        return substr($codigo, $inicio, (int) strpos($codigo, "\n    }\n", $inicio) - $inicio);
+    }
 }

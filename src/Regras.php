@@ -212,6 +212,27 @@ final class Regras
         return is_string($data_lida) && $data_lida !== (string) $date_mod;
     }
 
+    /**
+     * CommonDBTM::add grava `_raw<campo>` no lugar de `<campo>` depois do prepareInputForAdd: vinda do POST ou da
+     * API, essa chave passaria por cima da validação (proposta de outro, status, entidade). O plugin não usa `_raw`.
+     *
+     * @param array<array-key, mixed> $input
+     * @return array<array-key, mixed>
+     */
+    public static function semChavesRaw(array $input): array
+    {
+        return array_filter($input, static fn ($chave): bool => !str_starts_with((string) $chave, '_raw'), ARRAY_FILTER_USE_KEY);
+    }
+
+    /**
+     * Proposta já enviada com o chamado ainda aberto: trocar ou apagar o vínculo deixaria esse chamado aberto para
+     * sempre, porque o aceite, a recusa, a expiração e o cancelamento só encerram o chamado vinculado.
+     */
+    public static function trocaDeChamadoPresa(int $atual, int $novo, bool $foi_enviada, bool $atual_encerrado): bool
+    {
+        return $novo !== $atual && $atual > 0 && $foi_enviada && !$atual_encerrado;
+    }
+
     /** Fim do último dia de validade: 23:59:59 de (emissão + validade). Emissão inválida conta de hoje; validade negativa vale zero. */
     public static function expiracao(string $data_emissao, int $validade_dias): \DateTimeImmutable
     {

@@ -175,10 +175,12 @@ final class RobustezUtilTest extends TestCase
 
     public function testConsultorSemPropostasEnviadasTemTaxaNula(): void
     {
+        // Enviada antes do período e aceita nele: conta o fechamento, sem envio no período.
         $r = E::porConsultor([
-            $this->p(['status' => 'rascunho', 'data_emissao' => '2026-11-10']),
+            $this->p(['status' => 'aceita', 'tickets_id' => 1, 'data_emissao' => '2026-10-20', 'data_aceite' => '2026-11-10']),
         ], '2026-11-01', '2026-11-30');
         self::assertSame(0, $r[1]['enviadas']);
+        self::assertSame(1, $r[1]['aceitas']);
         self::assertNull($r[1]['taxa']);
     }
 

@@ -56,6 +56,13 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 - Entidade ou usuário excluído de vez: `plugin_propostas_getDatabaseRelations()` declara as ligações de modelos e blocos, e um gancho passa as propostas para o substituto escolhido (ou zera o campo). Antes, as propostas de uma entidade excluída sumiam de todas as listas.
 - `docs/equipes-e-visibilidade.md`: quem pode ser escolhido como consultor e qual chamado pode ser vinculado, como o código faz.
 - "Validade padrão" da configuração: o rótulo, a ajuda e o README diziam que ela valia para proposta nova, mas a proposta sempre usa a validade do modelo. Agora dizem "modelo novo".
+- Criação de proposta, item, bloco, modelo e demais registros do plugin: as chaves `_raw<campo>` do pedido são descartadas antes da validação. O GLPI grava `_raw<campo>` no lugar do campo validado, e um pedido montado à mão (ou pela API) gravava um item na proposta de outra pessoa, ou uma proposta já aceita ou noutra entidade.
+- O chamado vinculado de uma proposta já enviada não pode ser trocado nem apagado enquanto estiver aberto. Antes, o chamado aberto no envio ficava aberto para sempre, porque o plugin só encerra o chamado vinculado.
+- Rascunho nunca enviado, ao ser cancelado, solta o chamado vinculado (o acompanhamento de cancelamento fica nele). Antes, o chamado não podia ser vinculado a outra proposta.
+- Relatório de propostas: consultor que só tem rascunhos no período não aparece com uma linha zerada.
+- Página do cliente: a faixa "dúvida enviada" não aparece na proposta aceita (o endereço guardado com `?ok=duvida`).
+- README: o link de proposta aceita continua abrindo depois da validade.
+- CI: os testes que renderizam a página do cliente rodam no job com o código do GLPI; antes eram pulados.
 
 ## [2.0.0] - 2026-12-07
 

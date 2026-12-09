@@ -82,7 +82,7 @@ jobs:
 
       # Escape dos templates: sem o Twig do GLPI (GLPI_DIR) estes testes são pulados no job "testes".
       - name: Testes dos templates (PHPUnit)
-        run: vendor/bin/phpunit --filter RobustezTemplatesTest --fail-on-skipped
+        run: vendor/bin/phpunit --filter 'RobustezTemplatesTest|RobustezPublicoTest' --fail-on-skipped
 
   conferencias:
     name: Conferências do repositório
