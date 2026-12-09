@@ -234,6 +234,28 @@ final class RobustezRegrasTest extends TestCase
         );
     }
 
+    /**
+     * Rascunho aberto em duas abas: a outra gera o link (e abre o chamado) e esta salva com o chamado em branco.
+     * Na proposta travada, a tela desatualizada não mexe no chamado.
+     */
+    public function testTelaDesatualizadaNaoDesvinculaOChamado(): void
+    {
+        $codigo = (string) file_get_contents(dirname(__DIR__) . '/src/Proposta.php');
+        self::assertSame(
+            1,
+            preg_match('/if \(!\$this->isEditavel\(\)\) \{\s*(?:\/\/[^\n]*\s*)*if \(Regras::telaDesatualizada\(\$input\[\'_read_date_mod\'\] \?\? null, \$this->fields\[\'date_mod\'\] \?\? null\)\) \{\s*if \([^\n]*\) \{[^}]*\}\s*unset\(\$input\[\'tickets_id\'\]\);/s', $codigo),
+            'o ramo da proposta travada deve tirar o chamado do input quando a tela está desatualizada'
+        );
+    }
+
+    /** A validade do link usa as regras testadas (Regras::expiracao e Regras::expirado), não uma cópia da conta. */
+    public function testValidadeDoLinkUsaAsRegras(): void
+    {
+        $codigo = (string) file_get_contents(dirname(__DIR__) . '/src/Proposta.php');
+        self::assertMatchesRegularExpression('/function calcularExpiracao\(\): \\\\DateTimeImmutable\s*\{\s*return Regras::expiracao\(/', $codigo);
+        self::assertMatchesRegularExpression('/function isLinkExpirado\(\): bool\s*\{\s*return Regras::expirado\(/', $codigo);
+    }
+
     /** Sem o terceiro argumento, Html::formatNumber usa as casas decimais da configuração do GLPI (1 a 4). */
     public function testValoresNaTelaNaoDependemDasCasasDecimaisDoGlpi(): void
     {

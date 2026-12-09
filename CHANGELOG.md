@@ -16,6 +16,7 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 - Configuração: o prazo de guarda de IP e navegador usa a mesma validação dos outros números. A mensagem de valor inválido passa a ser "Prazo de guarda de IP e navegador (dias): informe um número de 1 a 3650."
 - Instalação nova: os motivos de recusa iniciais têm nomes genéricos (Fechou com outro fornecedor; Vai fazer por conta própria; Não precisa agora). Quem já tem o plugin instalado mantém os seus.
 - Sincronização de observadores: os gestores de cada consultor são consultados uma vez por requisição.
+- Validade do link: o cálculo do vencimento e a conferência de link vencido passam para `Regras::expiracao` e `Regras::expirado`, com testes na virada do dia. O comportamento não muda.
 - CI: a conferência de versão exige a seção da versão do `setup.php` no CHANGELOG (antes, `[Unreleased]` bastava); o lint dos templates recusa filtro, função ou teste Twig que não existe; a conferência do `|raw` cobre `templates/publico/`; o job de testes falha sem gd ou exif.
 
 ### Removed
@@ -34,7 +35,18 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 - Configuração: "Sincronizar observadores" tem formulário próprio e não descarta mais, sem aviso, o que foi digitado nos outros campos; com alterações não salvas, o navegador pede confirmação antes de sair da página.
 - Identidade visual: imagem acima do limite de envio do PHP recebe a mensagem "a imagem pode ter no máximo 2 MB", e não "não foi possível receber o arquivo". Falha de gravação não deixa arquivo `.novo` na pasta do plugin.
 - Motivo da recusa e ordem de item ou bloco: uma lista no lugar do número (`campo[]=x`) é tratada como vazio, e não como 1.
-- README: a expressão do `location` no exemplo de Nginx vai entre aspas. Sem elas, o `nginx -t` recusa o `{43}`.
+- A ação em massa "Modificar" segue o nível de leitura e o direito de alterar: quem só vê as próprias propostas não altera, nem assume como consultor, a proposta de outro. Antes, o direito de criar bastava.
+- A lista suspensa de propostas (operador "é" do critério Nome, na busca) mostra só as propostas que o usuário pode ver. Antes, mostrava o nome de todas as propostas da entidade.
+- O `id` enviado na criação de uma proposta é ignorado: o número vem sempre do banco, e o CNPJ e a razão social continuam obrigatórios.
+- Formulário aberto antes de outra gravação (o mesmo rascunho em duas abas, com o link gerado na outra) não desvincula mais o chamado aberto ao gerar o link. O chamado em branco da tela antiga é ignorado, com aviso.
+- O botão "Duplicar" funciona em propostas que o usuário só pode ler (por exemplo, recursivas de uma entidade acima). Antes, ficava fora do formulário e não enviava nada.
+- Página do cliente: depois de enviar uma dúvida, a página abre no aviso de envio, e não no quadro de decisão no fim da página.
+- Página do cliente: dúvida enviada para uma proposta aceita nesse meio-tempo volta com o erro no alto da página (HTTP 409). Antes, a página recarregava sem aviso e a dúvida se perdia.
+- Acessos: a página confirma a visualização em qualquer status em que é exibida. "Último acesso" e o número de acessos deixam de parar na primeira visita.
+- Página do cliente: em navegadores sem `color-mix()` (Chrome e Edge até 110, Safari até 16.1, Firefox até 112), o topo e o rodapé ficavam sem fundo, com o texto branco invisível. Os tons derivados têm agora um valor simples, e as misturas ficam dentro de `@supports`.
+- README, exemplo de Nginx: todo endereço em `/plugins/propostas/p/` chega ao plugin, e o link cortado mostra a página "Proposta não encontrada" em vez do 404 do Nginx; o log de acesso grava `***` no lugar do token; um parágrafo avisa onde mais o token pode aparecer em log.
+- README, exemplo de Nginx: o `location` público repassa ao PHP o caminho já resolvido (`REQUEST_URI $uri$is_args$args`). Antes, um caminho com `..` que o Nginx resolvia para `/plugins/propostas/p/` chegava ao GLPI como o original e abria outras páginas dele pelo servidor público.
+- README: a ação automática `limpar` fica no tipo *Acesso ao link*, e não *Proposta*.
 - "Validade padrão" da configuração: o rótulo, a ajuda e o README diziam que ela valia para proposta nova, mas a proposta sempre usa a validade do modelo. Agora dizem "modelo novo".
 
 ## [2.0.0] - 2026-12-07

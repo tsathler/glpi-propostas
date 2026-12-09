@@ -520,4 +520,17 @@ final class RobustezTemplatesTest extends TestCase
     {
         self::assertStringContainsString("condition: chamado_tipo == '1' ? {'is_incident': 1} : {'is_request': 1}", self::ler('modelo.form.html.twig'));
     }
+
+    /**
+     * Navegador sem color-mix() descarta a declaração inteira na hora de calcular (o var() a deixa passar
+     * na leitura), e o fundo do topo e do rodapé some atrás do texto branco: a mistura só pode aparecer
+     * dentro do @supports, com um valor simples antes.
+     */
+    public function testColorMixSoDentroDoSupports(): void
+    {
+        $css = self::ler('publico/_base.html.twig');
+        $fora = preg_replace('/@supports \(color: color-mix\([^)]*\)\) \{\s*:root \{[^}]*\}\s*\}/', '', $css, -1, $blocos);
+        self::assertSame(1, $blocos);
+        self::assertStringNotContainsString('color-mix(', $fora);
+    }
 }

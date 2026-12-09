@@ -60,8 +60,19 @@
       </div>
    </div>
 
+   {% set faixa_erros %}
+      {% if erros %}
+         <div class="faixa erro" role="alert">
+            {% for erro in erros %}<div>{{ erro }}</div>{% endfor %}
+         </div>
+      {% endif %}
+   {% endset %}
+   {# Sem formulário (aceita) a página abre no topo e o aviso fica aqui; com ele, no quadro de decisão, onde a âncora #responder o mostra. #}
+   {% if not p.pode_responder %}{{ faixa_erros }}{% endif %}
+
    {% if sucesso == 'duvida' %}
-      <div class="faixa ok" role="status">{{ t.duvida_enviada|nl2br }}</div>
+      {# O redirecionamento depois da dúvida aponta para #aviso. #}
+      <div class="faixa ok" id="aviso" role="status">{{ t.duvida_enviada|nl2br }}</div>
    {% endif %}
    {% if p.aceite %}
       <div class="faixa ok" role="status">
@@ -195,16 +206,6 @@
          {% if b.conteudo %}<div class="card texto">{{ b.conteudo|safe_html }}</div>{% endif %}
       </section>
    {% endfor %}
-
-   {% set faixa_erros %}
-      {% if erros %}
-         <div class="faixa erro" role="alert">
-            {% for erro in erros %}<div>{{ erro }}</div>{% endfor %}
-         </div>
-      {% endif %}
-   {% endset %}
-   {# Sem formulário aberto o aviso fica fora da seção; com ele, dentro, onde a âncora #responder o mostra. #}
-   {% if not p.pode_responder %}{{ faixa_erros }}{% endif %}
 
    {% if p.pode_responder %}
       <section class="decisao" id="responder">

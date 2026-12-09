@@ -81,17 +81,32 @@ class Proposta extends CommonDBTM
     }
 
     /**
-     * Filtro da lista e da busca (hook addDefaultWhere). Vazio = sem filtro.
+     * Filtro da lista e da busca (hook addDefaultWhere) e das listas suspensas (getSystemSQLCriteria).
+     * Vazio = sem filtro. $tabela: apelido da tabela na consulta, quando houver.
      *
      * @return array<string, mixed>
      */
-    public static function criteriosVisibilidade(): array
+    public static function criteriosVisibilidade(?string $tabela = null): array
     {
         $direitos = Equipe::direitosAtuais();
         $usuario  = Equipe::usuarioAtual();
         $ids = Visibilidade::consultoresVisiveis($direitos, $usuario, Equipe::geridosQueDecidem($direitos, $usuario));
 
-        return $ids === null ? [] : [self::getTable() . '.users_id_consultor' => $ids];
+        return $ids === null ? [] : [($tabela ?? self::getTable()) . '.users_id_consultor' => $ids];
+    }
+
+    /**
+     * Listas suspensas (operador "é" da busca, campos de outros itens), API e junções da busca usam este filtro,
+     * não o hook addDefaultWhere. Sem usuário logado (cron pela linha de comando), sem filtro: o nível de
+     * leitura é do usuário, e sem ele nenhuma proposta apareceria.
+     */
+    public static function getSystemSQLCriteria(?string $tablename = null): array
+    {
+        if (Session::getLoginUserID() === false) {
+            return [];
+        }
+
+        return self::criteriosVisibilidade($tablename);
     }
 
     /**
@@ -265,19 +280,16 @@ class Proposta extends CommonDBTM
 
     public function prepareInputForAdd($input)
     {
+        // O número é do banco: um id enviado travaria o auto incremento ou reusaria o de uma excluída. Sai também
+        // dos campos (check() copia o input para eles), senão isNewItem() seria falso e o CNPJ deixaria de ser exigido.
+        unset($input['id'], $this->fields['id']);
         foreach (self::CAMPOS_INTERNOS as $campo) {
             unset($input[$campo]);
         }
         // Proposta nova nasce sem chamado: o plugin abre um ao gerar o link. Vincular um
         // chamado existente só depois da criação, pelo formulário da proposta.
         unset($input['tickets_id']);
-        // Sem o campo na configuração, as condições vêm só do modelo.
-        if (!self::pedeCondicoes() && !$this->copia_de_proposta) {
-            unset($input['condicoes']);
-        }
-        if (empty($input['data_emissao'])) {
-            $input['data_emissao'] = date('Y-m-d');
-        }
+        $input['data_emissao'] = date('Y-m-d');
         $input['status'] = self::STATUS_RASCUNHO;
         $input['versao'] = 1;
 
@@ -475,6 +487,12 @@ class Proposta extends CommonDBTM
         if ($this->acao_interna) {
             return $input;
         }
+        // A ação em massa "Modificar" do GLPI só confere canEdit(), que aceita o direito de criar: sem esta
+        // checagem, quem lê só as próprias mudaria (até o consultor) uma proposta de outro na mesma entidade.
+        if (!static::canUpdate() || !$this->canUpdateItem()) {
+            Session::addMessageAfterRedirect(htmlescape(__('Você não tem permissão para alterar esta proposta.', 'propostas')), false, ERROR);
+            return false;
+        }
 
         foreach (self::CAMPOS_INTERNOS as $campo) {
             unset($input[$campo]);
@@ -490,6 +508,14 @@ class Proposta extends CommonDBTM
         }
 
         if (!$this->isEditavel()) {
+            // Tela aberta antes de outra gravação (rascunho em duas abas, link gerado na outra): o chamado em
+            // branco da tela velha desvincularia o chamado aberto ao gerar o link, que nunca seria encerrado.
+            if (Regras::telaDesatualizada($input['_read_date_mod'] ?? null, $this->fields['date_mod'] ?? null)) {
+                if (array_key_exists('tickets_id', $input) && (int) $input['tickets_id'] !== (int) $this->fields['tickets_id']) {
+                    Session::addMessageAfterRedirect(htmlescape(__('O chamado vinculado não foi alterado: a proposta mudou depois que esta tela foi aberta. Recarregue a página e tente de novo.', 'propostas')), false, WARNING);
+                }
+                unset($input['tickets_id']);
+            }
             [$input, $ignorados] = Calculo::filtrarTravada($input, $this->fields, Regras::camposLivresTravada((string) $this->fields['status']));
             if ($ignorados !== []) {
                 Session::addMessageAfterRedirect(
@@ -972,7 +998,6 @@ class Proposta extends CommonDBTM
             'empresa_cnpj'                => $campos['empresa_cnpj'],
             'plugin_propostas_modelos_id' => $this->fields['plugin_propostas_modelos_id'],
             'users_id_consultor' => Session::getLoginUserID() ?: $this->fields['users_id_consultor'],
-            'data_emissao'       => date('Y-m-d'),
             'validade_dias'      => $campos['validade_dias'],
             'aviso_previo_dias'  => $this->fields['aviso_previo_dias'],
             'condicoes'          => $campos['condicoes'],
@@ -1285,19 +1310,12 @@ class Proposta extends CommonDBTM
      */
     public function calcularExpiracao(): \DateTimeImmutable
     {
-        $emissao = \DateTimeImmutable::createFromFormat('!Y-m-d', (string) $this->fields['data_emissao'])
-            ?: new \DateTimeImmutable('today');
-
-        return $emissao->modify(sprintf('+%d days', max(0, (int) $this->fields['validade_dias'])))->setTime(23, 59, 59);
+        return Regras::expiracao((string) $this->fields['data_emissao'], (int) $this->fields['validade_dias']);
     }
 
     public function isLinkExpirado(): bool
     {
-        if (empty($this->fields['token_expira'])) {
-            return false;
-        }
-
-        return new \DateTimeImmutable((string) $this->fields['token_expira']) <= new \DateTimeImmutable();
+        return Regras::expirado((string) ($this->fields['token_expira'] ?? ''), new \DateTimeImmutable());
     }
 
     /**

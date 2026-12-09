@@ -196,6 +196,29 @@ final class Regras
         return $campos;
     }
 
+    /**
+     * A tela foi aberta antes da última gravação: a data lida (_read_date_mod, enviada pelo formulário do GLPI)
+     * não é a gravada. Sem a data lida (API, POST montado à mão), não há como saber: false.
+     */
+    public static function telaDesatualizada(mixed $data_lida, ?string $date_mod): bool
+    {
+        return is_string($data_lida) && $data_lida !== (string) $date_mod;
+    }
+
+    /** Fim do último dia de validade: 23:59:59 de (emissão + validade). Emissão inválida conta de hoje; validade negativa vale zero. */
+    public static function expiracao(string $data_emissao, int $validade_dias): \DateTimeImmutable
+    {
+        $emissao = \DateTimeImmutable::createFromFormat('!Y-m-d', $data_emissao) ?: new \DateTimeImmutable('today');
+
+        return $emissao->modify(sprintf('+%d days', max(0, $validade_dias)))->setTime(23, 59, 59);
+    }
+
+    /** O link expira no instante gravado; sem data gravada, nunca expira. */
+    public static function expirado(string $token_expira, \DateTimeImmutable $agora): bool
+    {
+        return !empty($token_expira) && new \DateTimeImmutable($token_expira) <= $agora;
+    }
+
     /** O cliente pode aceitar ou mandar dúvida enquanto a proposta está em aberto e no prazo. */
     public static function podeResponder(string $status, bool $link_expirado): bool
     {

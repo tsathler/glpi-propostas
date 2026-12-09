@@ -7,6 +7,7 @@
 namespace GlpiPlugin\Propostas\Tests;
 
 use GlpiPlugin\Propostas\Calculo;
+use GlpiPlugin\Propostas\Regras;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -292,7 +293,7 @@ final class CalculoTest extends TestCase
         foreach (range(1, 6) as $validade) {
             foreach (range(1, 6) as $dias) {
                 $gerado = new \DateTimeImmutable('2026-12-07 10:00:00');
-                $expira = $gerado->modify(sprintf('+%d days', $validade))->setTime(23, 59, 59);
+                $expira = Regras::expiracao($gerado->format('Y-m-d'), $validade);
                 $saiu = false;
                 for ($agora = $gerado; $agora < $expira; $agora = $agora->modify('+1 hour')) {
                     $devidos = Calculo::lembretesDevidos(false, true, $gerado->format('Y-m-d H:i:s'), $expira->format('Y-m-d H:i:s'), false, false, $agora, 2, $dias);

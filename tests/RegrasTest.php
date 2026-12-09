@@ -238,4 +238,42 @@ final class RegrasTest extends TestCase
         self::assertSame('encerrada', Regras::situacaoDoLink(Regras::STATUS_RECUSADA, false));
         self::assertNull(Regras::situacaoDoLink(Regras::STATUS_ACEITA, true));
     }
+
+    /** Tela aberta antes da última gravação (ex.: rascunho em duas abas, link gerado na outra). Sem a data lida (API), não há como saber. */
+    public function testTelaDesatualizada(): void
+    {
+        self::assertFalse(Regras::telaDesatualizada(null, '2026-12-09 10:00:00'), 'sem a data lida');
+        self::assertFalse(Regras::telaDesatualizada('2026-12-09 10:00:00', '2026-12-09 10:00:00'));
+        self::assertTrue(Regras::telaDesatualizada('2026-12-09 10:00:00', '2026-12-09 10:00:01'));
+        self::assertFalse(Regras::telaDesatualizada('', null), 'sem data dos dois lados');
+        self::assertTrue(Regras::telaDesatualizada('', '2026-12-09 10:00:00'), 'gravada depois de a tela abrir sem data');
+        self::assertFalse(Regras::telaDesatualizada(['2026-12-09 10:00:00'], '2026-12-09 10:00:01'), 'lista não é data lida');
+    }
+
+    /** O link vale até 23:59:59 do dia da emissão mais a validade. */
+    public function testExpiracaoNoFimDoUltimoDia(): void
+    {
+        self::assertSame('2026-12-07 23:59:59', Regras::expiracao('2026-12-07', 0)->format('Y-m-d H:i:s'));
+        self::assertSame('2026-12-08 23:59:59', Regras::expiracao('2026-12-07', 1)->format('Y-m-d H:i:s'));
+        self::assertSame('2027-01-06 23:59:59', Regras::expiracao('2026-12-07', 30)->format('Y-m-d H:i:s'));
+        self::assertSame('2026-12-07 23:59:59', Regras::expiracao('2026-12-07', -5)->format('Y-m-d H:i:s'), 'validade negativa vale zero');
+        $hoje = new \DateTimeImmutable('today');
+        self::assertSame($hoje->modify('+2 days')->format('Y-m-d') . ' 23:59:59', Regras::expiracao('data-invalida', 2)->format('Y-m-d H:i:s'), 'emissão inválida conta de hoje');
+        self::assertSame($hoje->format('Y-m-d') . ' 23:59:59', Regras::expiracao('', 0)->format('Y-m-d H:i:s'));
+    }
+
+    /** Expira no instante gravado (<=), não um segundo depois; sem data gravada, nunca expira. */
+    public function testExpiradoNaFronteira(): void
+    {
+        $expira = '2026-12-08 23:59:59';
+        self::assertFalse(Regras::expirado($expira, new \DateTimeImmutable('2026-12-08 23:59:58')));
+        self::assertTrue(Regras::expirado($expira, new \DateTimeImmutable('2026-12-08 23:59:59')));
+        self::assertTrue(Regras::expirado($expira, new \DateTimeImmutable('2026-12-09 00:00:00')));
+        self::assertFalse(Regras::expirado('', new \DateTimeImmutable('2099-01-01 00:00:00')));
+        self::assertFalse(Regras::expirado('0', new \DateTimeImmutable('2099-01-01 00:00:00')));
+        // Validade 0: o link gerado no dia vale até o fim do mesmo dia.
+        $no_dia = Regras::expiracao('2026-12-08', 0)->format('Y-m-d H:i:s');
+        self::assertFalse(Regras::expirado($no_dia, new \DateTimeImmutable('2026-12-08 23:59:58')));
+        self::assertTrue(Regras::expirado($no_dia, new \DateTimeImmutable('2026-12-09 00:00:00')));
+    }
 }

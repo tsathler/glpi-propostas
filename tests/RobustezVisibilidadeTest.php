@@ -285,4 +285,41 @@ final class RobustezVisibilidadeTest extends TestCase
             self::assertMatchesRegularExpression("/CAMPOS_INTERNOS = \\[[^\\]]*'$campo'/s", $codigo);
         }
     }
+
+    /**
+     * A ação em massa "Modificar" do GLPI só confere canEdit(), que aceita o direito de criar: o update
+     * de fora das ações do plugin também exige poder editar esta proposta (nível de leitura incluído).
+     */
+    public function testUpdateDeForaExigePoderEditarAProposta(): void
+    {
+        $codigo = (string) file_get_contents(dirname(__DIR__) . '/src/Proposta.php');
+        self::assertSame(
+            1,
+            preg_match('/function prepareInputForUpdate\(\$input\)\s*\{(?:\s*\/\/[^\n]*)*\s*if \(\$this->acao_interna\) \{\s*return \$input;\s*\}(?:\s*\/\/[^\n]*)*\s*if \(!static::canUpdate\(\) \|\| !\$this->canUpdateItem\(\)\) \{/', $codigo),
+            'prepareInputForUpdate deve recusar, logo depois das ações internas, quem não pode editar a proposta'
+        );
+    }
+
+    /** As listas suspensas do GLPI (operador "é" da busca, API) usam getSystemSQLCriteria, não o hook da busca. */
+    public function testListaSuspensaDePropostasSegueOFiltroDeLeitura(): void
+    {
+        $codigo = (string) file_get_contents(dirname(__DIR__) . '/src/Proposta.php');
+        self::assertSame(
+            1,
+            preg_match('/public static function getSystemSQLCriteria\(\?string \$tablename = null\): array\s*\{\s*if \(Session::getLoginUserID\(\) === false\) \{\s*return \[\];\s*\}\s*return self::criteriosVisibilidade\(\$tablename\);/', $codigo),
+            'Proposta::getSystemSQLCriteria deve devolver criteriosVisibilidade($tablename) (e nada sem usuário logado)'
+        );
+        self::assertStringContainsString("(\$tabela ?? self::getTable()) . '.users_id_consultor'", $codigo);
+    }
+
+    /** O id nunca vem do input na criação: travaria o auto incremento ou reusaria o número de uma excluída. */
+    public function testCriacaoIgnoraIdEnviado(): void
+    {
+        $codigo = (string) file_get_contents(dirname(__DIR__) . '/src/Proposta.php');
+        self::assertSame(
+            1,
+            preg_match('/function prepareInputForAdd\(\$input\)\s*\{(?:\s*\/\/[^\n]*)*\s*unset\(\$input\[\'id\'\], \$this->fields\[\'id\'\]\);/', $codigo),
+            'prepareInputForAdd deve começar tirando o id do input e dos campos'
+        );
+    }
 }

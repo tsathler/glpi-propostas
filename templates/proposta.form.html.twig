@@ -542,9 +542,21 @@
                      </button>
                   {% endif %}
                   {% if pode_duplicar %}
-                     <button type="submit" name="duplicar" value="1" class="btn btn-outline-secondary">
-                        <i class="ti ti-copy"></i> {{ __('Duplicar', 'propostas') }}
-                     </button>
+                     {# Mesma condição do GLPI para abrir o <form> (components/form/header.html.twig). Sem ele (proposta
+                        só para leitura, ex.: recursiva de uma entidade acima), o botão leva o seu próprio formulário. #}
+                     {% if params['canedit']|default(item.canEdit(item.fields['id'])) %}
+                        <button type="submit" name="duplicar" value="1" class="btn btn-outline-secondary">
+                           <i class="ti ti-copy"></i> {{ __('Duplicar', 'propostas') }}
+                        </button>
+                     {% else %}
+                        <form method="post" action="{{ item.getFormURL() }}" class="d-inline">
+                           <input type="hidden" name="id" value="{{ item.fields['id'] }}">
+                           <input type="hidden" name="_glpi_csrf_token" value="{{ csrf_token() }}">
+                           <button type="submit" name="duplicar" value="1" class="btn btn-outline-secondary">
+                              <i class="ti ti-copy"></i> {{ __('Duplicar', 'propostas') }}
+                           </button>
+                        </form>
+                     {% endif %}
                   {% endif %}
                   {% if pode_recusar %}
                      <button type="button" class="btn btn-outline-danger" data-bs-toggle="collapse" data-bs-target="#propostas-recusa"

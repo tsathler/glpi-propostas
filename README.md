@@ -54,7 +54,7 @@ sudo -u www-data php bin/console cache:clear
 
 O plugin usa os recursos nativos do GLPI, que já são editáveis pela tela:
 
-- **Ações automáticas** (Configurar > Ações automáticas, tipo *Proposta*): frequência, horário ("Executar entre"), liga/desliga e o botão Executar de `expirar`, `lembrar` e `limpar`, com o log de cada execução.
+- **Ações automáticas** (Configurar > Ações automáticas; `expirar` e `lembrar` no tipo *Proposta*, `limpar` no tipo *Acesso ao link*): frequência, horário ("Executar entre"), liga/desliga e o botão Executar de cada uma, com o log de cada execução.
 - **E-mails** (Configurar > Notificações): assunto, corpo e destinatários de cada evento em *Notificações* e *Modelos de notificação*. Os eventos usam o modelo "Propostas"; para um texto diferente por evento, crie outro modelo e troque na notificação. Reinstalar o plugin não sobrescreve o que foi editado.
 - **Regras de negócio para chamados** (Administração > Regras): urgência, impacto, SLA, grupo e outros campos do chamado aberto pelo plugin, com critério pela categoria ou pelo título ("Proposta nº").
 - **Perfis** (Administração > Perfis, aba Propostas): quem vê, cria, gerencia modelos e vê dados pessoais.
@@ -80,25 +80,39 @@ O GLPI pode ficar só na rede interna. Para o cliente abrir o link de fora, crie
 # No bloco http: até 10 pedidos por segundo por IP nas rotas públicas.
 limit_req_zone $binary_remote_addr zone=propostas:1m rate=10r/s;
 
+# No bloco http: o token é a única senha do link; o log grava o endereço com *** no lugar dele.
+map $request_uri $uri_sem_token {
+    "~^(/plugins/propostas/p/)[^/?]*(.*)$"  "$1***$2";
+    default                                 $request_uri;
+}
+log_format propostas '$remote_addr - $remote_user [$time_local] "$request_method $uri_sem_token $server_protocol" $status $body_bytes_sent "$http_user_agent"';
+
 server {
     listen 443 ssl;
     server_name propostas.exemplo.com.br;
     # ssl_certificate / ssl_certificate_key do seu certificado
 
     root /caminho/do/glpi/public;
+    # Substitui o log padrão deste server, que gravaria o token.
+    access_log /var/log/nginx/propostas.access.log propostas;
 
-    # Entre aspas: sem elas, o Nginx termina a expressão na chave de "{43}".
-    location ~ "^/plugins/propostas/p/[A-Za-z0-9_-]{43}(/(aceitar|duvida|csrf|visto))?$" {
+    # Todo endereço em /p/ vai ao plugin: o link cortado ao copiar recebe a página "Proposta não encontrada".
+    location ^~ /plugins/propostas/p/ {
         # Sem limite, um script que pede tokens inventados ocupa o PHP-FPM do GLPI: o 404 também leva as imagens.
         limit_req zone=propostas burst=20 nodelay;
         include fastcgi_params;
         fastcgi_param SCRIPT_FILENAME $document_root/index.php;
+        # O GLPI roteia pelo caminho que recebe: sem esta linha, um caminho com ".." que o Nginx
+        # resolve para /p/ chegaria ao PHP como o original e abriria outras páginas do GLPI.
+        fastcgi_param REQUEST_URI $uri$is_args$args;
         fastcgi_pass unix:/run/php/php-fpm.sock;   # ajuste para o seu PHP-FPM
     }
 
     location / { return 404; }
 }
 ```
+
+**Token em outros logs:** quando a checagem de CSRF de um envio falha, o GLPI grava o endereço completo, com o token, em `files/_log/access-errors.log`, e o `error_log` do Nginx também traz a linha do pedido em alguns erros (por exemplo, pedido barrado pelo `limit_req`); restrinja o acesso a esses arquivos.
 
 **IP real do cliente:** o exemplo acima entrega a requisição direto ao PHP, então o GLPI vê o IP de quem acessou. Se um proxy em outra máquina repassar as requisições (`proxy_pass`), todo cliente chega com o IP do proxy: o limite de 20 envios por hora passa a valer para todos os clientes juntos, e o aceite grava o IP do proxy. Nesse caso, configure o servidor do GLPI para confiar **só** no proxy e ler o IP do cabeçalho que ele envia. No Nginx do GLPI: `set_real_ip_from <IP do proxy>;` e `real_ip_header X-Forwarded-For;` (e no proxy: `proxy_set_header X-Forwarded-For $remote_addr;`). No Apache: `mod_remoteip` com `RemoteIPHeader X-Forwarded-For` e `RemoteIPInternalProxy <IP do proxy>`. Nunca confie nesse cabeçalho vindo de qualquer origem: o cliente poderia escolher o próprio IP.
 

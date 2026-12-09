@@ -189,7 +189,7 @@ final class PublicController extends AbstractController
             (string) $request->headers->get('User-Agent', '')
         );
         if ($erros !== []) {
-            $encerrada = $this->encerradaAgora($token);
+            $encerrada = $this->encerradaAgora($token, $erros);
             if ($encerrada !== null) {
                 return $encerrada;
             }
@@ -200,7 +200,8 @@ final class PublicController extends AbstractController
             ], Response::HTTP_UNPROCESSABLE_ENTITY);
         }
 
-        return new RedirectResponse($this->caminho($token) . '?ok=duvida', Response::HTTP_SEE_OTHER);
+        // Âncora própria: sem ela o navegador mantém a #responder do formulário e abre longe do aviso.
+        return new RedirectResponse($this->caminho($token) . '?ok=duvida#aviso', Response::HTTP_SEE_OTHER);
     }
 
     /**
@@ -219,13 +220,18 @@ final class PublicController extends AbstractController
      * Resposta recusada porque o consultor mexeu na proposta no mesmo instante (recusa, reabrir, cancelar):
      * busca de novo pelo token e mostra a página de aviso, em vez de desenhar o conteúdo atual (que pode
      * ser um rascunho em edição) para um link que já não vale.
+     *
+     * @param list<string> $erros mostrados na página da aceita (a dúvida que não foi enviada)
      */
-    private function encerradaAgora(string $token): ?Response
+    private function encerradaAgora(string $token, array $erros = []): ?Response
     {
         $proposta = Proposta::buscarPorToken($token);
-        // Aceita noutra aba enquanto esta enviava: mostra a página da aceita, sem o erro ao lado.
+        // Aceita noutra aba enquanto esta enviava: mostra a página da aceita. O aceite repetido vai sem erro;
+        // a dúvida leva o erro, senão o cliente não fica sabendo que ela não foi enviada.
         if ($proposta !== null && $proposta->fields['status'] === Proposta::STATUS_ACEITA) {
-            return new RedirectResponse($this->caminho($token), Response::HTTP_SEE_OTHER);
+            return $erros === []
+                ? new RedirectResponse($this->caminho($token), Response::HTTP_SEE_OTHER)
+                : $this->paginaProposta($proposta, $token, ['erros' => $erros], Response::HTTP_CONFLICT);
         }
 
         return $this->verificarDisponivel($proposta);
@@ -333,9 +339,10 @@ final class PublicController extends AbstractController
             'acao_aceite' => $this->caminho($token) . '/aceitar#responder',
             'acao_duvida' => $this->caminho($token) . '/duvida#responder',
             'acao_csrf'   => $this->caminho($token) . '/csrf',
-            // Só enquanto o cliente ainda não viu (status Enviada): depois disso a página não avisa mais.
-            'acao_visto'  => $proposta->fields['status'] === Proposta::STATUS_ENVIADA ? $this->caminho($token) . '/visto' : null,
-            'visto_csrf'  => $proposta->fields['status'] === Proposta::STATUS_ENVIADA ? \Session::getNewCSRFToken() : null,
+            // Em todo status com página: cada visita confirmada conta no último acesso e no número de acessos.
+            // Só a primeira muda Enviada -> Visualizada (Proposta::confirmarVisualizacao).
+            'acao_visto'  => $this->caminho($token) . '/visto',
+            'visto_csrf'  => \Session::getNewCSRFToken(),
             'form_aberto' => null,
             'erros'       => [],
             'valores'     => [],
