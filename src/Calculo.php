@@ -270,14 +270,15 @@ final class Calculo
     }
 
     /**
-     * Casas para mostrar um preço: 2, ou até 4 quando o preço tem mais (R$ 0,0125), como no banco.
+     * Casas para mostrar um preço: 2, ou até 4 quando o preço tem mais (R$ 0,0125), como no banco. Só a
+     * moeda() pede mais que 4.
      */
-    public static function casasDecimais(mixed $valor): int
+    public static function casasDecimais(mixed $valor, int $maximo = 4): int
     {
-        $texto = rtrim(sprintf('%.4F', round((float) $valor, 4)), '0');
+        $texto = rtrim(sprintf('%.' . $maximo . 'F', round((float) $valor, $maximo)), '0');
         $casas = strlen((string) strrchr($texto, '.')) - 1;
 
-        return max(2, min(4, $casas));
+        return max(2, min($maximo, $casas));
     }
 
     /**
@@ -290,24 +291,32 @@ final class Calculo
     }
 
     /**
-     * Preço de uma unidade com desconto como o cartão por unidade mostra: nas casas do preço, ou com até 4 casas
-     * quando, nessas casas, vezes a quantidade não daria o subtotal (R$ 10 com 33,33% em 3 unidades: R$ 6,667,
-     * porque 3 x 6,67 daria 20,01 e o total é 20,00).
+     * Preço de uma unidade com desconto como o cartão por unidade mostra: nas casas do preço, ou com 4, 5 ou 6
+     * casas (as primeiras que fecham) quando, nas casas do preço, vezes a quantidade não daria o subtotal
+     * (R$ 10 com 33,33% em 3 unidades: R$ 6,667, porque 3 x 6,67 daria 20,01 e o total é 20,00; R$ 19,99 com
+     * 12,5% em 400 unidades: R$ 17,49125). Se nenhuma fecha, fica com 4.
      */
     public static function precoUnitarioExibido(mixed $quantidade, mixed $valor_unitario, mixed $desconto_pct): float
     {
-        $final = self::precoUnitarioFinal($valor_unitario, $desconto_pct);
-        if (abs(self::arredondar((float) $quantidade * $final) - self::subtotal($quantidade, $valor_unitario, $desconto_pct)) < 0.001) {
-            return $final;
+        $subtotal = self::subtotal($quantidade, $valor_unitario, $desconto_pct);
+        $exato = (float) $valor_unitario * (1 - (float) $desconto_pct / 100);
+        foreach ([self::casasDecimais($valor_unitario), 4, 5, 6] as $casas) {
+            $preco = self::arredondar($exato, $casas);
+            if (abs(self::arredondar((float) $quantidade * $preco) - $subtotal) < 0.001) {
+                return $preco;
+            }
         }
 
-        return self::arredondar((float) $valor_unitario * (1 - (float) $desconto_pct / 100), 4);
+        return self::arredondar($exato, 4);
     }
 
-    /** "R$ 1.234,50" ou "R$ 0,0125": formato brasileiro, com as casas do próprio preço. */
+    /**
+     * "R$ 1.234,50" ou "R$ 0,0125": formato brasileiro, com as casas do próprio preço. Até 6 casas, para o
+     * preço por unidade de precoUnitarioExibido; a partir de 1e9 o float não guarda 6 casas exatas, e ficam 4.
+     */
     public static function moeda(float|int|string $valor): string
     {
-        return 'R$ ' . number_format((float) $valor, self::casasDecimais($valor), ',', '.');
+        return 'R$ ' . number_format((float) $valor, self::casasDecimais($valor, abs((float) $valor) < 1e9 ? 6 : 4), ',', '.');
     }
 
     /**

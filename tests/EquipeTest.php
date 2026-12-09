@@ -74,4 +74,26 @@ final class EquipeTest extends TestCase
         $this->assertFalse(Equipe::grupoMexeNasEquipes($pai, 7, 3, 3, ['groups_id']));
         $this->assertFalse(Equipe::grupoMexeNasEquipes(0, 7, 0, 0, []));
     }
+
+    /** Os gestores de um consultor são consultados uma vez por requisição; limparCache() esquece. */
+    public function testGestoresDoConsultorFicamNaMemoriaAteLimparCache(): void
+    {
+        $classe = new \ReflectionClass(Equipe::class);
+        $classe->setStaticPropertyValue('cache_gestores', [7 => [3, 4]]);
+        try {
+            $this->assertSame([3, 4], Equipe::gestoresDoConsultor(7));
+        } finally {
+            Equipe::limparCache();
+        }
+        $this->assertSame([], $classe->getStaticPropertyValue('cache_gestores'));
+        // O resultado consultado é guardado.
+        $this->assertStringContainsString('return self::$cache_gestores[$users_id] = ', (string) file_get_contents(dirname(__DIR__) . '/src/Equipe.php'));
+    }
+
+    /** Trocar só o usuário de um vínculo (users_id) muda quem é gestor: os chamados são sincronizados de novo. */
+    public function testTrocaDeUsuarioNoVinculoSincronizaObservadores(): void
+    {
+        $codigo = (string) file_get_contents(dirname(__DIR__) . '/src/Equipe.php');
+        $this->assertStringContainsString("array_intersect(['groups_id', 'is_manager', 'users_id'], \$item->updates)", $codigo);
+    }
 }

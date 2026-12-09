@@ -27,9 +27,9 @@ function plugin_propostas_install(): bool
     // instalação que parasse entre elas não poderia ser refeita.
     $motivos_iniciais = [
         'Preço / taxa acima do esperado' => false,
-        'Fechou com outro agente de integração' => false,
-        'Vai contratar direto, sem agente' => false,
-        'Já cumpre a cota de aprendizagem / não precisa agora' => false,
+        'Fechou com outro fornecedor' => false,
+        'Vai fazer por conta própria' => false,
+        'Não precisa agora' => false,
         'Sem vaga ou sem orçamento no momento' => false,
         'Condições do contrato' => false,
         'Outro' => true,
@@ -564,6 +564,17 @@ function plugin_propostas_addDefaultWhere($itemtype): array
     // nas entidades ativas. Sem isso, quem lê "as próprias" listaria os de todos pela API.
     if (in_array($itemtype, [GlpiPlugin\Propostas\PropostaItem::class, GlpiPlugin\Propostas\PropostaBloco::class], true)) {
         return [$itemtype::getTable() . '.' . $itemtype::$items_id => GlpiPlugin\Propostas\Proposta::subconsultaVisiveis()];
+    }
+    // Itens e blocos dos modelos: as tabelas não têm entities_id, então o GLPI não filtra por entidade.
+    // Só os dos modelos das entidades ativas (e os recursivos das entidades acima).
+    if (in_array($itemtype, [GlpiPlugin\Propostas\ModeloItem::class, GlpiPlugin\Propostas\ModeloBloco::class], true)) {
+        $modelos = GlpiPlugin\Propostas\Modelo::getTable();
+
+        return [$itemtype::getTable() . '.' . $itemtype::$items_id => new Glpi\DBAL\QuerySubQuery([
+            'SELECT' => $modelos . '.id',
+            'FROM'   => $modelos,
+            'WHERE'  => getEntitiesRestrictCriteria($modelos, '', '', true),
+        ])];
     }
 
     return [];

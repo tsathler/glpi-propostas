@@ -78,7 +78,7 @@ final class Regras
     public static function normalizarOrdem(array $input): array
     {
         if (array_key_exists('ordem', $input)) {
-            $input['ordem'] = max(0, min(2147483647, (int) $input['ordem']));
+            $input['ordem'] = is_scalar($input['ordem']) ? max(0, min(2147483647, (int) $input['ordem'])) : 0;
         }
         if (array_key_exists('depois_dos_valores', $input)) {
             $input['depois_dos_valores'] = (int) !empty($input['depois_dos_valores']);

@@ -222,4 +222,27 @@ final class RobustezRegrasTest extends TestCase
         // Conta caracteres, não bytes: 3.000 letras acentuadas passam.
         self::assertSame([], Regras::errosDaDuvida('Ana', str_repeat('ç', 3000)));
     }
+
+    /** POST duplicar=1 sem id chega num objeto vazio: não há o que copiar. */
+    public function testDuplicarRecusaPropostaQueAindaNaoExiste(): void
+    {
+        $codigo = (string) file_get_contents(dirname(__DIR__) . '/src/Proposta.php');
+        self::assertSame(
+            1,
+            preg_match('/function duplicar\(array \$tela = \[\]\): int\|false\s*\{\s*if \(\$this->isNewItem\(\)\) \{\s*return false;\s*\}/', $codigo),
+            'Proposta::duplicar() deve começar recusando o item novo'
+        );
+    }
+
+    /** Sem o terceiro argumento, Html::formatNumber usa as casas decimais da configuração do GLPI (1 a 4). */
+    public function testValoresNaTelaNaoDependemDasCasasDecimaisDoGlpi(): void
+    {
+        foreach (glob(dirname(__DIR__) . '/src/*.php') ?: [] as $arq) {
+            foreach (file($arq) ?: [] as $n => $linha) {
+                if (str_contains($linha, 'Html::formatNumber(')) {
+                    self::assertMatchesRegularExpression('/Html::formatNumber\(.+, false, .+\)/', $linha, basename($arq) . ':' . ($n + 1));
+                }
+            }
+        }
+    }
 }

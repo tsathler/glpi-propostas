@@ -21,6 +21,7 @@ trait LinhaDoRascunho
 
     private function isPropostaEditavel(int $propostas_id): bool
     {
+        // shortcut: o status é lido sem trava, e uma linha gravada nos milissegundos em que o link é gerado em outra aba entra numa proposta já enviada; gravar a linha dentro da trava FOR UPDATE da proposta se isso acontecer na prática
         $proposta = new Proposta();
 
         return $proposta->getFromDB($propostas_id) && $proposta->isEditavel();

@@ -90,13 +90,3 @@ function plugin_init_propostas(): void
         $PLUGIN_HOOKS[Hooks::CONFIG_PAGE]['propostas'] = 'front/config.form.php';
     }
 }
-
-function plugin_propostas_check_prerequisites(): bool
-{
-    return true;
-}
-
-function plugin_propostas_check_config($verbose = false): bool
-{
-    return true;
-}

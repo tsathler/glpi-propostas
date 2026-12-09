@@ -278,7 +278,6 @@ final class Marca
             return sprintf(__('%s: o servidor não conseguiu abrir a imagem (extensão GD do PHP).', 'propostas'), $nome);
         }
         if (!is_dir(self::pasta()) && !@mkdir(self::pasta(), 0755, true)) {
-            imagedestroy($imagem);
             return __('Não foi possível gravar a imagem na pasta de arquivos do plugin.', 'propostas');
         }
 
@@ -288,7 +287,10 @@ final class Marca
         $base = self::pasta() . '/decoracao-' . $vaga;
         $webp = function_exists('imagewebp');
         $ok = $webp ? imagewebp($imagem, $base . '.novo', 82) : imagepng($imagem, $base . '.novo', 9);
-        imagedestroy($imagem);
+        if (!$ok) {
+            // Gravação pela metade não fica na pasta.
+            @unlink($base . '.novo');
+        }
 
         return $ok && self::trocarArquivo($base . '.novo', $base . ($webp ? '.webp' : '.png'), [$base . '.webp', $base . '.png'])
             ? null
@@ -365,7 +367,10 @@ final class Marca
         imagealphablending($imagem, false);
         imagesavealpha($imagem, true);
         $ok = imagepng($imagem, $novo, 9);
-        imagedestroy($imagem);
+        if (!$ok) {
+            // Gravação pela metade não fica na pasta.
+            @unlink($novo);
+        }
         $antigos = array_map(static fn (string $e): string => self::pasta() . '/logo.' . $e, array_values(self::TIPOS));
 
         return $ok && self::trocarArquivo($novo, self::pasta() . '/logo.png', $antigos)
@@ -407,11 +412,13 @@ final class Marca
     private static function validarUpload(array $arquivo, string $rotulo): array|string
     {
         $origem = (string) ($arquivo['tmp_name'] ?? '');
-        if ((int) ($arquivo['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK || !is_uploaded_file($origem)) {
-            return sprintf(__('%s: não foi possível receber o arquivo.', 'propostas'), $rotulo);
-        }
-        if ((int) ($arquivo['size'] ?? 0) > self::TAMANHO_MAXIMO) {
+        $erro = (int) ($arquivo['error'] ?? UPLOAD_ERR_NO_FILE);
+        // Acima do upload_max_filesize do PHP o arquivo nem chega: só vem o código do erro.
+        if (in_array($erro, [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true) || (int) ($arquivo['size'] ?? 0) > self::TAMANHO_MAXIMO) {
             return sprintf(__('%s: a imagem pode ter no máximo 2 MB.', 'propostas'), $rotulo);
+        }
+        if ($erro !== UPLOAD_ERR_OK || !is_uploaded_file($origem)) {
+            return sprintf(__('%s: não foi possível receber o arquivo.', 'propostas'), $rotulo);
         }
         $info = @getimagesize($origem);
         $tipo = is_array($info) ? (string) ($info['mime'] ?? '') : '';
@@ -502,7 +509,6 @@ final class Marca
             if ($cortada instanceof \GdImage) {
                 imagealphablending($cortada, false);
                 imagesavealpha($cortada, true);
-                imagedestroy($imagem);
                 $imagem = $cortada;
             }
         }
@@ -518,7 +524,6 @@ final class Marca
             imagesavealpha($menor, true);
             imagefill($menor, 0, 0, imagecolorallocatealpha($menor, 0, 0, 0, 127));
             imagecopyresampled($menor, $imagem, 0, 0, 0, 0, $nova_largura, $nova_altura, $largura, $altura);
-            imagedestroy($imagem);
             $imagem = $menor;
         }
 

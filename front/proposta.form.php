@@ -40,7 +40,8 @@ if (isset($_POST['add'])) {
         isset($_POST['reabrir'])    => $proposta->reabrir(),
         isset($_POST['cancelar'])   => $proposta->cancelar(),
         isset($_POST['recusar'])    => $proposta->registrarRecusa(
-            (int) ($_POST['plugin_propostas_motivorecusas_id'] ?? 0),
+            // Lista no lugar do número viraria 1, o id de um motivo.
+            is_scalar($_POST['plugin_propostas_motivorecusas_id'] ?? null) ? (int) $_POST['plugin_propostas_motivorecusas_id'] : 0,
             is_string($_POST['recusa_detalhe'] ?? null) ? $_POST['recusa_detalhe'] : ''
         ),
     };

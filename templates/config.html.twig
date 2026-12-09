@@ -7,7 +7,7 @@
    <div class="card-header">
       <h3 class="card-title"><i class="ti ti-file-dollar"></i> {{ __('Propostas', 'propostas') }}</h3>
    </div>
-   <form method="post" class="card-body" enctype="multipart/form-data" id="propostas-config">
+   <form method="post" class="card-body" enctype="multipart/form-data" id="propostas-config" data-track-changes="true">
       <input type="hidden" name="_glpi_csrf_token" value="{{ csrf_token() }}">
       <div class="mb-3">
          <label class="form-label" for="url_publica">{{ __('Endereço externo do link público', 'propostas') }}</label>
@@ -307,21 +307,30 @@
       <button type="submit" name="update" value="1" class="btn btn-primary">
          <i class="ti ti-device-floppy"></i> {{ _x('button', 'Save') }}
       </button>
-      {% if equipes_groups_id > 0 %}
-         <button type="submit" name="sincronizar" value="1" class="btn btn-outline-secondary ms-2"
+   </form>
+   {% if equipes_groups_id > 0 %}
+      {# Formulário próprio: não envia (nem valida) os campos de cima. Com algo digitado e não salvo, o
+         navegador pergunta antes de sair (data-block-on-unsaved, do GLPI). #}
+      <form method="post" class="card-body">
+         <input type="hidden" name="_glpi_csrf_token" value="{{ csrf_token() }}">
+         <button type="submit" name="sincronizar" value="1" class="btn btn-outline-secondary" data-block-on-unsaved="true"
                  title="{{ __('Acerta o gestor observador em todos os chamados abertos das propostas', 'propostas') }}">
             <i class="ti ti-refresh"></i> {{ __('Sincronizar observadores', 'propostas') }}
          </button>
-      {% endif %}
-   </form>
+      </form>
+   {% endif %}
 </div>
 <script>
+   // O aviso de alterações não salvas só liga ao digitar: a tela que volta de um salvamento recusado já chega com elas.
+   {% if digitado %}setHasUnsavedChanges(true);{% endif %}
    // Sem isso, um envio acima do limite do servidor chega vazio e a tela só mostra um erro de token.
    document.getElementById('propostas-config').addEventListener('submit', (e) => {
       let total = 0;
       e.target.querySelectorAll('input[type=file]').forEach((i) => { for (const f of i.files) { total += f.size; } });
       if ({{ limite_envio }} > 0 && total > {{ limite_envio }}) {
          e.preventDefault();
+         // O GLPI desliga o aviso de alterações não salvas em todo envio, mesmo cancelado: religa depois dele.
+         setTimeout(() => setHasUnsavedChanges(true));
          alert({{ __('As imagens escolhidas passam do limite de um envio (%s). Envie menos imagens de cada vez.', 'propostas')|format(limite_envio|formatted_size)|json_encode|raw }});
       }
    });

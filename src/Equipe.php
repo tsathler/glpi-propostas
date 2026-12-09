@@ -24,6 +24,9 @@ final class Equipe
     /** @var list<int>|null */
     private static ?array $cache_equipes = null;
 
+    /** @var array<int, list<int>> gestores por consultor, na requisição */
+    private static array $cache_gestores = [];
+
     /** Sincronização pedida pelos ganchos de grupo, feita uma vez no fim da requisição. */
     private static bool $sincronizacao_agendada = false;
 
@@ -41,6 +44,7 @@ final class Equipe
     public static function limparCache(): void
     {
         self::$cache_equipes = null;
+        self::$cache_gestores = [];
     }
 
     /**
@@ -204,13 +208,16 @@ final class Equipe
         if ($users_id <= 0) {
             return [];
         }
+        if (isset(self::$cache_gestores[$users_id])) {
+            return self::$cache_gestores[$users_id];
+        }
         $equipes = array_column(self::vinculos(['users_id' => $users_id]), 'groups_id');
         if ($equipes === []) {
-            return [];
+            return self::$cache_gestores[$users_id] = [];
         }
         $ids = array_column(self::vinculos(['groups_id' => array_values(array_unique($equipes)), 'is_manager' => 1]), 'users_id');
 
-        return array_values(array_diff(array_unique($ids), [$users_id]));
+        return self::$cache_gestores[$users_id] = array_values(array_diff(array_unique($ids), [$users_id]));
     }
 
     /** Direitos do perfil ativo no direito Propostas. */
@@ -432,11 +439,11 @@ final class Equipe
      * Ganchos de grupos (setup.php)
      * ------------------------------------------------------------------ */
 
-    /** Entrada, saída ou mudança de Responsável numa equipe. */
+    /** Entrada, saída, troca de usuário ou mudança de Responsável numa equipe. */
     public static function aoMudarMembro(\CommonDBTM $item): void
     {
-        // Alteração que não mexe em grupo nem em Responsável (ex.: "receber notificações") não muda observadores.
-        if (!empty($item->updates) && array_intersect(['groups_id', 'is_manager'], $item->updates) === []) {
+        // Alteração que não mexe em grupo, usuário nem Responsável (ex.: "receber notificações") não muda observadores.
+        if (!empty($item->updates) && array_intersect(['groups_id', 'is_manager', 'users_id'], $item->updates) === []) {
             return;
         }
         $grupo = (int) ($item->fields['groups_id'] ?? 0);

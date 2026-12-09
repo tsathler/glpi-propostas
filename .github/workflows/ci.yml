@@ -39,6 +39,10 @@ jobs:
           find . -path ./vendor -prune -o -name '*.php' -print0 \
             | xargs -0 -n1 php -l > /dev/null
 
+      # Sem gd ou exif, os testes do logotipo seriam pulados sem aviso.
+      - name: Extensões gd e exif carregadas
+        run: php -r 'exit(extension_loaded("gd") && function_exists("exif_read_data") ? 0 : 1);'
+
       - name: Testes (PHPUnit)
         run: vendor/bin/phpunit
 
@@ -94,8 +98,8 @@ jobs:
         run: |
           versao=$(grep -oP "PLUGIN_PROPOSTAS_VERSION', '\K[^']+" setup.php)
           echo "setup.php: $versao"
-          if ! grep -qE "^## \[(Unreleased|${versao//./\\.})\]" CHANGELOG.md; then
-            echo "CHANGELOG.md não tem seção [Unreleased] nem [$versao]."; exit 1
+          if ! grep -qE "^## \[${versao//./\\.}\]" CHANGELOG.md; then
+            echo "CHANGELOG.md não tem a seção [$versao]."; exit 1
           fi
 
       - name: Zip da release só com arquivos do plugin

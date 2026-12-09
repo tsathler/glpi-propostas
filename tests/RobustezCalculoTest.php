@@ -221,6 +221,33 @@ final class RobustezCalculoTest extends TestCase
         self::assertSame(0.0113, Calculo::precoUnitarioExibido(1, '0.0125', 10));
     }
 
+    /** Quando 4 casas não fecham a conta, o preço por unidade sai com 5 ou 6, e a moeda mostra essas casas. */
+    public function testPrecoUnitarioExibidoComCincoCasas(): void
+    {
+        // 400 x 17,4913 = 6.996,52, mas o subtotal é 6.996,50: o preço exato é 17,49125.
+        self::assertSame(6996.5, Calculo::subtotal(400, '19.99', '12.5'));
+        self::assertSame(17.49125, Calculo::precoUnitarioExibido(400, '19.99', '12.5'));
+        self::assertSame('R$ 17,49125', Calculo::moeda(Calculo::precoUnitarioExibido(400, '19.99', '12.5')));
+        // 50 x 17,4913 = 874,57, mas o subtotal é 874,56.
+        self::assertSame(874.56, Calculo::subtotal(50, '19.99', '12.5'));
+        self::assertSame(17.49125, Calculo::precoUnitarioExibido(50, '19.99', '12.5'));
+        // O caso de 4 casas continua igual, e o que já fecha em 2 casas também.
+        self::assertSame('R$ 6,667', Calculo::moeda(Calculo::precoUnitarioExibido(3, 10, 33.33)));
+        self::assertSame('R$ 45,00', Calculo::moeda(Calculo::precoUnitarioExibido(4, 50, 10)));
+        // Nenhuma de 4, 5 ou 6 casas fecha (o preço exato é 0,33333332): fica em 4.
+        self::assertSame(0.3333, Calculo::precoUnitarioExibido(1000000, '0.3334', '0.02'));
+    }
+
+    /** Valor grande continua com 2 casas: acima de 1e9 o float não guarda 6 casas exatas. */
+    public function testMoedaDeValorGrandeNaoGanhaCasas(): void
+    {
+        self::assertSame('R$ 123.456.789.012,35', Calculo::moeda(123456789012.35));
+        self::assertSame('R$ 17,49125', Calculo::moeda(17.49125));
+        self::assertSame('R$ 0,000012', Calculo::moeda(0.000012));
+        // Mais de 6 casas: arredonda para 6.
+        self::assertSame('R$ 1,234568', Calculo::moeda('1.23456789'));
+    }
+
     // ---- regra de preço ----
 
     public function testPrecoPermitidoComparaEmQuatroCasas(): void

@@ -151,9 +151,10 @@ class Proposta extends CommonDBTM
         return parent::canUpdateItem() && $this->visivelParaUsuario();
     }
 
+    /** Sem lixeira (a tabela não tem is_deleted): o GLPI troca excluir por remover, então valem as mesmas condições. */
     public function canDeleteItem(): bool
     {
-        return parent::canDeleteItem() && $this->visivelParaUsuario();
+        return $this->canPurgeItem();
     }
 
     /**
@@ -950,6 +951,9 @@ class Proposta extends CommonDBTM
      */
     public function duplicar(array $tela = []): int|false
     {
+        if ($this->isNewItem()) {
+            return false;
+        }
         if (Regras::empresaApagadaNaTela($this->fields, $tela)) {
             Session::addMessageAfterRedirect(htmlescape(__('Informe o CNPJ e a razão social da empresa antes de duplicar.', 'propostas')), false, ERROR);
             return false;
@@ -1868,7 +1872,7 @@ class Proposta extends CommonDBTM
      */
     public function getTotaisFormatados(): array
     {
-        return array_map(static fn (float $v): string => Html::formatNumber($v), $this->getTotais());
+        return array_map(static fn (float $v): string => Html::formatNumber($v, false, 2), $this->getTotais());
     }
 
     /**

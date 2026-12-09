@@ -10,6 +10,11 @@ use GlpiPlugin\Propostas\Marca;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
+// Tradução do GLPI: no teste, o texto como veio.
+if (!function_exists('__')) {
+    eval('function __(string $s, string $d = ""): string { return $s; }');
+}
+
 final class MarcaTest extends TestCase
 {
     /** @return array<string, array{mixed, ?string}> */
@@ -93,6 +98,17 @@ linha   dois", Marca::PRIVACIDADE_MAXIMO));
         self::assertSame([$simples], Marca::arquivosEnviados($simples));
         self::assertSame([], Marca::arquivosEnviados([]));
         self::assertSame([], Marca::arquivosEnviados(['name' => [''], 'type' => [''], 'tmp_name' => [''], 'error' => [UPLOAD_ERR_NO_FILE], 'size' => [0]]));
+    }
+
+    /** Acima do upload_max_filesize do PHP o arquivo nem chega: só vem o código do erro. */
+    public function testArquivoAcimaDoLimiteDoPhpRecebeAMensagemDoTamanho(): void
+    {
+        foreach ([UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE] as $erro) {
+            $mensagem = Marca::salvarLogo(['name' => 'logo.png', 'type' => '', 'tmp_name' => '', 'error' => $erro, 'size' => 0]);
+            self::assertStringContainsString('no máximo 2 MB', (string) $mensagem, 'erro ' . $erro);
+        }
+        $parcial = Marca::salvarLogo(['name' => 'logo.png', 'type' => '', 'tmp_name' => '', 'error' => UPLOAD_ERR_PARTIAL, 'size' => 0]);
+        self::assertStringContainsString('não foi possível receber', (string) $parcial);
     }
 
     public function testContraste(): void

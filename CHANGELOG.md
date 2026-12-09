@@ -12,9 +12,29 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 ### Changed
 
 - Modelo: a categoria do chamado só é aceita se servir para o tipo de chamado da configuração (requisição ou incidente), e o grupo técnico só se puder receber chamados atribuídos. A lista de categorias da tela do modelo mostra só as do tipo configurado. Antes, uma categoria errada só era descartada ao abrir o chamado.
+- Página do cliente: o logotipo é embutido uma vez só (fica no topo e sai do rodapé), e a página de aviso embute só os elementos decorativos que usa. As respostas ficam menores. Sem aviso de contato nem texto de rodapé, o rodapé não aparece.
+- Configuração: o prazo de guarda de IP e navegador usa a mesma validação dos outros números. A mensagem de valor inválido passa a ser "Prazo de guarda de IP e navegador (dias): informe um número de 1 a 3650."
+- Instalação nova: os motivos de recusa iniciais têm nomes genéricos (Fechou com outro fornecedor; Vai fazer por conta própria; Não precisa agora). Quem já tem o plugin instalado mantém os seus.
+- Sincronização de observadores: os gestores de cada consultor são consultados uma vez por requisição.
+- CI: a conferência de versão exige a seção da versão do `setup.php` no CHANGELOG (antes, `[Unreleased]` bastava); o lint dos templates recusa filtro, função ou teste Twig que não existe; a conferência do `|raw` cobre `templates/publico/`; o job de testes falha sem gd ou exif.
+
+### Removed
+
+- Relatório de propostas: exportação em LibreOffice (ODS), que saía sem formato de número (taxa como 0,3333… e valores sem casas fixas). O XLSX abre no LibreOffice.
+- Funções `plugin_propostas_check_prerequisites` e `plugin_propostas_check_config`, que sempre devolviam verdadeiro.
 
 ### Fixed
 
+- Proposta com aceite não pode mais ser excluída pela ação em massa "Excluir". A tabela não tem lixeira, e o GLPI trata excluir como remover; as duas permissões passam a ter as mesmas condições.
+- Duplicar sem uma proposta salva (pedido sem `id`) é recusado. Antes, criava uma proposta sem modelo e sem empresa.
+- A busca e a API REST só listam itens e blocos dos modelos das entidades ativas. Antes, listavam os de todas as entidades.
+- Quantidade, desconto, subtotal e totais saem sempre com 2 casas decimais, qualquer que seja a configuração de casas decimais do GLPI.
+- Preço por unidade com desconto, na página do cliente e na prévia do formulário: quando precisa de 5 ou 6 casas para fechar com o subtotal, sai com essas casas (400 × R$ 19,99 com 12,5%: R$ 17,49125, e não R$ 17,4913).
+- Trocar o usuário de um vínculo de equipe sincroniza de novo os observadores dos chamados. Antes, o gestor antigo continuava observando.
+- Configuração: "Sincronizar observadores" tem formulário próprio e não descarta mais, sem aviso, o que foi digitado nos outros campos; com alterações não salvas, o navegador pede confirmação antes de sair da página.
+- Identidade visual: imagem acima do limite de envio do PHP recebe a mensagem "a imagem pode ter no máximo 2 MB", e não "não foi possível receber o arquivo". Falha de gravação não deixa arquivo `.novo` na pasta do plugin.
+- Motivo da recusa e ordem de item ou bloco: uma lista no lugar do número (`campo[]=x`) é tratada como vazio, e não como 1.
+- README: a expressão do `location` no exemplo de Nginx vai entre aspas. Sem elas, o `nginx -t` recusa o `{43}`.
 - "Validade padrão" da configuração: o rótulo, a ajuda e o README diziam que ela valia para proposta nova, mas a proposta sempre usa a validade do modelo. Agora dizem "modelo novo".
 
 ## [2.0.0] - 2026-12-07

@@ -91,11 +91,11 @@ trait ValidaItem
             'id'             => $row['id'],
             'tipo'           => self::getTipos()[$row['tipo']] ?? $row['tipo'],
             'name'           => $row['name'],
-            'quantidade'     => Html::formatNumber($row['quantidade']),
+            'quantidade'     => Html::formatNumber($row['quantidade'], false, 2),
             // Preço com as casas que tiver (até 4), para não mostrar R$ 0,01 num preço de R$ 0,0125.
             'valor_unitario' => Html::formatNumber($row['valor_unitario'], false, Calculo::casasDecimais($row['valor_unitario'])),
-            'desconto_pct'   => Html::formatNumber($row['desconto_pct']),
-            'subtotal'       => Html::formatNumber(Calculo::subtotal($row['quantidade'], $row['valor_unitario'], $row['desconto_pct'])),
+            'desconto_pct'   => Html::formatNumber($row['desconto_pct'], false, 2),
+            'subtotal'       => Html::formatNumber(Calculo::subtotal($row['quantidade'], $row['valor_unitario'], $row['desconto_pct']), false, 2),
             'regra'          => Calculo::normalizarRegra($row['regra_preco'] ?? null),
             'campos'         => [
                 'quantidade'     => Calculo::numeroParaCampo($row['quantidade']),

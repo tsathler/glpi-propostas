@@ -75,6 +75,8 @@ final class RegrasTest extends TestCase
         self::assertSame(['ordem' => 7, 'depois_dos_valores' => 1], Regras::normalizarOrdem(['ordem' => '7', 'depois_dos_valores' => 'x']));
         self::assertSame(['depois_dos_valores' => 0], Regras::normalizarOrdem(['depois_dos_valores' => '0']));
         self::assertSame(['name' => 'a'], Regras::normalizarOrdem(['name' => 'a']));
+        // Lista no lugar do número (ordem[]=x): o (int) de uma lista é 1.
+        self::assertSame(['ordem' => 0], Regras::normalizarOrdem(['ordem' => ['x']]));
     }
 
     public function testMotivoQueExigeDetalheBarraDetalheVazio(): void

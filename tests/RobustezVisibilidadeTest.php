@@ -255,6 +255,27 @@ final class RobustezVisibilidadeTest extends TestCase
         self::assertStringContainsString('subconsultaVisiveis', $hook);
     }
 
+    /** Itens e blocos dos modelos não têm entities_id: o hook restringe pelos modelos das entidades ativas. */
+    public function testHookDeBuscaCobreItensEBlocosDosModelos(): void
+    {
+        $hook = (string) file_get_contents(dirname(__DIR__) . '/hook.php');
+        $funcao = substr($hook, (int) strpos($hook, 'function plugin_propostas_addDefaultWhere'));
+        self::assertStringContainsString('ModeloItem::class', $funcao);
+        self::assertStringContainsString('ModeloBloco::class', $funcao);
+        self::assertStringContainsString("getEntitiesRestrictCriteria(\$modelos, '', '', true)", $funcao);
+    }
+
+    /** Sem lixeira, o GLPI trata excluir como remover: as duas permissões têm que ser a mesma (proposta com aceite fica). */
+    public function testExcluirPropostaSegueAsCondicoesDeRemover(): void
+    {
+        $codigo = (string) file_get_contents(dirname(__DIR__) . '/src/Proposta.php');
+        self::assertSame(
+            1,
+            preg_match('/function canDeleteItem\(\): bool\s*\{\s*return \$this->canPurgeItem\(\);\s*\}/', $codigo),
+            'Proposta::canDeleteItem() deve devolver canPurgeItem()'
+        );
+    }
+
     /** Campos que o formulário nunca pode gravar (status, token, versão) saem do input na criação e na edição. */
     public function testCamposInternosSaemNaCriacaoENaEdicao(): void
     {

@@ -33,6 +33,21 @@ final class AjustesTest extends TestCase
         self::assertFalse(Ajustes::numeroValido('validade_padrao_dias', '366'));
     }
 
+    /** Prazo de guarda de IP e navegador (LGPD): 1 a 3650 dias, padrão 180. */
+    public function testPrazoDeGuardaDentroDosLimites(): void
+    {
+        foreach (['45', ' 1 ', 3650] as $valor) {
+            self::assertTrue(Ajustes::numeroValido('retencao_dias', $valor), var_export($valor, true));
+        }
+        foreach (['', '0', '3651', '-5', '45.5', '45,0', 'abc', null] as $valor) {
+            self::assertFalse(Ajustes::numeroValido('retencao_dias', $valor), var_export($valor, true));
+        }
+        self::assertSame(180, Ajustes::numeroDe([], 'retencao_dias'));
+        self::assertSame(180, Ajustes::numeroDe(['retencao_dias' => '0'], 'retencao_dias'));
+        self::assertSame(45, Ajustes::numeroDe(['retencao_dias' => '45'], 'retencao_dias'));
+        self::assertNotSame('', Ajustes::rotuloDoNumero('retencao_dias'));
+    }
+
     public function testTextoEmBrancoUsaOPadrao(): void
     {
         self::assertSame(Ajustes::PADROES['decisao_titulo'], Ajustes::textoDe([], 'decisao_titulo'));
