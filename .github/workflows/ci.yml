@@ -41,7 +41,9 @@ jobs:
 
       # Sem gd ou exif, os testes do logotipo seriam pulados sem aviso.
       - name: Extensões gd e exif carregadas
-        run: php -r 'exit(extension_loaded("gd") && function_exists("exif_read_data") ? 0 : 1);'
+        # Em bloco: numa linha só, o ": " do operador ternário quebra o YAML e o GitHub não roda a CI.
+        run: |
+          php -r 'exit(extension_loaded("gd") && function_exists("exif_read_data") ? 0 : 1);'
 
       - name: Testes (PHPUnit)
         run: vendor/bin/phpunit
