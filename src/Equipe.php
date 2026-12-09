@@ -301,6 +301,21 @@ final class Equipe
                 );
             }
         }
+        // Responsável sem "Ler da equipe" (nem "Ler todas") em nenhum perfil recebe os e-mails de gestor e observa
+        // os chamados da equipe, mas não vê as propostas dela.
+        $responsaveis = array_values(array_unique(array_merge([], ...array_values($gestores))));
+        if ($responsaveis !== []) {
+            global $DB;
+            $linhas = $DB->request([
+                'SELECT'     => ['glpi_profiles_users.users_id', 'glpi_profilerights.rights'],
+                'FROM'       => 'glpi_profiles_users',
+                'INNER JOIN' => ['glpi_profilerights' => ['ON' => ['glpi_profilerights' => 'profiles_id', 'glpi_profiles_users' => 'profiles_id']]],
+                'WHERE'      => ['glpi_profiles_users.users_id' => $responsaveis, 'glpi_profilerights.name' => PLUGIN_PROPOSTAS_RIGHT],
+            ]);
+            foreach (self::semVisaoDaEquipe($responsaveis, $linhas) as $users_id) {
+                $avisos[] = sprintf(__('%s é Responsável de equipe, mas nenhum perfil dele tem "Ler da equipe" ou "Ler todas": recebe os e-mails e observa os chamados da equipe sem ver as propostas.', 'propostas'), getUserName($users_id));
+            }
+        }
         foreach (self::equipes() as $groups_id) {
             $n = count(array_unique($gestores[$groups_id] ?? []));
             $nome = \Dropdown::getDropdownName('glpi_groups', $groups_id);
@@ -312,6 +327,25 @@ final class Equipe
         }
 
         return $avisos;
+    }
+
+    /**
+     * Responsáveis que não têm, em nenhum perfil, o nível de leitura da equipe ou de todas.
+     *
+     * @param list<int> $responsaveis
+     * @param iterable<array{users_id: int|string, rights: int|string}> $direitos linhas de perfil do direito de propostas
+     * @return list<int>
+     */
+    public static function semVisaoDaEquipe(array $responsaveis, iterable $direitos): array
+    {
+        $com_visao = [];
+        foreach ($direitos as $linha) {
+            if (((int) $linha['rights'] & (Visibilidade::EQUIPE | Visibilidade::TODAS)) !== 0) {
+                $com_visao[(int) $linha['users_id']] = true;
+            }
+        }
+
+        return array_values(array_filter($responsaveis, static fn (int $id): bool => !isset($com_visao[$id])));
     }
 
     /* ------------------------------------------------------------------

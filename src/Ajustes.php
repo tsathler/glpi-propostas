@@ -81,6 +81,25 @@ final class Ajustes
     }
 
     /**
+     * Papéis do consultor no chamado (CommonITILActor: 1 = requerente, 2 = técnico), os mesmos de entradaDoChamado.
+     *
+     * @param array<string, mixed> $config
+     * @return list<int>
+     */
+    public static function atoresDoConsultor(array $config): array
+    {
+        $papeis = [];
+        if (self::opcaoDe($config, 'chamado_requerente') === 'consultor') {
+            $papeis[] = 1;
+        }
+        if (self::opcaoDe($config, 'chamado_tecnico') === 'consultor') {
+            $papeis[] = 2;
+        }
+
+        return $papeis;
+    }
+
+    /**
      * A categoria serve para o tipo do chamado (1 = incidente, 2 = requisição)?
      *
      * @param array<string, mixed> $categoria campos da ITILCategory

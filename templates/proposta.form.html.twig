@@ -152,7 +152,8 @@
                   // fica no do modelo; travado ignora o digitado; mínimo abaixo do piso fica no piso.
                   const modelo = Number(tr.dataset.modelo);
                   const digitado = decimal(tr.querySelector('.propostas-campo-valor').value);
-                  let valor = digitado >= 0 && digitado < VALOR_MAXIMO ? digitado : modelo;
+                  // Com 4 casas, como a coluna do banco grava.
+                  let valor = digitado >= 0 && digitado < VALOR_MAXIMO ? arredondar(digitado, 4) : modelo;
                   if (tr.dataset.regra === 'travado' || (tr.dataset.regra === 'minimo' && valor < modelo)) { valor = modelo; }
                   const pDigitado = decimal(tr.querySelector('.propostas-campo-desconto').value);
                   const p = arredondar(pDigitado >= 0 && pDigitado <= 100 ? pDigitado : Number(tr.dataset.desconto), 2);

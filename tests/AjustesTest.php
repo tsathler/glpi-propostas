@@ -191,4 +191,17 @@ final class AjustesTest extends TestCase
         self::assertStringNotContainsString('proposta', $rotulo);
         self::assertStringContainsString('modelo novo', $rotulo);
     }
+
+    /** Papéis do consultor no chamado (1 = requerente, 2 = técnico), os mesmos da abertura do chamado. */
+    public function testAtoresDoConsultorSeguemAConfiguracao(): void
+    {
+        self::assertSame([1, 2], Ajustes::atoresDoConsultor([]));
+        self::assertSame([2], Ajustes::atoresDoConsultor(['chamado_requerente' => 'nenhum']));
+        self::assertSame([1], Ajustes::atoresDoConsultor(['chamado_tecnico' => 'nenhum']));
+        self::assertSame([], Ajustes::atoresDoConsultor(['chamado_requerente' => 'nenhum', 'chamado_tecnico' => 'nenhum']));
+        // Mesma decisão da abertura: com o papel ligado, o chamado nasce com o consultor nele.
+        $entrada = Ajustes::entradaDoChamado(['chamado_requerente' => 'nenhum'], 0, 0, 9, [], '');
+        self::assertArrayNotHasKey('_users_id_requester', $entrada);
+        self::assertSame(9, $entrada['_users_id_assign']);
+    }
 }

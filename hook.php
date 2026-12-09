@@ -577,17 +577,46 @@ function plugin_propostas_soltarRelacoes(CommonDBTM $item): void
     global $DB;
 
     $novo = (int) ($item->input['_replace_by'] ?? 0);
+    $tickets = [];
     foreach ((array) (plugin_propostas_getDatabaseRelations()[$item::getTable()]['_glpi_plugin_propostas_propostas'] ?? []) as $campo) {
-        $DB->update(GlpiPlugin\Propostas\Proposta::getTable(), [$campo => $novo], [$campo => $item->getID()]);
+        $where = [$campo => $item->getID()];
+        foreach ($DB->request(['SELECT' => ['tickets_id'], 'FROM' => GlpiPlugin\Propostas\Proposta::getTable(), 'WHERE' => $where + ['tickets_id' => ['>', 0]]]) as $row) {
+            $tickets[] = (int) $row['tickets_id'];
+        }
+        $DB->update(GlpiPlugin\Propostas\Proposta::getTable(), [$campo => $novo], $where);
+    }
+    // Consultor substituído: o gestor do substituto passa a observar os chamados abertos dessas propostas.
+    if ($tickets !== []) {
+        GlpiPlugin\Propostas\Equipe::sincronizarChamados(array_values(array_unique($tickets)));
     }
 }
 
-/** Antes de criar um item do plugin: tira as chaves `_raw` do pedido (Regras::semChavesRaw). */
-function plugin_propostas_semRaw(CommonDBTM $item): void
+/**
+ * Antes de criar, alterar ou excluir um item do plugin (ganchos PRE_ITEM_* em setup.php): Regras::entradaSegura.
+ * Id fora do formato cancela a gravação (o núcleo para quando o gancho deixa o input em false).
+ */
+function plugin_propostas_entrada(CommonDBTM $item, bool $criando): void
 {
-    if (is_array($item->input)) {
-        $item->input = GlpiPlugin\Propostas\Regras::semChavesRaw($item->input);
+    if (!is_array($item->input)) {
+        return;
     }
+    $input = GlpiPlugin\Propostas\Regras::entradaSegura($item->input, $criando);
+    if ($input === null) {
+        Session::addMessageAfterRedirect(htmlescape(__('Pedido recusado: um campo de número de registro veio fora do formato.', 'propostas')), false, ERROR);
+        $item->input = false;
+        return;
+    }
+    $item->input = $input;
+}
+
+function plugin_propostas_entradaAoCriar(CommonDBTM $item): void
+{
+    plugin_propostas_entrada($item, true);
+}
+
+function plugin_propostas_entradaAoAlterar(CommonDBTM $item): void
+{
+    plugin_propostas_entrada($item, false);
 }
 
 /**

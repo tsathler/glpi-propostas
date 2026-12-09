@@ -68,7 +68,8 @@ O plugin mostra um aviso na sua página de configuração quando encontra:
 
 - consultor em mais de uma equipe;
 - equipe com mais de um Responsável;
-- equipe sem Responsável.
+- equipe sem Responsável;
+- Responsável sem "Ler da equipe" nem "Ler todas" em nenhum perfil (ele recebe os e-mails de gestor e observa os chamados da equipe sem ver as propostas).
 
 Quando um consultor está em duas equipes, as duas valem para a visão. O aviso existe para corrigir o cadastro. O botão **Sincronizar observadores** na mesma página refaz o acerto de todos os chamados abertos.
 
@@ -84,9 +85,12 @@ Ela roda quando:
 - um membro entra numa equipe, sai dela ou muda de equipe (`Group_User` adicionado ou removido);
 - o Responsável muda (`Group_User.is_manager` alterado);
 - um grupo passa a ser, ou deixa de ser, filho do grupo pai;
-- o consultor de uma proposta muda.
+- o consultor de uma proposta muda;
+- um usuário é excluído de vez e as propostas dele passam para o substituto.
 
 O que ela faz: nos chamados **ainda abertos** (status diferente de solucionado e fechado) das propostas afetadas, remove o gestor antigo (só se foi o plugin que o adicionou) e adiciona o novo. Os chamados solucionados e fechados não mudam, para preservar o histórico.
+
+Quando o consultor da proposta muda, o chamado aberto também troca o consultor antigo pelo novo como requerente e técnico, nos papéis em que a configuração põe o consultor. Só troca onde o antigo está: um requerente ou técnico posto à mão fica.
 
 ## Notificações
 

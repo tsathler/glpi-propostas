@@ -213,15 +213,31 @@ final class Regras
     }
 
     /**
-     * CommonDBTM::add grava `_raw<campo>` no lugar de `<campo>` depois do prepareInputForAdd: vinda do POST ou da
-     * API, essa chave passaria por cima da validação (proposta de outro, status, entidade). O plugin não usa `_raw`.
+     * Entrada de criação, alteração ou exclusão, antes das regras do plugin (ganchos PRE_ITEM_* em hook.php).
+     * Tira o que o núcleo honra e o pedido não pode mandar: `_raw<campo>` (CommonDBTM::add grava no lugar do campo
+     * validado), `_no_history` (tira a mudança do histórico) e, na criação, `id` (o máximo esgota a numeração).
+     * Id fora do formato recusa o pedido (null): o plugin confere `(int)"500.9"` (500), o núcleo lê o pai com
+     * `cleanInteger` (5009) e o MariaDB grava 501. O plugin nunca usa essas chaves nem manda id quebrado.
      *
      * @param array<array-key, mixed> $input
-     * @return array<array-key, mixed>
+     * @return array<array-key, mixed>|null
      */
-    public static function semChavesRaw(array $input): array
+    public static function entradaSegura(array $input, bool $criando): ?array
     {
-        return array_filter($input, static fn ($chave): bool => !str_starts_with((string) $chave, '_raw'), ARRAY_FILTER_USE_KEY);
+        $limpo = [];
+        foreach ($input as $chave => $valor) {
+            $chave_texto = (string) $chave;
+            if (str_starts_with($chave_texto, '_raw') || $chave_texto === '_no_history' || ($criando && $chave_texto === 'id')) {
+                continue;
+            }
+            $eh_id = $chave_texto === 'id' || str_ends_with($chave_texto, '_id') || str_contains($chave_texto, '_id_');
+            if ($eh_id && !($valor === null || $valor === '' || (is_int($valor) && $valor >= 0) || (is_string($valor) && ctype_digit($valor)))) {
+                return null;
+            }
+            $limpo[$chave] = $valor;
+        }
+
+        return $limpo;
     }
 
     /**

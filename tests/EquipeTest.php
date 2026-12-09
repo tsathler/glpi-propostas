@@ -135,4 +135,16 @@ final class EquipeTest extends TestCase
         // Só sincroniza se o usuário é Responsável de alguma equipe.
         $this->assertStringContainsString('self::equipesGeridas((int) $item->getID()) !== []', $metodo);
     }
+
+    /** Responsável sem "Ler da equipe" nem "Ler todas" em nenhum perfil: recebe e-mail e observa o que não vê. */
+    public function testResponsavelSemNivelDeEquipeEntraNoAviso(): void
+    {
+        $linhas = [
+            ['users_id' => 1, 'rights' => 1 | 2048],
+            ['users_id' => 2, 'rights' => 1],
+            ['users_id' => 2, 'rights' => 0],
+            ['users_id' => 3, 'rights' => 1024],
+        ];
+        $this->assertSame([2, 4], Equipe::semVisaoDaEquipe([1, 2, 3, 4], $linhas));
+    }
 }

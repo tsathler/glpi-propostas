@@ -439,6 +439,41 @@ class Proposta extends CommonDBTM
                 (int) $this->fields['tickets_id'],
             ]);
         }
+        if (in_array('users_id_consultor', $this->updates, true)) {
+            $this->consultorNoChamado((int) ($this->oldvalues['users_id_consultor'] ?? 0), (int) $this->fields['users_id_consultor']);
+        }
+    }
+
+    /**
+     * Consultor trocado: no chamado ainda aberto, o novo entra no lugar do antigo nos papéis em que a configuração
+     * põe o consultor (requerente, técnico). Só troca onde o antigo está; quem foi posto à mão fica.
+     */
+    private function consultorNoChamado(int $antigo, int $novo): void
+    {
+        global $DB;
+
+        $tickets_id = (int) $this->fields['tickets_id'];
+        if ($tickets_id <= 0 || $antigo <= 0 || $novo <= 0 || $antigo === $novo || $this->chamadoFechado(true)) {
+            return;
+        }
+        foreach (Ajustes::atoresDoConsultor(\Config::getConfigurationValues(Ajustes::CONTEXTO, array_keys(Ajustes::OPCOES))) as $tipo) {
+            $do_antigo = iterator_to_array($DB->request([
+                'SELECT' => ['id'],
+                'FROM'   => \Ticket_User::getTable(),
+                'WHERE'  => ['tickets_id' => $tickets_id, 'users_id' => $antigo, 'type' => $tipo],
+            ]), false);
+            if ($do_antigo === []) {
+                continue;
+            }
+            $vinculo = new \Ticket_User();
+            // Entra o novo antes de sair o antigo: sem técnico por um instante, o GLPI mudaria o status do chamado.
+            if (countElementsInTable(\Ticket_User::getTable(), ['tickets_id' => $tickets_id, 'users_id' => $novo, 'type' => $tipo]) === 0) {
+                $vinculo->add(['tickets_id' => $tickets_id, 'users_id' => $novo, 'type' => $tipo, '_disablenotif' => true]);
+            }
+            foreach ($do_antigo as $row) {
+                $vinculo->delete(['id' => (int) $row['id'], '_disablenotif' => true], true);
+            }
+        }
     }
 
     /**

@@ -88,9 +88,12 @@ function plugin_init_propostas(): void
     foreach ([Hooks::ITEM_UPDATE, Hooks::ITEM_DELETE, Hooks::ITEM_RESTORE] as $hook) {
         $PLUGIN_HOOKS[$hook]['propostas'][\User::class] = [Equipe::class, 'aoMudarUsuario'];
     }
-    // Criação: o GLPI grava `_raw<campo>` por cima do campo validado; o pedido não pode trazer essas chaves (hook.php).
+    // Criar, alterar e excluir: chaves que o núcleo honra e o pedido não pode mandar, e id fora do formato
+    // (Regras::entradaSegura, chamada pelo hook.php antes das regras de cada classe).
     foreach ([Proposta::class, PropostaItem::class, PropostaBloco::class, Resposta::class, Acesso::class, Modelo::class, ModeloItem::class, ModeloBloco::class, Bloco::class, MotivoRecusa::class] as $classe) {
-        $PLUGIN_HOOKS[Hooks::PRE_ITEM_ADD]['propostas'][$classe] = 'plugin_propostas_semRaw';
+        $PLUGIN_HOOKS[Hooks::PRE_ITEM_ADD]['propostas'][$classe]    = 'plugin_propostas_entradaAoCriar';
+        $PLUGIN_HOOKS[Hooks::PRE_ITEM_UPDATE]['propostas'][$classe] = 'plugin_propostas_entradaAoAlterar';
+        $PLUGIN_HOOKS[Hooks::PRE_ITEM_PURGE]['propostas'][$classe]  = 'plugin_propostas_entradaAoAlterar';
     }
     // Entidade ou usuário removido: as propostas não ficam apontando para quem não existe (hook.php).
     $PLUGIN_HOOKS[Hooks::ITEM_PURGE]['propostas'][\Entity::class] = 'plugin_propostas_soltarRelacoes';

@@ -288,8 +288,11 @@ final class RobustezRegrasTest extends TestCase
         }
     }
 
-    /** Toda classe registrada (menos a aba de perfil) passa pelo gancho que tira as chaves `_raw` antes de criar. */
-    public function testCriacaoDescartaChavesRawEmTodaClasseDoPlugin(): void
+    /**
+     * Toda classe registrada (menos a aba de perfil) passa pelo gancho de entrada ao criar, alterar e excluir:
+     * o núcleo chama PRE_ITEM_ADD/UPDATE/PURGE antes do prepareInputFor* e de gravar.
+     */
+    public function testEntradaDeTodaClasseDoPluginPassaPeloGancho(): void
     {
         $raiz  = dirname(__DIR__);
         $setup = (string) file_get_contents($raiz . '/setup.php');
@@ -298,20 +301,30 @@ final class RobustezRegrasTest extends TestCase
         self::assertNotEmpty($esperadas);
 
         self::assertSame(1, preg_match(
-            '/foreach \(\[([^\]]+)\] as \$classe\) \{\s*\$PLUGIN_HOOKS\[Hooks::PRE_ITEM_ADD\]\[\'propostas\'\]\[\$classe\] = \'plugin_propostas_semRaw\';/',
+            '/foreach \(\[([^\]]+)\] as \$classe\) \{\s*'
+            . '\$PLUGIN_HOOKS\[Hooks::PRE_ITEM_ADD\]\[\'propostas\'\]\[\$classe\] += \'plugin_propostas_entradaAoCriar\';\s*'
+            . '\$PLUGIN_HOOKS\[Hooks::PRE_ITEM_UPDATE\]\[\'propostas\'\]\[\$classe\] += \'plugin_propostas_entradaAoAlterar\';\s*'
+            . '\$PLUGIN_HOOKS\[Hooks::PRE_ITEM_PURGE\]\[\'propostas\'\]\[\$classe\] += \'plugin_propostas_entradaAoAlterar\';/',
             $setup,
             $lista
-        ), 'setup.php deve registrar plugin_propostas_semRaw no PRE_ITEM_ADD');
+        ), 'setup.php deve registrar os ganchos de entrada em PRE_ITEM_ADD, PRE_ITEM_UPDATE e PRE_ITEM_PURGE');
         preg_match_all('/(\w+)::class/', $lista[1], $no_gancho);
         self::assertEqualsCanonicalizing($esperadas, $no_gancho[1]);
 
-        self::assertStringContainsString('$item->input = GlpiPlugin\Propostas\Regras::semChavesRaw($item->input);', (string) file_get_contents($raiz . '/hook.php'));
+        $hook = (string) file_get_contents($raiz . '/hook.php');
+        self::assertStringContainsString('GlpiPlugin\Propostas\Regras::entradaSegura($item->input, $criando)', $hook);
+        self::assertStringContainsString('$item->input = false;', $hook, 'pedido com id fora do formato é recusado');
     }
 
     /** Vale na proposta travada e no rascunho reaberto: a checagem vem antes de separar os dois. */
     public function testTrocaDeChamadoDaPropostaEnviadaPassaPelaRegra(): void
     {
         $corpo  = self::metodo('prepareInputForUpdate');
+        // Argumentos na ordem certa: atual, novo, já enviada, chamado atual encerrado (solucionado conta).
+        self::assertStringContainsString(
+            "Regras::trocaDeChamadoPresa((int) \$this->fields['tickets_id'], (int) \$input['tickets_id'], Eficiencia::enviada(\$this->fields), \$this->chamadoFechado(true))",
+            $corpo
+        );
         $regra  = (int) strpos($corpo, 'Regras::trocaDeChamadoPresa(');
         self::assertGreaterThan(0, $regra, 'prepareInputForUpdate deve usar Regras::trocaDeChamadoPresa');
         self::assertGreaterThan((int) strpos($corpo, 'Regras::telaDesatualizada('), $regra, 'depois de descartar o chamado da tela velha');
@@ -327,6 +340,29 @@ final class RobustezRegrasTest extends TestCase
         self::assertGreaterThan(0, $acomp);
         self::assertGreaterThan($acomp, $solta, 'o chamado é solto depois do acompanhamento');
         self::assertStringContainsString('!$foi_enviada', substr($corpo, $acomp, $solta - $acomp));
+    }
+
+    /** Consultor trocado: o chamado aberto troca o consultor antigo pelo novo nos papéis da configuração. */
+    public function testConsultorTrocadoSegueParaOChamado(): void
+    {
+        $corpo = self::metodo('post_updateItem');
+        self::assertStringContainsString("in_array('users_id_consultor', \$this->updates, true)", $corpo);
+        self::assertStringContainsString("\$this->consultorNoChamado((int) (\$this->oldvalues['users_id_consultor'] ?? 0), (int) \$this->fields['users_id_consultor'])", $corpo);
+
+        $troca = self::metodo('consultorNoChamado');
+        self::assertStringContainsString('$this->chamadoFechado(true)', $troca, 'chamado solucionado ou fechado não muda');
+        self::assertStringContainsString('Ajustes::atoresDoConsultor(', $troca);
+        // Entra o novo antes de sair o antigo: sem técnico por um instante, o GLPI mudaria o status do chamado.
+        self::assertLessThan(strpos($troca, '->delete('), strpos($troca, '->add('));
+    }
+
+    /** Usuário excluído de vez com substituto: os chamados das propostas dele ganham o gestor do substituto. */
+    public function testExclusaoDeUsuarioSincronizaOsObservadores(): void
+    {
+        $hook   = (string) file_get_contents(dirname(__DIR__) . '/hook.php');
+        $inicio = (int) strpos($hook, 'function plugin_propostas_soltarRelacoes(');
+        $corpo  = substr($hook, $inicio, (int) strpos($hook, "\n}\n", $inicio) - $inicio);
+        self::assertStringContainsString('GlpiPlugin\Propostas\Equipe::sincronizarChamados(', $corpo);
     }
 
     private static function metodo(string $nome): string

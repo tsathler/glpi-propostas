@@ -289,20 +289,59 @@ final class RegrasTest extends TestCase
         self::assertTrue(Regras::expirado($no_dia, new \DateTimeImmutable('2026-12-09 00:00:00')));
     }
 
-    /** CommonDBTM::add grava `_raw<campo>` no lugar do campo validado: vindas de fora, essas chaves saem. */
-    public function testSemChavesRawTiraSoAsChavesRaw(): void
+    /**
+     * Chaves que o núcleo honra e o pedido não pode mandar: `_raw<campo>` (gravada no lugar do campo validado),
+     * `_no_history` (tira a mudança do histórico) e, na criação, `id` (esgotaria a numeração da tabela).
+     */
+    public function testEntradaSeguraTiraChavesQueOPedidoNaoPodeMandar(): void
     {
+        $pedido = [
+            'id'                                => 4294967295,
+            'plugin_propostas_propostas_id'     => 1,
+            '_rawplugin_propostas_propostas_id' => 2,
+            'nome'                              => 'x',
+            '_rawstatus'                        => 'aceita',
+            '_no_history'                       => true,
+            'valor_unitario'                    => '1.5',
+            0                                   => 'a',
+        ];
         self::assertSame(
-            ['plugin_propostas_propostas_id' => 1, 'nome' => 'x', '_no_history' => true, 0 => 'a'],
-            Regras::semChavesRaw([
-                'plugin_propostas_propostas_id'    => 1,
-                '_rawplugin_propostas_propostas_id' => 2,
-                'nome'                             => 'x',
-                '_rawstatus'                       => 'aceita',
-                '_no_history'                      => true,
-                0                                  => 'a',
-            ])
+            ['plugin_propostas_propostas_id' => 1, 'nome' => 'x', 'valor_unitario' => '1.5', 0 => 'a'],
+            Regras::entradaSegura($pedido, true)
         );
+        self::assertSame(
+            ['id' => 4294967295, 'plugin_propostas_propostas_id' => 1, 'nome' => 'x', 'valor_unitario' => '1.5', 0 => 'a'],
+            Regras::entradaSegura($pedido, false),
+            'na alteração e na exclusão o id é o do registro'
+        );
+    }
+
+    /**
+     * Id fora do formato: o plugin confere `(int)"500.9"` (500), o núcleo lê o pai com `cleanInteger` (5009) e o
+     * MariaDB grava 501. Só inteiro puro passa.
+     */
+    #[DataProvider('idsForaDoFormato')]
+    public function testEntradaSeguraRecusaIdForaDoFormato(string $campo, mixed $valor): void
+    {
+        self::assertNull(Regras::entradaSegura([$campo => $valor], false));
+    }
+
+    /** @return iterable<string, array{string, mixed}> */
+    public static function idsForaDoFormato(): iterable
+    {
+        yield 'decimal no chamado' => ['tickets_id', '500.9'];
+        yield 'expoente no pai' => ['plugin_propostas_propostas_id', '125e-1'];
+        yield 'espaço' => ['users_id_consultor', ' 5'];
+        yield 'número quebrado' => ['entities_id', 5.0];
+        yield 'lista' => ['plugin_propostas_modelos_id', [5]];
+        yield 'negativo' => ['id', '-1'];
+        yield 'booleano' => ['users_id_recusa', true];
+    }
+
+    public function testEntradaSeguraAceitaIdInteiroOuVazio(): void
+    {
+        $input = ['id' => 7, 'tickets_id' => '500', 'users_id_consultor' => '0', 'entities_id' => '', 'plugin_propostas_modelos_id' => null];
+        self::assertSame($input, Regras::entradaSegura($input, false));
     }
 
     /** Proposta já enviada: o chamado aberto continua vinculado até ser encerrado, senão ninguém o encerra. */

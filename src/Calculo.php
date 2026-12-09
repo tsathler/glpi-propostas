@@ -478,6 +478,8 @@ final class Calculo
             $item['valor_modelo'] = $regra === self::REGRA_LIVRE ? null : $item['valor_unitario'];
             // Travado ignora o digitado; mínimo abaixo do piso fica no preço do modelo (o piso).
             $digitado = $regra === self::REGRA_TRAVADO ? null : $ler($valores[$id] ?? null);
+            // A coluna tem 4 casas: confere e grava o valor como o banco vai guardar.
+            $digitado = $digitado === null ? null : round($digitado, 4);
             if ($digitado !== null && !self::precoPermitido($regra, $item['valor_modelo'], $digitado)) {
                 $item['_ajustado'] = true;
             } elseif ($digitado !== null) {
