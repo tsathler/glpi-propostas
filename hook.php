@@ -550,6 +550,39 @@ function plugin_propostas_getDropdown(): array
 }
 
 /**
+ * Campos do plugin que apontam para entidades e usuários: na remoção de um deles, o GLPI passa esses campos
+ * para o substituto escolhido (ou zera). Tabelas com '_' o GLPI não mexe: as propostas são acertadas por
+ * plugin_propostas_soltarRelacoes, porque Proposta::update recusa mudar proposta enviada ou aceita.
+ * Ficam de fora as respostas (sem classe CommonDBTM) e os observadores (sem classe; a sincronização os limpa).
+ *
+ * @return array<string, array<string, string|list<string>>>
+ */
+function plugin_propostas_getDatabaseRelations(): array
+{
+    return [
+        'glpi_entities' => [
+            '_glpi_plugin_propostas_propostas' => 'entities_id',
+            'glpi_plugin_propostas_modelos'    => 'entities_id',
+            'glpi_plugin_propostas_blocos'     => 'entities_id',
+        ],
+        'glpi_users' => [
+            '_glpi_plugin_propostas_propostas' => ['users_id_consultor', 'users_id_recusa'],
+        ],
+    ];
+}
+
+/** Entidade ou usuário removido: as propostas passam para o substituto escolhido na remoção (ou ficam sem). */
+function plugin_propostas_soltarRelacoes(CommonDBTM $item): void
+{
+    global $DB;
+
+    $novo = (int) ($item->input['_replace_by'] ?? 0);
+    foreach ((array) (plugin_propostas_getDatabaseRelations()[$item::getTable()]['_glpi_plugin_propostas_propostas'] ?? []) as $campo) {
+        $DB->update(GlpiPlugin\Propostas\Proposta::getTable(), [$campo => $novo], [$campo => $item->getID()]);
+    }
+}
+
+/**
  * Filtro da lista e da busca de propostas pelo nível de leitura do perfil
  * (as próprias, as da equipe ou todas). Chamado pelo GLPI para os tipos do plugin.
  *

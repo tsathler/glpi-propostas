@@ -102,8 +102,10 @@ server {
         limit_req zone=propostas burst=20 nodelay;
         include fastcgi_params;
         fastcgi_param SCRIPT_FILENAME $document_root/index.php;
-        # O GLPI roteia pelo caminho que recebe: sem esta linha, um caminho com ".." que o Nginx
-        # resolve para /p/ chegaria ao PHP como o original e abriria outras páginas do GLPI.
+        # O GLPI roteia pelo caminho que recebe e acha a pasta de instalação pelo SCRIPT_NAME. Sem estas
+        # duas linhas, um caminho com ".." que o Nginx resolve para /p/ abriria outras páginas do GLPI,
+        # e /plugins/propostas/p/index.php abriria a tela de login dele.
+        fastcgi_param SCRIPT_NAME /index.php;
         fastcgi_param REQUEST_URI $uri$is_args$args;
         fastcgi_pass unix:/run/php/php-fpm.sock;   # ajuste para o seu PHP-FPM
     }

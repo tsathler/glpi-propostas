@@ -161,6 +161,29 @@ final class AjustesTest extends TestCase
         self::assertFalse(Ajustes::categoriaServe([], 2));
     }
 
+    /**
+     * Trocar o tipo do chamado na configuração não pode tirar a categoria em silêncio: a categoria e o grupo da
+     * configuração passam pelos mesmos filtros do modelo, e a tela avisa dos modelos cuja categoria deixou de servir.
+     */
+    public function testConfiguracaoConfereCategoriaEGrupoDoChamado(): void
+    {
+        $raiz = dirname(__DIR__);
+        $form = (string) file_get_contents("$raiz/front/config.form.php");
+        self::assertStringContainsString("Ajustes::categoriaServe(\$categoria->fields, (int) \$opcoes['chamado_tipo'])", $form);
+        self::assertStringContainsString("!empty(\$grupo->fields['is_assign'])", $form);
+        // Recusa como os outros erros: nada é gravado e a tela volta com o que foi digitado.
+        self::assertMatchesRegularExpression('/\$erro = match \(true\) \{.*!\$categoria_ok\s+=>.*!\$grupo_ok\s+=>.*default\s+=> null,/s', $form);
+        self::assertStringContainsString(
+            "'modelos_categoria_fora_do_tipo' => Ajustes::modelosComCategoriaForaDoTipo((int) Ajustes::opcaoDe(\$config, 'chamado_tipo')),",
+            $form
+        );
+        $ajustes = (string) file_get_contents("$raiz/src/Ajustes.php");
+        self::assertMatchesRegularExpression("/function modelosComCategoriaForaDoTipo\(int \\\$tipo\): array.*'is_active' => 1.*!self::categoriaServe\(\\\$categoria->fields, \\\$tipo\)/s", $ajustes);
+        $tela = (string) file_get_contents("$raiz/templates/config.html.twig");
+        self::assertStringContainsString('{% if modelos_categoria_fora_do_tipo is not empty %}', $tela);
+        self::assertStringContainsString('|format(modelos_categoria_fora_do_tipo|join(\', \'))', $tela);
+    }
+
     /** Toda proposta nasce de um modelo, que traz a validade: a padrão da configuração só vale para modelo novo. */
     public function testValidadePadraoFalaSoDeModeloNovo(): void
     {

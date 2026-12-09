@@ -507,15 +507,16 @@ class Proposta extends CommonDBTM
             $input['exibicao'] = Calculo::exibicaoValida($input['exibicao']);
         }
 
-        if (!$this->isEditavel()) {
-            // Tela aberta antes de outra gravação (rascunho em duas abas, link gerado na outra): o chamado em
-            // branco da tela velha desvincularia o chamado aberto ao gerar o link, que nunca seria encerrado.
-            if (Regras::telaDesatualizada($input['_read_date_mod'] ?? null, $this->fields['date_mod'] ?? null)) {
-                if (array_key_exists('tickets_id', $input) && (int) $input['tickets_id'] !== (int) $this->fields['tickets_id']) {
-                    Session::addMessageAfterRedirect(htmlescape(__('O chamado vinculado não foi alterado: a proposta mudou depois que esta tela foi aberta. Recarregue a página e tente de novo.', 'propostas')), false, WARNING);
-                }
-                unset($input['tickets_id']);
+        // Tela aberta antes de outra gravação (rascunho em duas abas, link gerado na outra, talvez já reaberto):
+        // o chamado em branco da tela velha desvincularia o chamado aberto ao gerar o link, que nunca seria encerrado.
+        if (Regras::telaDesatualizada($input['_read_date_mod'] ?? null, $this->fields['date_mod'] ?? null)) {
+            if (array_key_exists('tickets_id', $input) && (int) $input['tickets_id'] !== (int) $this->fields['tickets_id']) {
+                Session::addMessageAfterRedirect(htmlescape(__('O chamado vinculado não foi alterado: a proposta mudou depois que esta tela foi aberta. Recarregue a página e tente de novo.', 'propostas')), false, WARNING);
             }
+            unset($input['tickets_id']);
+        }
+
+        if (!$this->isEditavel()) {
             [$input, $ignorados] = Calculo::filtrarTravada($input, $this->fields, Regras::camposLivresTravada((string) $this->fields['status']));
             if ($ignorados !== []) {
                 Session::addMessageAfterRedirect(
@@ -1902,7 +1903,7 @@ class Proposta extends CommonDBTM
         if (!parent::canPurgeItem() || !$this->visivelParaUsuario()) {
             return false;
         }
-        return !$this->temAceite() && Regras::podeExcluir((string) $this->fields['status']);
+        return !$this->temAceite() && Regras::podeExcluir((string) $this->fields['status'], (int) $this->fields['versao']);
     }
 
     public function temAceite(): bool

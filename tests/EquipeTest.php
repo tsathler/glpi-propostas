@@ -96,4 +96,43 @@ final class EquipeTest extends TestCase
         $codigo = (string) file_get_contents(dirname(__DIR__) . '/src/Equipe.php');
         $this->assertStringContainsString("array_intersect(['groups_id', 'is_manager', 'users_id'], \$item->updates)", $codigo);
     }
+
+    /** Corpo do método, da assinatura até a chave que o fecha (4 espaços). */
+    private static function corpo(string $codigo, string $metodo): string
+    {
+        $inicio = strpos($codigo, "function $metodo(");
+        self::assertNotFalse($inicio, $metodo);
+
+        return substr($codigo, $inicio, (int) strpos($codigo, "\n    }\n", $inicio) - $inicio);
+    }
+
+    /**
+     * Responsável desativado, na lixeira ou com a validade vencida não é gestor: não vira observador e a equipe
+     * aparece como sem Responsável. O consultor desativado continua na equipe (o gestor ainda vê e repassa as propostas dele).
+     */
+    public function testResponsavelInativoNaoContaComoGestor(): void
+    {
+        $codigo = (string) file_get_contents(dirname(__DIR__) . '/src/Equipe.php');
+        $filtro = self::corpo($codigo, 'gestoresAtivos');
+        foreach (["'is_manager' => 1", "'is_active'  => 1", "'is_deleted' => 0", "['end_date' => null]", "['end_date' => ['>', "] as $trecho) {
+            $this->assertStringContainsString($trecho, $filtro);
+        }
+        $this->assertStringContainsString('self::gestoresAtivos([', self::corpo($codigo, 'gestoresDoConsultor'));
+        $this->assertStringContainsString('foreach (self::gestoresAtivos() as $v)', self::corpo($codigo, 'avisos'));
+        $this->assertStringNotContainsString('is_active', self::corpo($codigo, 'vinculos'));
+    }
+
+    /** Desativar, mandar para a lixeira, restaurar ou mudar a validade de um usuário sincroniza os observadores. */
+    public function testUsuarioDesativadoSincronizaObservadores(): void
+    {
+        $setup = (string) file_get_contents(dirname(__DIR__) . '/setup.php');
+        $this->assertStringContainsString(
+            "foreach ([Hooks::ITEM_UPDATE, Hooks::ITEM_DELETE, Hooks::ITEM_RESTORE] as \$hook) {\n        \$PLUGIN_HOOKS[\$hook]['propostas'][\\User::class] = [Equipe::class, 'aoMudarUsuario'];",
+            $setup
+        );
+        $metodo = self::corpo((string) file_get_contents(dirname(__DIR__) . '/src/Equipe.php'), 'aoMudarUsuario');
+        $this->assertStringContainsString("array_intersect(['is_active', 'is_deleted', 'end_date'], \$item->updates) === []", $metodo);
+        // Só sincroniza se o usuário é Responsável de alguma equipe.
+        $this->assertStringContainsString('self::equipesGeridas((int) $item->getID()) !== []', $metodo);
+    }
 }

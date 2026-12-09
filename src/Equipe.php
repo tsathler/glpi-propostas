@@ -128,6 +128,36 @@ final class Equipe
     }
 
     /**
+     * Vínculos de Responsável cujo usuário está ativo, fora da lixeira e dentro da validade (os mesmos critérios
+     * com que o GLPI deixa de mandar e-mail). Só para gestor: o consultor que saiu continua na equipe, para o
+     * gestor ver e repassar as propostas dele.
+     *
+     * @param array<string, mixed> $where
+     * @return list<array{users_id: int, groups_id: int, is_manager: bool}>
+     */
+    private static function gestoresAtivos(array $where = []): array
+    {
+        global $DB;
+
+        $vinculos = self::vinculos(['is_manager' => 1] + $where);
+        if ($vinculos === []) {
+            return [];
+        }
+        $ativos = array_map('intval', array_column(iterator_to_array($DB->request([
+            'SELECT' => ['id'],
+            'FROM'   => \User::getTable(),
+            'WHERE'  => [
+                'id'         => array_values(array_unique(array_column($vinculos, 'users_id'))),
+                'is_active'  => 1,
+                'is_deleted' => 0,
+                'OR'         => [['end_date' => null], ['end_date' => ['>', $_SESSION['glpi_currenttime'] ?? date('Y-m-d H:i:s')]]],
+            ],
+        ]), false), 'id'));
+
+        return array_values(array_filter($vinculos, static fn (array $v): bool => in_array($v['users_id'], $ativos, true)));
+    }
+
+    /**
      * Todos os membros (consultores e Responsáveis) de todas as equipes.
      *
      * @return list<int>
@@ -215,7 +245,7 @@ final class Equipe
         if ($equipes === []) {
             return self::$cache_gestores[$users_id] = [];
         }
-        $ids = array_column(self::vinculos(['groups_id' => array_values(array_unique($equipes)), 'is_manager' => 1]), 'users_id');
+        $ids = array_column(self::gestoresAtivos(['groups_id' => array_values(array_unique($equipes))]), 'users_id');
 
         return self::$cache_gestores[$users_id] = array_values(array_diff(array_unique($ids), [$users_id]));
     }
@@ -252,11 +282,13 @@ final class Equipe
         $como_consultor = [];
         $gestores = [];
         foreach (self::vinculos() as $v) {
-            if ($v['is_manager']) {
-                $gestores[$v['groups_id']][] = $v['users_id'];
-            } else {
+            if (!$v['is_manager']) {
                 $como_consultor[$v['users_id']][] = $v['groups_id'];
             }
+        }
+        // Responsável desativado não conta: a equipe aparece como sem Responsável.
+        foreach (self::gestoresAtivos() as $v) {
+            $gestores[$v['groups_id']][] = $v['users_id'];
         }
 
         foreach ($como_consultor as $users_id => $grupos) {
@@ -451,6 +483,19 @@ final class Equipe
         self::limparCache();
         $equipes = self::equipes();
         if (in_array($grupo, $equipes, true) || in_array($antes, $equipes, true)) {
+            self::sincronizarNoFim();
+        }
+    }
+
+    /** Responsável desativado, posto na lixeira, restaurado ou com a validade mudada deixa (ou volta a) ser gestor. */
+    public static function aoMudarUsuario(\CommonDBTM $item): void
+    {
+        // Lixeira e restauração chegam sem lista de campos alterados; outras alterações (login, preferências) não mudam nada.
+        if (!empty($item->updates) && array_intersect(['is_active', 'is_deleted', 'end_date'], $item->updates) === []) {
+            return;
+        }
+        if (self::ativas() && self::equipesGeridas((int) $item->getID()) !== []) {
+            self::limparCache();
             self::sincronizarNoFim();
         }
     }

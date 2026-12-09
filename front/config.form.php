@@ -55,6 +55,14 @@ if (isset($_POST['update'])) {
     foreach (array_keys(Ajustes::OPCOES) as $chave) {
         $opcoes[$chave] = Ajustes::opcaoDe($_POST, $chave);
     }
+    // Categoria e grupo com os filtros do modelo: categoria que não serve para o tipo sairia do chamado sem aviso.
+    $categoria    = new ITILCategory();
+    $categoria_id = max(0, (int) ($_POST['chamado_itilcategories_id'] ?? 0));
+    $categoria_ok = $categoria_id === 0
+        || ($categoria->getFromDB($categoria_id) && Ajustes::categoriaServe($categoria->fields, (int) $opcoes['chamado_tipo']));
+    $grupo    = new Group();
+    $grupo_id = max(0, (int) ($_POST['chamado_groups_id'] ?? 0));
+    $grupo_ok = $grupo_id === 0 || ($grupo->getFromDB($grupo_id) && !empty($grupo->fields['is_assign']));
     // Textos: igual ao padrão não grava; o do aceite não pode perder o código.
     $textos = [];
     $texto_invalido = null;
@@ -69,8 +77,8 @@ if (isset($_POST['update'])) {
         'url_publica'         => $url,
         'cnpj_consulta_ativa' => !empty($_POST['cnpj_consulta_ativa']) ? '1' : '0',
         'cnpj_consulta_url'   => $cnpj,
-        'chamado_itilcategories_id' => (string) max(0, (int) ($_POST['chamado_itilcategories_id'] ?? 0)),
-        'chamado_groups_id'         => (string) max(0, (int) ($_POST['chamado_groups_id'] ?? 0)),
+        'chamado_itilcategories_id' => (string) $categoria_id,
+        'chamado_groups_id'         => (string) $grupo_id,
         'equipes_groups_id'         => (string) max(0, (int) ($_POST['equipes_groups_id'] ?? 0)),
         'propostas_entities_id'     => !empty($_POST['entidade_padrao_ativa'])
             ? (string) max(0, (int) ($_POST['propostas_entities_id'] ?? 0))
@@ -90,6 +98,8 @@ if (isset($_POST['update'])) {
         !$cores_ok => __('Informe as cores no formato #rrggbb (ex.: #1e3a8a) ou deixe em branco.', 'propostas'),
         !$url_ok   => __('Informe um endereço completo, como https://propostas.exemplo.com.br', 'propostas'),
         !$cnpj_ok  => __('A URL da busca de CNPJ precisa começar com https:// e ter {cnpj} no lugar do número.', 'propostas'),
+        !$categoria_ok => __('A categoria do chamado não serve para o tipo de chamado escolhido (requisição ou incidente): escolha outra (a lista já mostra as do tipo escolhido) ou deixe em branco.', 'propostas'),
+        !$grupo_ok     => __('Escolha um grupo técnico que possa receber chamados atribuídos.', 'propostas'),
         default    => null,
     };
     if ($erro !== null) {
@@ -188,6 +198,7 @@ TemplateRenderer::getInstance()->display('@propostas/config.html.twig', [
     'chamado_solutiontypes_id'  => (int) ($config['chamado_solutiontypes_id'] ?? 0),
     'grupos_de_textos'          => Ajustes::gruposParaATela($config),
     'modelos_sem_vencendo'      => Modelo::semLembreteVencendo(Ajustes::numeroDe($config, 'lembrete_vencendo_dias')),
+    'modelos_categoria_fora_do_tipo' => Ajustes::modelosComCategoriaForaDoTipo((int) Ajustes::opcaoDe($config, 'chamado_tipo')),
     // Acima do post_max_size o PHP descarta o envio inteiro (e o GLPI recusa por falta do token): o navegador avisa antes. 0 = sem limite.
     // A tela voltou de um salvamento recusado, com o que foi digitado e ainda não gravado.
     'digitado'                  => $digitado,

@@ -84,6 +84,13 @@ function plugin_init_propostas(): void
             \Group::class      => [Equipe::class, 'aoMudarGrupo'],
         ];
     }
+    // Responsável desativado, na lixeira ou com a validade vencida deixa de ser gestor observador.
+    foreach ([Hooks::ITEM_UPDATE, Hooks::ITEM_DELETE, Hooks::ITEM_RESTORE] as $hook) {
+        $PLUGIN_HOOKS[$hook]['propostas'][\User::class] = [Equipe::class, 'aoMudarUsuario'];
+    }
+    // Entidade ou usuário removido: as propostas não ficam apontando para quem não existe (hook.php).
+    $PLUGIN_HOOKS[Hooks::ITEM_PURGE]['propostas'][\Entity::class] = 'plugin_propostas_soltarRelacoes';
+    $PLUGIN_HOOKS[Hooks::ITEM_PURGE]['propostas'][\User::class] = 'plugin_propostas_soltarRelacoes';
 
     // Configuração > Plug-ins > Propostas (endereço externo do link e busca de CNPJ).
     if (Session::haveRight('config', UPDATE)) {

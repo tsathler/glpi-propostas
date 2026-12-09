@@ -326,6 +326,18 @@ final class RobustezPublicoTest extends TestCase
         self::assertSame(1, substr_count($controlador, '$this->encerradaAgora($token)'));
     }
 
+    /**
+     * Página aberta há mais de 24 min (sessão vencida) e link que deixou de valer no meio tempo (reaberta, cancelada,
+     * recusada, vencida): /csrf responde 404 ou 410. Enviar com o token velho daria o erro de CSRF do GLPI; a página
+     * recarrega e o cliente vê o aviso do plugin.
+     */
+    public function testLinkQueDeixouDeValerRecarregaEmVezDeEnviar(): void
+    {
+        $html = self::pagina();
+        self::assertStringContainsString('if (r.status === 404 || r.status === 410) { return false; }', $html);
+        self::assertStringContainsString('if (dados === false) { location.replace(location.pathname); return; }', $html);
+    }
+
     /** Toda abertura confirma a visualização, não só a primeira: senão o último acesso e a contagem param na primeira. */
     public function testPaginaConfirmaVisualizacaoEmQualquerStatus(): void
     {

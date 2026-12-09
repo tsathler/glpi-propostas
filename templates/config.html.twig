@@ -144,7 +144,7 @@
          }) }}
       </div>
       <div class="form-hint mb-3">
-         {{ __('Ambos opcionais. Use categoria e grupo visíveis nas entidades onde as propostas são criadas (recursivos na entidade raiz, por exemplo). O modelo da proposta pode ter categoria e grupo próprios, que valem no lugar destes. A categoria tem de servir para o tipo escolhido (requisição ou incidente); se não servir, o chamado é aberto sem categoria e o motivo fica no log do plugin. Ao trocar o tipo, salve e escolha a categoria de novo.', 'propostas') }}
+         {{ __('Ambos opcionais. Use categoria e grupo visíveis nas entidades onde as propostas são criadas (recursivos na entidade raiz, por exemplo). O modelo da proposta pode ter categoria e grupo próprios, que valem no lugar destes. A categoria tem de servir para o tipo escolhido (requisição ou incidente) e o grupo tem de poder receber chamados atribuídos; se não, nada é gravado. Ao trocar o tipo, salve: se a categoria não servir, a tela volta com o tipo novo para escolher outra (ou deixar em branco). Categoria de modelo que não serve para o tipo fica fora do chamado, e o motivo vai para o log do plugin.', 'propostas') }}
       </div>
       <div class="row">
          <div class="col-md-4 mb-3">
@@ -196,6 +196,11 @@
       {% if chamado_itilcategories_id <= 0 %}
          <div class="alert alert-warning py-2 mb-3"><i class="ti ti-alert-triangle"></i>
             {{ __('Sem categoria, os chamados abertos pelo plugin ficam sem categoria. Se o GLPI exigir categoria em chamado atribuído, esses chamados só poderão ser editados pela tela depois que alguém escolher uma. Recomendado: escolha uma categoria.', 'propostas') }}
+         </div>
+      {% endif %}
+      {% if modelos_categoria_fora_do_tipo is not empty %}
+         <div class="alert alert-warning py-2 mb-3"><i class="ti ti-alert-triangle"></i>
+            {{ __('A categoria do chamado destes modelos ativos não serve para o tipo escolhido acima, e os chamados das propostas deles saem sem categoria: %s. Escolha outra categoria no modelo.', 'propostas')|format(modelos_categoria_fora_do_tipo|join(', ')) }}
          </div>
       {% endif %}
 

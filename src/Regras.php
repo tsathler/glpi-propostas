@@ -165,10 +165,17 @@ final class Regras
         return !in_array($status, [self::STATUS_ACEITA, self::STATUS_CANCELADA, self::STATUS_RECUSADA], true);
     }
 
-    /** Com o cliente (link válido) a proposta não pode sumir: só rascunho, expirada, cancelada e recusada podem ser excluídas. */
-    public static function podeExcluir(string $status): bool
+    /**
+     * Com o cliente (link válido) a proposta não pode sumir: só rascunho, expirada, cancelada e recusada podem ser excluídas.
+     * Rascunho reaberto (versão > 1) já foi enviado e o chamado segue aberto: cancelar (que encerra o chamado) antes.
+     */
+    public static function podeExcluir(string $status, int $versao): bool
     {
-        return in_array($status, [self::STATUS_RASCUNHO, self::STATUS_EXPIRADA, self::STATUS_CANCELADA, self::STATUS_RECUSADA], true);
+        if ($status === self::STATUS_RASCUNHO) {
+            return $versao <= 1;
+        }
+
+        return in_array($status, [self::STATUS_EXPIRADA, self::STATUS_CANCELADA, self::STATUS_RECUSADA], true);
     }
 
     public static function emAberto(string $status): bool

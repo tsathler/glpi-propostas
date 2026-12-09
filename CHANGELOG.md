@@ -47,6 +47,14 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 - README, exemplo de Nginx: todo endereço em `/plugins/propostas/p/` chega ao plugin, e o link cortado mostra a página "Proposta não encontrada" em vez do 404 do Nginx; o log de acesso grava `***` no lugar do token; um parágrafo avisa onde mais o token pode aparecer em log.
 - README, exemplo de Nginx: o `location` público repassa ao PHP o caminho já resolvido (`REQUEST_URI $uri$is_args$args`). Antes, um caminho com `..` que o Nginx resolvia para `/plugins/propostas/p/` chegava ao GLPI como o original e abria outras páginas dele pelo servidor público.
 - README: a ação automática `limpar` fica no tipo *Acesso ao link*, e não *Proposta*.
+- README, exemplo de Nginx: o `location` público manda `SCRIPT_NAME /index.php`. Antes, `/plugins/propostas/p/index.php` abria a tela de login do GLPI pelo servidor público, porque o GLPI tomava `/plugins/propostas/p` como a pasta de instalação.
+- Rascunho reaberto (versão 2 ou maior) não pode mais ser excluído: é preciso cancelar antes, o que encerra o chamado aberto no envio. Antes, a exclusão deixava o chamado aberto, sem proposta.
+- A proteção contra tela antiga vale também no rascunho: o chamado em branco de uma aba aberta antes do envio e do reabrir não desvincula mais o chamado.
+- Responsável desativado, na lixeira ou com a validade vencida deixa de contar como gestor (observador, destinatário dos e-mails de gestor e aviso de equipe sem Responsável). Alterar, pôr na lixeira ou restaurar o usuário sincroniza os observadores.
+- A configuração recusa categoria de chamado que não serve para o tipo escolhido e grupo que não recebe atribuição, e avisa dos modelos ativos cuja categoria deixou de servir para o tipo. Antes, os chamados passavam a sair sem categoria, só com uma linha no log.
+- Página do cliente: se o link deixou de valer com a página aberta (reaberta, cancelada, recusada, vencida), enviar recarrega a página e mostra o aviso do plugin. Antes, o envio ia com o token vencido e o GLPI mostrava o erro de ação não permitida.
+- Entidade ou usuário excluído de vez: `plugin_propostas_getDatabaseRelations()` declara as ligações de modelos e blocos, e um gancho passa as propostas para o substituto escolhido (ou zera o campo). Antes, as propostas de uma entidade excluída sumiam de todas as listas.
+- `docs/equipes-e-visibilidade.md`: quem pode ser escolhido como consultor e qual chamado pode ser vinculado, como o código faz.
 - "Validade padrão" da configuração: o rótulo, a ajuda e o README diziam que ela valia para proposta nova, mas a proposta sempre usa a validade do modelo. Agora dizem "modelo novo".
 
 ## [2.0.0] - 2026-12-07

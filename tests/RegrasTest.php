@@ -140,11 +140,23 @@ final class RegrasTest extends TestCase
     public function testPodeExcluirSoForaDoCliente(): void
     {
         foreach (['rascunho', 'expirada', 'cancelada', 'recusada'] as $status) {
-            self::assertTrue(Regras::podeExcluir($status), $status);
+            self::assertTrue(Regras::podeExcluir($status, 1), $status);
         }
         foreach (['enviada', 'visualizada', 'duvida', 'aceita'] as $status) {
-            self::assertFalse(Regras::podeExcluir($status), $status);
+            self::assertFalse(Regras::podeExcluir($status, 1), $status);
         }
+        foreach (['expirada', 'cancelada', 'recusada'] as $status) {
+            self::assertTrue(Regras::podeExcluir($status, 2), "$status v2");
+        }
+    }
+
+    /** Rascunho reaberto (versão > 1) já foi enviado e tem chamado aberto: cancelar (que encerra o chamado) antes de excluir. */
+    public function testRascunhoReabertoNaoPodeSerExcluido(): void
+    {
+        self::assertTrue(Regras::podeExcluir('rascunho', 1), 'nunca enviado');
+        self::assertFalse(Regras::podeExcluir('rascunho', 2));
+        self::assertFalse(Regras::podeExcluir('rascunho', 5));
+        self::assertFalse(Regras::podeExcluir('enviada', 2));
     }
 
     public function testCanceladaSemLinkNemChamadoNaoTeveLink(): void

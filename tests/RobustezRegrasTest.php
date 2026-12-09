@@ -138,7 +138,7 @@ final class RobustezRegrasTest extends TestCase
         self::assertFalse(Regras::podeGerarLink('aceita'));
         self::assertFalse(Regras::podeReabrir('aceita'));
         self::assertFalse(Regras::podeCancelar('aceita'));
-        self::assertFalse(Regras::podeExcluir('aceita'));
+        self::assertFalse(Regras::podeExcluir('aceita', 1));
         self::assertFalse(Regras::emAberto('aceita'));
         self::assertFalse(Regras::podeResponder('aceita', false));
         self::assertFalse(Regras::mesmaVersaoRespondivel('aceita', false, 't', 't', 1, 1), 'aceitar duas vezes');
@@ -159,7 +159,7 @@ final class RobustezRegrasTest extends TestCase
         foreach (self::TODOS as $status) {
             self::assertSame(Regras::emAberto($status), Regras::podeResponder($status, false), $status);
             if (Regras::emAberto($status)) {
-                self::assertFalse(Regras::podeExcluir($status), $status);
+                self::assertFalse(Regras::podeExcluir($status, 1), $status);
                 self::assertFalse(Regras::podeGerarLink($status), $status);
                 self::assertFalse(Regras::editavel($status), $status);
             }
@@ -183,7 +183,7 @@ final class RobustezRegrasTest extends TestCase
             self::assertFalse(Regras::editavel($status), $status);
             self::assertFalse(Regras::podeGerarLink($status), $status);
             self::assertFalse(Regras::podeResponder($status, false), $status);
-            self::assertFalse(Regras::podeExcluir($status), $status);
+            self::assertFalse(Regras::podeExcluir($status, 1), $status);
             self::assertFalse(Regras::podeReabrir($status), $status);
         }
     }
@@ -236,16 +236,36 @@ final class RobustezRegrasTest extends TestCase
 
     /**
      * Rascunho aberto em duas abas: a outra gera o link (e abre o chamado) e esta salva com o chamado em branco.
-     * Na proposta travada, a tela desatualizada não mexe no chamado.
+     * A tela desatualizada não mexe no chamado, nem na proposta travada nem no rascunho (a outra aba pode ter
+     * gerado o link e reaberto a proposta).
      */
     public function testTelaDesatualizadaNaoDesvinculaOChamado(): void
     {
         $codigo = (string) file_get_contents(dirname(__DIR__) . '/src/Proposta.php');
+        $inicio = (int) strpos($codigo, 'function prepareInputForUpdate(');
+        $corpo  = substr($codigo, $inicio, (int) strpos($codigo, "\n    }\n", $inicio) - $inicio);
         self::assertSame(
             1,
-            preg_match('/if \(!\$this->isEditavel\(\)\) \{\s*(?:\/\/[^\n]*\s*)*if \(Regras::telaDesatualizada\(\$input\[\'_read_date_mod\'\] \?\? null, \$this->fields\[\'date_mod\'\] \?\? null\)\) \{\s*if \([^\n]*\) \{[^}]*\}\s*unset\(\$input\[\'tickets_id\'\]\);/s', $codigo),
-            'o ramo da proposta travada deve tirar o chamado do input quando a tela está desatualizada'
+            preg_match('/if \(Regras::telaDesatualizada\(\$input\[\'_read_date_mod\'\] \?\? null, \$this->fields\[\'date_mod\'\] \?\? null\)\) \{\s*if \([^\n]*\) \{[^}]*\}\s*unset\(\$input\[\'tickets_id\'\]\);/s', $corpo),
+            'prepareInputForUpdate deve tirar o chamado do input quando a tela está desatualizada'
         );
+        $guarda = (int) strpos($corpo, 'Regras::telaDesatualizada(');
+        self::assertGreaterThan((int) strpos($corpo, 'self::CAMPOS_INTERNOS'), $guarda, 'depois da checagem de direitos e dos campos internos');
+        self::assertLessThan((int) strpos($corpo, 'if (!$this->isEditavel())'), $guarda, 'antes de separar travada e rascunho: vale para os dois');
+    }
+
+    /** O botão de excluir (can(PURGE)), a ação em massa e o front usam a mesma regra, com a versão. */
+    public function testExclusaoUsaAVersao(): void
+    {
+        $raiz = dirname(__DIR__);
+        self::assertTrue(str_contains(
+            (string) file_get_contents($raiz . '/src/Proposta.php'),
+            "Regras::podeExcluir((string) \$this->fields['status'], (int) \$this->fields['versao'])"
+        ), 'Proposta::canPurgeItem() deve passar a versão');
+        self::assertTrue(str_contains(
+            (string) file_get_contents($raiz . '/front/proposta.form.php'),
+            "Regras::podeExcluir((string) \$proposta->fields['status'], (int) \$proposta->fields['versao'])"
+        ), 'o front deve passar a versão');
     }
 
     /** A validade do link usa as regras testadas (Regras::expiracao e Regras::expirado), não uma cópia da conta. */

@@ -90,6 +90,32 @@ final class Ajustes
         return !empty($categoria[$tipo === 1 ? 'is_incident' : 'is_request']);
     }
 
+    /**
+     * Modelos ativos cuja categoria do chamado não serve para o tipo da configuração (ou foi apagada): o chamado
+     * aberto pelas propostas deles sai sem categoria.
+     *
+     * @return list<string> nomes dos modelos
+     */
+    public static function modelosComCategoriaForaDoTipo(int $tipo): array
+    {
+        global $DB;
+
+        $nomes = [];
+        $categoria = new \ITILCategory();
+        foreach ($DB->request([
+            'SELECT' => ['name', 'chamado_itilcategories_id'],
+            'FROM'   => Modelo::getTable(),
+            'WHERE'  => ['is_active' => 1, 'chamado_itilcategories_id' => ['>', 0]],
+            'ORDER'  => 'name',
+        ]) as $row) {
+            if (!$categoria->getFromDB((int) $row['chamado_itilcategories_id']) || !self::categoriaServe($categoria->fields, $tipo)) {
+                $nomes[] = (string) $row['name'];
+            }
+        }
+
+        return $nomes;
+    }
+
     /** Tamanho máximo de um texto de várias linhas (os de uma linha seguem o do rodapé). */
     public const TEXTO_MAXIMO = 2000;
 
