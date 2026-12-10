@@ -5,6 +5,10 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Unreleased]
 
+### Fixed
+
+- Fechamento do chamado vinculado: se o chamado está sem localização, recebe a do cadastro do consultor da proposta, para que regras de localização obrigatória deixem fechar. Uma localização já preenchida não muda.
+
 ## [2.1.0] - 2026-12-10
 
 ### Added

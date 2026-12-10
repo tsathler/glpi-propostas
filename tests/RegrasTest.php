@@ -58,6 +58,14 @@ final class RegrasTest extends TestCase
         self::assertFalse(Regras::chamadoPronto(2, true, $solucionados, $fechados));
     }
 
+    public function testLocalizacaoParaFechar(): void
+    {
+        self::assertSame(7, Regras::localizacaoParaFechar(0, 7), 'chamado sem local: usa o do consultor');
+        self::assertSame(0, Regras::localizacaoParaFechar(3, 7), 'chamado com local: não mexe');
+        self::assertSame(0, Regras::localizacaoParaFechar(0, 0), 'consultor sem local: não mexe');
+        self::assertSame(0, Regras::localizacaoParaFechar(0, -1), 'valor inválido: não mexe');
+    }
+
     public function testDeclaracaoConfereSoComOMesmoTexto(): void
     {
         $texto = 'Declaro que li e aceito.';

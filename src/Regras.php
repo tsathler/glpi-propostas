@@ -62,6 +62,15 @@ final class Regras
         return in_array($status, $solucionar ? [...$solucionados, ...$fechados] : $fechados, false);
     }
 
+    /**
+     * Localização a gravar no chamado antes de fechá-lo (0 = não mexer): regras de "localização
+     * obrigatória" recusam a solução de um chamado sem local. Nunca troca um local já preenchido.
+     */
+    public static function localizacaoParaFechar(int $local_chamado, int $local_consultor): int
+    {
+        return $local_chamado <= 0 && $local_consultor > 0 ? $local_consultor : 0;
+    }
+
     /** A declaração que o cliente leu (hash enviado pela página) é a que vale agora. */
     public static function declaracaoConfere(string $texto, string $hash): bool
     {
