@@ -117,6 +117,8 @@
 
             // Mesmo arredondamento do servidor (Calculo::arredondar): descarta o resíduo do float (8 casas) e
             // arredonda metade para cima pela forma decimal. Ex.: 8,45 × 10% = 0,845 → 0,85; 4,31 × 50% → 2,16.
+            // shortcut: acima de ~R$ 30 milhões numa linha, alguns meio-centavos saem diferentes do servidor (só nesta
+            // prévia; o gravado vem do Calculo); trocar por conta em centavos inteiros se a proposta chegar a isso.
             function arredondar(x, casas) {
                const limpo = Number(x.toFixed(8));
                const fator = 10 ** casas;
@@ -138,10 +140,10 @@
                return /^\d+(\.\d+)?$/.test(texto) ? parseFloat(texto) : NaN;
             }
 
-            // Casas do preço, de 2 a 4, como Calculo::casasDecimais (R$ 0,0125 tem 4).
-            function casas(v) {
-               const decimais = (String(Math.round(v * 10000) / 10000).split('.')[1] || '');
-               return Math.min(4, Math.max(2, decimais.length));
+            // Casas do preço, de 2 a 4, como Calculo::casasDecimais (R$ 0,0125 tem 4); o valor final pede até 6.
+            function casas(v, maximo = 4) {
+               const decimais = (String(arredondar(v, maximo)).split('.')[1] || '');
+               return Math.min(maximo, Math.max(2, decimais.length));
             }
 
             // Valor final de cada item com o seu desconto, como o cliente vai ver, e a diferença total.
@@ -152,7 +154,8 @@
                   // fica no do modelo; travado ignora o digitado; mínimo abaixo do piso fica no piso.
                   const modelo = Number(tr.dataset.modelo);
                   const digitado = decimal(tr.querySelector('.propostas-campo-valor').value);
-                  let valor = digitado >= 0 && digitado < VALOR_MAXIMO ? digitado : modelo;
+                  // Com 4 casas, como a coluna do banco grava.
+                  let valor = digitado >= 0 && digitado < VALOR_MAXIMO ? arredondar(digitado, 4) : modelo;
                   if (tr.dataset.regra === 'travado' || (tr.dataset.regra === 'minimo' && valor < modelo)) { valor = modelo; }
                   const pDigitado = decimal(tr.querySelector('.propostas-campo-desconto').value);
                   const p = arredondar(pDigitado >= 0 && pDigitado <= 100 ? pDigitado : Number(tr.dataset.desconto), 2);
@@ -161,14 +164,18 @@
                   const qtd = qDigitada < QUANTIDADE_MAXIMA && arredondar(qDigitada, 2) > 0 ? arredondar(qDigitada, 2) : (Number(tr.dataset.quantidade) || 1);
                   // Como Calculo::subtotal: multiplica pela quantidade e só então arredonda o total.
                   diferenca += arredondar(qtd * valor, 2) - arredondar(qtd * valor * (1 - p / 100), 2);
-                  // Uma unidade com o desconto, nas casas do preço; com até 4 casas se, vezes a quantidade, não
-                  // desse o total (Calculo::precoUnitarioExibido).
-                  let final = arredondar(valor * (1 - p / 100), casas(valor));
-                  if (Math.abs(arredondar(qtd * final, 2) - arredondar(qtd * valor * (1 - p / 100), 2)) >= 0.001) {
-                     final = arredondar(valor * (1 - p / 100), 4);
+                  // Uma unidade com o desconto, nas casas do preço; senão com 4, 5 ou 6 casas, as primeiras que, vezes
+                  // a quantidade, dão o total; se nenhuma dá, fica com 4 (Calculo::precoUnitarioExibido).
+                  const exato = valor * (1 - p / 100);
+                  let final = arredondar(exato, 4);
+                  for (const c of [casas(valor), 4, 5, 6]) {
+                     if (Math.abs(arredondar(qtd * arredondar(exato, c), 2) - arredondar(qtd * exato, 2)) < 0.001) {
+                        final = arredondar(exato, c);
+                        break;
+                     }
                   }
                   const celula = tr.querySelector('.col-final');
-                  celula.textContent = 'R$ ' + final.toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: casas(final)});
+                  celula.textContent = 'R$ ' + final.toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: casas(final, 6)});
                   if (qtd !== 1) {
                      const total = document.createElement('div');
                      total.className = 'small fw-normal';
@@ -538,9 +545,21 @@
                      </button>
                   {% endif %}
                   {% if pode_duplicar %}
-                     <button type="submit" name="duplicar" value="1" class="btn btn-outline-secondary">
-                        <i class="ti ti-copy"></i> {{ __('Duplicar', 'propostas') }}
-                     </button>
+                     {# Mesma condição do GLPI para abrir o <form> (components/form/header.html.twig). Sem ele (proposta
+                        só para leitura, ex.: recursiva de uma entidade acima), o botão leva o seu próprio formulário. #}
+                     {% if params['canedit']|default(item.canEdit(item.fields['id'])) %}
+                        <button type="submit" name="duplicar" value="1" class="btn btn-outline-secondary">
+                           <i class="ti ti-copy"></i> {{ __('Duplicar', 'propostas') }}
+                        </button>
+                     {% else %}
+                        <form method="post" action="{{ item.getFormURL() }}" class="d-inline">
+                           <input type="hidden" name="id" value="{{ item.fields['id'] }}">
+                           <input type="hidden" name="_glpi_csrf_token" value="{{ csrf_token() }}">
+                           <button type="submit" name="duplicar" value="1" class="btn btn-outline-secondary">
+                              <i class="ti ti-copy"></i> {{ __('Duplicar', 'propostas') }}
+                           </button>
+                        </form>
+                     {% endif %}
                   {% endif %}
                   {% if pode_recusar %}
                      <button type="button" class="btn btn-outline-danger" data-bs-toggle="collapse" data-bs-target="#propostas-recusa"

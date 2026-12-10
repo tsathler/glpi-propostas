@@ -37,32 +37,6 @@ class Acesso extends CommonGLPI
     private const INTERVALO_MINUTOS = 10;
 
     /**
-     * Dias que o IP e o navegador de quem abre o link (e de quem manda dúvida) ficam guardados,
-     * configurável. Depois disso a linha fica só com a data. O aceite guarda os dele: são a prova do contrato.
-     */
-    public const RETENCAO_PADRAO = 180;
-    public const RETENCAO_MINIMA = 1;
-    public const RETENCAO_MAXIMA = 3650;
-
-    /** Prazo de guarda dentro dos limites? Aceita "45" ou 45; o resto é inválido. */
-    public static function retencaoValida(mixed $dias): bool
-    {
-        $texto = trim((string) $dias);
-
-        return preg_match('/^\d+$/', $texto) === 1
-            && (int) $texto >= self::RETENCAO_MINIMA
-            && (int) $texto <= self::RETENCAO_MAXIMA;
-    }
-
-    /** Prazo configurado; sem configuração (ou inválido), o padrão. */
-    public static function retencaoDias(): int
-    {
-        $dias = \Config::getConfigurationValues('plugin:propostas', ['retencao_dias'])['retencao_dias'] ?? '';
-
-        return self::retencaoValida($dias) ? (int) $dias : self::RETENCAO_PADRAO;
-    }
-
-    /**
      * Robô que abre o link sozinho: prévia de mensageiro (WhatsApp, Teams, Slack, Telegram...) ou buscador.
      * shortcut: lista de nomes conhecidos; o filtro de links do Outlook se passa por navegador e não é pego.
      */
@@ -90,7 +64,7 @@ class Acesso extends CommonGLPI
     {
         global $DB;
 
-        $dias = self::retencaoDias();
+        $dias = Ajustes::numero('retencao_dias');
         $limite = date('Y-m-d H:i:s', time() - $dias * DAY_TIMESTAMP);
         $total = 0;
         foreach ([

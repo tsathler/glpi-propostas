@@ -13,11 +13,11 @@ namespace GlpiPlugin\Propostas;
 
 final class Calculo
 {
-    /** Limite do valor digitado: cabe em DECIMAL(20,4) com folga. */
-    public const VALOR_MAXIMO = 1e15;
+    /** Limite do valor digitado: R$ 1 bilhão por unidade, com as 4 casas ainda exatas no float (acima, a tela e o servidor divergem). */
+    public const VALOR_MAXIMO = 1e9;
 
-    /** Limite da quantidade: cabe em DECIMAL(15,2) com folga (acima disso o banco recusa e a tela dá erro). */
-    public const QUANTIDADE_MAXIMA = 1e12;
+    /** Limite da quantidade: 1 milhão de unidades, para quantidade × valor continuar exato em centavos no float. */
+    public const QUANTIDADE_MAXIMA = 1e6;
 
     public const TIPO_RECORRENTE = 'recorrente';
     public const TIPO_PONTUAL    = 'pontual';
@@ -92,6 +92,24 @@ final class Calculo
     public static function decimalSimples(mixed $valor): bool
     {
         return is_int($valor) || is_float($valor) || (is_string($valor) && preg_match('/^-?\d+(\.\d+)?$/', $valor) === 1);
+    }
+
+    /**
+     * Quantidade e desconto com 2 casas e valor com 4, como as colunas gravam: a validação e o histórico veem o
+     * número que vai para o banco. Texto que não é decimal simples fica como veio, para a validação recusar.
+     *
+     * @param array<string, mixed> $input
+     * @return array<string, mixed>
+     */
+    public static function casasDoBanco(array $input): array
+    {
+        foreach (['quantidade' => 2, 'desconto_pct' => 2, 'valor_unitario' => 4] as $campo => $casas) {
+            if (isset($input[$campo]) && self::decimalSimples($input[$campo])) {
+                $input[$campo] = round((float) $input[$campo], $casas);
+            }
+        }
+
+        return $input;
     }
 
     /**
@@ -270,14 +288,15 @@ final class Calculo
     }
 
     /**
-     * Casas para mostrar um preço: 2, ou até 4 quando o preço tem mais (R$ 0,0125), como no banco.
+     * Casas para mostrar um preço: 2, ou até 4 quando o preço tem mais (R$ 0,0125), como no banco. Só a
+     * moeda() pede mais que 4.
      */
-    public static function casasDecimais(mixed $valor): int
+    public static function casasDecimais(mixed $valor, int $maximo = 4): int
     {
-        $texto = rtrim(sprintf('%.4F', round((float) $valor, 4)), '0');
+        $texto = rtrim(sprintf('%.' . $maximo . 'F', round((float) $valor, $maximo)), '0');
         $casas = strlen((string) strrchr($texto, '.')) - 1;
 
-        return max(2, min(4, $casas));
+        return max(2, min($maximo, $casas));
     }
 
     /**
@@ -290,24 +309,32 @@ final class Calculo
     }
 
     /**
-     * Preço de uma unidade com desconto como o cartão por unidade mostra: nas casas do preço, ou com até 4 casas
-     * quando, nessas casas, vezes a quantidade não daria o subtotal (R$ 10 com 33,33% em 3 unidades: R$ 6,667,
-     * porque 3 x 6,67 daria 20,01 e o total é 20,00).
+     * Preço de uma unidade com desconto como o cartão por unidade mostra: nas casas do preço, ou com 4, 5 ou 6
+     * casas (as primeiras que fecham) quando, nas casas do preço, vezes a quantidade não daria o subtotal
+     * (R$ 10 com 33,33% em 3 unidades: R$ 6,667, porque 3 x 6,67 daria 20,01 e o total é 20,00; R$ 19,99 com
+     * 12,5% em 400 unidades: R$ 17,49125). Se nenhuma fecha, fica com 4.
      */
     public static function precoUnitarioExibido(mixed $quantidade, mixed $valor_unitario, mixed $desconto_pct): float
     {
-        $final = self::precoUnitarioFinal($valor_unitario, $desconto_pct);
-        if (abs(self::arredondar((float) $quantidade * $final) - self::subtotal($quantidade, $valor_unitario, $desconto_pct)) < 0.001) {
-            return $final;
+        $subtotal = self::subtotal($quantidade, $valor_unitario, $desconto_pct);
+        $exato = (float) $valor_unitario * (1 - (float) $desconto_pct / 100);
+        foreach ([self::casasDecimais($valor_unitario), 4, 5, 6] as $casas) {
+            $preco = self::arredondar($exato, $casas);
+            if (abs(self::arredondar((float) $quantidade * $preco) - $subtotal) < 0.001) {
+                return $preco;
+            }
         }
 
-        return self::arredondar((float) $valor_unitario * (1 - (float) $desconto_pct / 100), 4);
+        return self::arredondar($exato, 4);
     }
 
-    /** "R$ 1.234,50" ou "R$ 0,0125": formato brasileiro, com as casas do próprio preço. */
+    /**
+     * "R$ 1.234,50" ou "R$ 0,0125": formato brasileiro, com as casas do próprio preço. Até 6 casas, para o
+     * preço por unidade de precoUnitarioExibido; a partir de 1e9 o float não guarda 6 casas exatas, e ficam 4.
+     */
     public static function moeda(float|int|string $valor): string
     {
-        return 'R$ ' . number_format((float) $valor, self::casasDecimais($valor), ',', '.');
+        return 'R$ ' . number_format((float) $valor, self::casasDecimais($valor, abs((float) $valor) < 1e9 ? 6 : 4), ',', '.');
     }
 
     /**
@@ -334,10 +361,6 @@ final class Calculo
         unset($input['regra_preco'], $input['valor_modelo']);
         if (self::temRegra($item)) {
             unset($input['name'], $input['tipo']);
-            // O banco grava 4 casas: corta aqui para conferir o mesmo número (o float arredondaria 99,99995 para 100).
-            if (isset($input['valor_unitario']) && is_string($input['valor_unitario'])) {
-                $input['valor_unitario'] = (string) preg_replace('/^(-?\d+\.\d{4})\d+$/', '$1', $input['valor_unitario']);
-            }
         }
         if (isset($input['valor_unitario']) && !self::precoPermitido((string) $item['regra_preco'], $item['valor_modelo'], (float) $input['valor_unitario'])) {
             return (string) $item['regra_preco'];
@@ -469,6 +492,8 @@ final class Calculo
             $item['valor_modelo'] = $regra === self::REGRA_LIVRE ? null : $item['valor_unitario'];
             // Travado ignora o digitado; mínimo abaixo do piso fica no preço do modelo (o piso).
             $digitado = $regra === self::REGRA_TRAVADO ? null : $ler($valores[$id] ?? null);
+            // A coluna tem 4 casas: confere e grava o valor como o banco vai guardar.
+            $digitado = $digitado === null ? null : round($digitado, 4);
             if ($digitado !== null && !self::precoPermitido($regra, $item['valor_modelo'], $digitado)) {
                 $item['_ajustado'] = true;
             } elseif ($digitado !== null) {

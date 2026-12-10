@@ -46,7 +46,7 @@ O filtro tem que valer em todos os caminhos, não só na lista:
 2. Formulário e ações: `Proposta::canViewItem()`, `canUpdateItem()`, `canDeleteItem()` e `canPurgeItem()`.
 3. Abas e objetos filhos (itens, blocos de texto, respostas, acessos): conferem a visão da proposta pai.
 4. **Duplicar:** só uma proposta que o usuário vê.
-5. **Vincular chamado existente:** só um chamado que o usuário vê (isso já é validado hoje).
+5. **Vincular chamado existente:** só um chamado que o usuário pode alterar, da entidade da proposta (ou de uma entidade acima ou abaixo dela) e que não esteja ligado a outra proposta. Ver o chamado não basta: o aceite e a expiração solucionam e fecham o chamado.
 6. Links e dropdowns que listam propostas.
 7. Exportações da busca (CSV/PDF): seguem o filtro da busca.
 
@@ -55,7 +55,7 @@ O filtro tem que valer em todos os caminhos, não só na lista:
 Vale só quando o grupo pai está configurado.
 
 - **Criar ou duplicar:** só se o usuário está em alguma equipe (como consultor ou Responsável) ou tem o nível *Todas*. Caso contrário, o plugin mostra uma mensagem para procurar o administrador.
-- **Campo Consultor:** o usuário escolhido tem que estar em uma equipe ou ter o nível *Todas* na entidade da proposta.
+- **Campo Consultor:** o usuário escolhido tem que estar ativo na entidade da proposta e em uma equipe. A única exceção é quem tem o nível *Todas*: pode pôr a si mesmo como consultor sem estar em equipe, mas outra pessoa não pode escolhê-lo.
 - **Trocar o consultor:**
   - nível *Minhas*: não pode;
   - nível *Da equipe*: só para membros das equipes que ele gere (ou para ele mesmo);
@@ -68,7 +68,8 @@ O plugin mostra um aviso na sua página de configuração quando encontra:
 
 - consultor em mais de uma equipe;
 - equipe com mais de um Responsável;
-- equipe sem Responsável.
+- equipe sem Responsável;
+- Responsável sem "Ler da equipe" nem "Ler todas" em nenhum perfil (ele recebe os e-mails de gestor e observa os chamados da equipe sem ver as propostas).
 
 Quando um consultor está em duas equipes, as duas valem para a visão. O aviso existe para corrigir o cadastro. O botão **Sincronizar observadores** na mesma página refaz o acerto de todos os chamados abertos.
 
@@ -84,9 +85,12 @@ Ela roda quando:
 - um membro entra numa equipe, sai dela ou muda de equipe (`Group_User` adicionado ou removido);
 - o Responsável muda (`Group_User.is_manager` alterado);
 - um grupo passa a ser, ou deixa de ser, filho do grupo pai;
-- o consultor de uma proposta muda.
+- o consultor de uma proposta muda;
+- um usuário é excluído de vez e as propostas dele passam para o substituto.
 
 O que ela faz: nos chamados **ainda abertos** (status diferente de solucionado e fechado) das propostas afetadas, remove o gestor antigo (só se foi o plugin que o adicionou) e adiciona o novo. Os chamados solucionados e fechados não mudam, para preservar o histórico.
+
+Quando o consultor da proposta muda, o chamado aberto também troca o consultor antigo pelo novo como requerente e técnico, nos papéis em que a configuração põe o consultor. Só troca onde o antigo está: um requerente ou técnico posto à mão fica.
 
 ## Notificações
 

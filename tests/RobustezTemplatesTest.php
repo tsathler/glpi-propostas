@@ -167,6 +167,48 @@ final class RobustezTemplatesTest extends TestCase
         self::assertStringContainsString(Ajustes::PADROES['rotulo_documento'], $html);
     }
 
+    /**
+     * Configuração: o aviso de alterações não salvas do GLPI só liga quando se digita. A tela que volta de um
+     * salvamento recusado e o envio cancelado pelo limite de imagens têm de ligá-lo também.
+     */
+    public function testConfiguracaoLigaOAvisoDeAlteracoesNaoSalvas(): void
+    {
+        $tela = (string) file_get_contents(self::raiz() . 'config.html.twig');
+        self::assertStringContainsString('{% if digitado %}setHasUnsavedChanges(true);{% endif %}', $tela);
+        self::assertStringContainsString('setTimeout(() => setHasUnsavedChanges(true));', $tela);
+        self::assertStringContainsString(
+            "'digitado'                  => \$digitado,",
+            (string) file_get_contents(dirname(self::raiz()) . '/front/config.form.php')
+        );
+    }
+
+    /** A prévia do formulário (JavaScript) tenta as mesmas casas que Calculo::precoUnitarioExibido, na mesma ordem. */
+    public function testPreviaDoPrecoPorUnidadeTentaAsMesmasCasasDoServidor(): void
+    {
+        self::assertStringContainsString(
+            'for (const c of [casas(valor), 4, 5, 6])',
+            (string) file_get_contents(self::raiz() . 'proposta.form.html.twig')
+        );
+        self::assertStringContainsString(
+            'foreach ([self::casasDecimais($valor_unitario), 4, 5, 6] as $casas)',
+            (string) file_get_contents(dirname(self::raiz()) . '/src/Calculo.php')
+        );
+    }
+
+    /** Sem aviso de contato nem texto de rodapé, não sobra uma faixa vazia no fim da página. */
+    public function testRodapeSemTextoNaoAparece(): void
+    {
+        $marca = ['decoracao' => [], 'logo' => 'data:image/png;base64,AAAA', 'rodape' => '', 'cor_principal' => '#000000', 'cor_destaque' => '#000000', 'cor_destaque_forte' => '#000000'];
+        $aviso = ['t' => Ajustes::PADROES, 'titulo' => 'Proposta expirada', 'tipo' => 'expirada', 'csp_nonce' => 'n', 'mensagem' => 'm'];
+
+        $html = self::twig()->render('@propostas/publico/indisponivel.html.twig', $aviso + ['marca' => $marca]);
+        self::assertStringNotContainsString('<footer', $html);
+
+        $html = self::twig()->render('@propostas/publico/indisponivel.html.twig', $aviso + ['marca' => ['rodape' => 'Rua A, 10'] + $marca]);
+        self::assertStringContainsString('<footer class="rodape">', $html);
+        self::assertStringContainsString('Rua A, 10', $html);
+    }
+
     public function testRespostasAceiteEscapaCodigoEHash(): void
     {
         $html = self::twig()->render('respostas.html.twig', ['linhas' => [[
@@ -301,26 +343,61 @@ final class RobustezTemplatesTest extends TestCase
         self::assertStringContainsString('data-digitados="{&quot;quantidades&quot;:[],&quot;valores&quot;:{&quot;3&quot;:&quot;\&quot;&gt;&lt;img', $html);
     }
 
-    /** Todo |raw do plugin recebe só json_encode de texto traduzido ou da URL montada no servidor. */
+    /**
+     * Templates da interface interna e da página pública.
+     *
+     * @return list<string>
+     */
+    private static function templates(): array
+    {
+        return [...(glob(self::raiz() . '*.twig') ?: []), ...(glob(self::raiz() . 'publico/*.twig') ?: [])];
+    }
+
+    /**
+     * Usos de |raw que não são json_encode de texto traduzido nem de endereço ou token montado no servidor.
+     *
+     * @return list<string>
+     */
+    private static function rawInesperado(string $texto): array
+    {
+        preg_match_all('/\{\{\s*((?:(?!\}\}).)*?)\|raw\s*\}\}/s', $texto, $m);
+        $ruins = array_values(array_filter($m[1], static fn (string $e): bool => !str_ends_with($e, '|json_encode')
+            || preg_match('/^(__\(\'|(modelo_url|acao_csrf|acao_visto|visto_csrf)\|json_encode$)/', $e) !== 1));
+        // |raw fora da forma {{ ...|raw }} (num set, no meio da expressão) também não passa.
+        if (preg_match_all('/\|\s*raw\b/', $texto) !== count($m[1])) {
+            $ruins[] = '|raw fora de {{ ...|raw }}';
+        }
+
+        return $ruins;
+    }
+
+    /** Todo |raw do plugin recebe só json_encode de texto traduzido ou de endereço ou token montado no servidor. */
     public function testRawSoComJsonEncodeDeValoresDoServidor(): void
     {
-        $encontrados = 0;
-        foreach (glob(self::raiz() . '*.twig') ?: [] as $arquivo) {
-            preg_match_all('/\{\{\s*((?:(?!\}\}).)*?)\|raw\s*\}\}/s', (string) file_get_contents($arquivo), $m);
-            foreach ($m[1] as $expressao) {
-                $encontrados++;
-                $ok = str_ends_with($expressao, '|json_encode')
-                    && (str_starts_with($expressao, "__('") || str_starts_with($expressao, 'modelo_url|'));
-                self::assertTrue($ok, basename($arquivo) . ': |raw inesperado em {{ ' . $expressao . ' }}');
-            }
+        $arquivos = self::templates();
+        self::assertContains(self::raiz() . 'publico/proposta.html.twig', $arquivos);
+        self::assertContains(self::raiz() . 'proposta.form.html.twig', $arquivos);
+        foreach ($arquivos as $arquivo) {
+            self::assertSame([], self::rawInesperado((string) file_get_contents($arquivo)), $arquivo);
         }
-        self::assertGreaterThan(0, $encontrados);
+    }
+
+    /** A conferência do |raw recusa dado da proposta, mesmo com json_encode, e |raw fora de {{ }}. */
+    public function testConferenciaDoRawRecusaDadoDaProposta(): void
+    {
+        self::assertSame([], self::rawInesperado("a {{ __('Mensal', 'propostas')|json_encode|raw }} b {{ acao_csrf|json_encode|raw }}"));
+        self::assertSame(['p.titulo'], self::rawInesperado('<h1>{{ p.titulo|raw }}</h1>'));
+        self::assertSame(['p.titulo|json_encode'], self::rawInesperado('{{ p.titulo|json_encode|raw }}'));
+        self::assertSame(['acao_csrf'], self::rawInesperado('{{ acao_csrf|raw }}'));
+        self::assertSame(['acao_csrf ~ p.titulo|json_encode'], self::rawInesperado('{{ acao_csrf ~ p.titulo|json_encode|raw }}'));
+        self::assertSame(['|raw fora de {{ ...|raw }}'], self::rawInesperado('{% set x = p.titulo|raw %}{{ x }}'));
+        self::assertSame(['|raw fora de {{ ...|raw }}'], self::rawInesperado('{{ p.titulo | raw | trim }}'));
     }
 
     /** Nenhum template desliga o autoescape nem usa innerHTML com dado variável. */
     public function testSemAutoescapeOffNemInnerHtmlComDados(): void
     {
-        foreach (glob(self::raiz() . '*.twig') ?: [] as $arquivo) {
+        foreach (self::templates() as $arquivo) {
             $texto = (string) file_get_contents($arquivo);
             self::assertStringNotContainsString('autoescape false', $texto, basename($arquivo));
             preg_match_all('/innerHTML\s*=\s*([^\n]*)/', $texto, $m);
@@ -442,5 +519,18 @@ final class RobustezTemplatesTest extends TestCase
     public function testCategoriaDoModeloFiltradaPeloTipoDoChamado(): void
     {
         self::assertStringContainsString("condition: chamado_tipo == '1' ? {'is_incident': 1} : {'is_request': 1}", self::ler('modelo.form.html.twig'));
+    }
+
+    /**
+     * Navegador sem color-mix() descarta a declaração inteira na hora de calcular (o var() a deixa passar
+     * na leitura), e o fundo do topo e do rodapé some atrás do texto branco: a mistura só pode aparecer
+     * dentro do @supports, com um valor simples antes.
+     */
+    public function testColorMixSoDentroDoSupports(): void
+    {
+        $css = self::ler('publico/_base.html.twig');
+        $fora = preg_replace('/@supports \(color: color-mix\([^)]*\)\) \{\s*:root \{[^}]*\}\s*\}/', '', $css, -1, $blocos);
+        self::assertSame(1, $blocos);
+        self::assertStringNotContainsString('color-mix(', $fora);
     }
 }

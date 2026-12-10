@@ -61,7 +61,7 @@ class ModeloItem extends CommonDBChild
         TemplateRenderer::getInstance()->display('@propostas/propostaitem.list.html.twig', [
             'pai'      => $item,
             'linhas'   => $linhas,
-            'totais'   => array_map(static fn (float $v): string => Html::formatNumber($v), $totais),
+            'totais'   => array_map(static fn (float $v): string => Html::formatNumber($v, false, 2), $totais),
             'tipos'    => self::getTipos(),
             'canedit'  => $item->can($item->getID(), UPDATE),
             'travada'  => false,

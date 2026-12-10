@@ -22,6 +22,8 @@ final class Ajustes
         'lembrete_vencendo_dias'   => [2, 1, 30],
         'validade_padrao_dias'     => [15, Calculo::VALIDADE_MINIMA, Calculo::VALIDADE_MAXIMA],
         'duvidas_por_dia'          => [5, 1, 50],
+        // Dias que o IP e o navegador de quem abre o link (e de quem manda dúvida) ficam guardados; o aceite guarda os dele.
+        'retencao_dias'            => [180, 1, 3650],
     ];
 
     /** Opções do chamado aberto pelo plugin: chave => [padrão, valores aceitos]. Tipo: 1 incidente, 2 requisição. */
@@ -79,6 +81,25 @@ final class Ajustes
     }
 
     /**
+     * Papéis do consultor no chamado (CommonITILActor: 1 = requerente, 2 = técnico), os mesmos de entradaDoChamado.
+     *
+     * @param array<string, mixed> $config
+     * @return list<int>
+     */
+    public static function atoresDoConsultor(array $config): array
+    {
+        $papeis = [];
+        if (self::opcaoDe($config, 'chamado_requerente') === 'consultor') {
+            $papeis[] = 1;
+        }
+        if (self::opcaoDe($config, 'chamado_tecnico') === 'consultor') {
+            $papeis[] = 2;
+        }
+
+        return $papeis;
+    }
+
+    /**
      * A categoria serve para o tipo do chamado (1 = incidente, 2 = requisição)?
      *
      * @param array<string, mixed> $categoria campos da ITILCategory
@@ -86,6 +107,32 @@ final class Ajustes
     public static function categoriaServe(array $categoria, int $tipo): bool
     {
         return !empty($categoria[$tipo === 1 ? 'is_incident' : 'is_request']);
+    }
+
+    /**
+     * Modelos ativos cuja categoria do chamado não serve para o tipo da configuração (ou foi apagada): o chamado
+     * aberto pelas propostas deles sai sem categoria.
+     *
+     * @return list<string> nomes dos modelos
+     */
+    public static function modelosComCategoriaForaDoTipo(int $tipo): array
+    {
+        global $DB;
+
+        $nomes = [];
+        $categoria = new \ITILCategory();
+        foreach ($DB->request([
+            'SELECT' => ['name', 'chamado_itilcategories_id'],
+            'FROM'   => Modelo::getTable(),
+            'WHERE'  => ['is_active' => 1, 'chamado_itilcategories_id' => ['>', 0]],
+            'ORDER'  => 'name',
+        ]) as $row) {
+            if (!$categoria->getFromDB((int) $row['chamado_itilcategories_id']) || !self::categoriaServe($categoria->fields, $tipo)) {
+                $nomes[] = (string) $row['name'];
+            }
+        }
+
+        return $nomes;
     }
 
     /** Tamanho máximo de um texto de várias linhas (os de uma linha seguem o do rodapé). */
@@ -271,6 +318,7 @@ final class Ajustes
             'lembrete_vencendo_dias'   => __('Lembrete "vencendo": dias antes do fim da validade', 'propostas'),
             'validade_padrao_dias'     => __('Validade padrão de modelo novo (dias)', 'propostas'),
             'duvidas_por_dia'          => __('Dúvidas aceitas por proposta a cada 24 horas', 'propostas'),
+            'retencao_dias'            => __('Prazo de guarda de IP e navegador (dias)', 'propostas'),
         ][$chave];
     }
 

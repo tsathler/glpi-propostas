@@ -12,10 +12,69 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 ### Changed
 
 - Modelo: a categoria do chamado só é aceita se servir para o tipo de chamado da configuração (requisição ou incidente), e o grupo técnico só se puder receber chamados atribuídos. A lista de categorias da tela do modelo mostra só as do tipo configurado. Antes, uma categoria errada só era descartada ao abrir o chamado.
+- Página do cliente: o logotipo é embutido uma vez só (fica no topo e sai do rodapé), e a página de aviso embute só os elementos decorativos que usa. As respostas ficam menores. Sem aviso de contato nem texto de rodapé, o rodapé não aparece.
+- Configuração: o prazo de guarda de IP e navegador usa a mesma validação dos outros números. A mensagem de valor inválido passa a ser "Prazo de guarda de IP e navegador (dias): informe um número de 1 a 3650."
+- Instalação nova: os motivos de recusa iniciais têm nomes genéricos (Fechou com outro fornecedor; Vai fazer por conta própria; Não precisa agora). Quem já tem o plugin instalado mantém os seus.
+- Sincronização de observadores: os gestores de cada consultor são consultados uma vez por requisição.
+- Validade do link: o cálculo do vencimento e a conferência de link vencido passam para `Regras::expiracao` e `Regras::expirado`, com testes na virada do dia. O comportamento não muda.
+- CI: a conferência de versão exige a seção da versão do `setup.php` no CHANGELOG (antes, `[Unreleased]` bastava); o lint dos templates recusa filtro, função ou teste Twig que não existe; a conferência do `|raw` cobre `templates/publico/`; o job de testes falha sem gd ou exif.
+
+### Removed
+
+- Relatório de propostas: exportação em LibreOffice (ODS), que saía sem formato de número (taxa como 0,3333… e valores sem casas fixas). O XLSX abre no LibreOffice.
+- Funções `plugin_propostas_check_prerequisites` e `plugin_propostas_check_config`, que sempre devolviam verdadeiro.
 
 ### Fixed
 
+- Proposta com aceite não pode mais ser excluída pela ação em massa "Excluir". A tabela não tem lixeira, e o GLPI trata excluir como remover; as duas permissões passam a ter as mesmas condições.
+- Duplicar sem uma proposta salva (pedido sem `id`) é recusado. Antes, criava uma proposta sem modelo e sem empresa.
+- A busca e a API REST só listam itens e blocos dos modelos das entidades ativas. Antes, listavam os de todas as entidades.
+- Quantidade, desconto, subtotal e totais saem sempre com 2 casas decimais, qualquer que seja a configuração de casas decimais do GLPI.
+- Preço por unidade com desconto, na página do cliente e na prévia do formulário: quando precisa de 5 ou 6 casas para fechar com o subtotal, sai com essas casas (400 × R$ 19,99 com 12,5%: R$ 17,49125, e não R$ 17,4913).
+- Trocar o usuário de um vínculo de equipe sincroniza de novo os observadores dos chamados. Antes, o gestor antigo continuava observando.
+- Configuração: "Sincronizar observadores" tem formulário próprio e não descarta mais, sem aviso, o que foi digitado nos outros campos; com alterações não salvas, o navegador pede confirmação antes de sair da página.
+- Identidade visual: imagem acima do limite de envio do PHP recebe a mensagem "a imagem pode ter no máximo 2 MB", e não "não foi possível receber o arquivo". Falha de gravação não deixa arquivo `.novo` na pasta do plugin.
+- Motivo da recusa e ordem de item ou bloco: uma lista no lugar do número (`campo[]=x`) é tratada como vazio, e não como 1.
+- A ação em massa "Modificar" segue o nível de leitura e o direito de alterar: quem só vê as próprias propostas não altera, nem assume como consultor, a proposta de outro. Antes, o direito de criar bastava.
+- A lista suspensa de propostas (operador "é" do critério Nome, na busca) mostra só as propostas que o usuário pode ver. Antes, mostrava o nome de todas as propostas da entidade.
+- O `id` enviado na criação de uma proposta é ignorado: o número vem sempre do banco, e o CNPJ e a razão social continuam obrigatórios.
+- Formulário aberto antes de outra gravação (o mesmo rascunho em duas abas, com o link gerado na outra) não desvincula mais o chamado aberto ao gerar o link. O chamado em branco da tela antiga é ignorado, com aviso.
+- O botão "Duplicar" funciona em propostas que o usuário só pode ler (por exemplo, recursivas de uma entidade acima). Antes, ficava fora do formulário e não enviava nada.
+- Página do cliente: depois de enviar uma dúvida, a página abre no aviso de envio, e não no quadro de decisão no fim da página.
+- Página do cliente: dúvida enviada para uma proposta aceita nesse meio-tempo volta com o erro no alto da página (HTTP 409). Antes, a página recarregava sem aviso e a dúvida se perdia.
+- Acessos: a página confirma a visualização em qualquer status em que é exibida. "Último acesso" e o número de acessos deixam de parar na primeira visita.
+- Página do cliente: em navegadores sem `color-mix()` (Chrome e Edge até 110, Safari até 16.1, Firefox até 112), o topo e o rodapé ficavam sem fundo, com o texto branco invisível. Os tons derivados têm agora um valor simples, e as misturas ficam dentro de `@supports`.
+- README, exemplo de Nginx: todo endereço em `/plugins/propostas/p/` chega ao plugin, e o link cortado mostra a página "Proposta não encontrada" em vez do 404 do Nginx; o log de acesso grava `***` no lugar do token; um parágrafo avisa onde mais o token pode aparecer em log.
+- README, exemplo de Nginx: o `location` público repassa ao PHP o caminho já resolvido (`REQUEST_URI $uri$is_args$args`). Antes, um caminho com `..` que o Nginx resolvia para `/plugins/propostas/p/` chegava ao GLPI como o original e abria outras páginas dele pelo servidor público.
+- README: a ação automática `limpar` fica no tipo *Acesso ao link*, e não *Proposta*.
+- README, exemplo de Nginx: o `location` público manda `SCRIPT_NAME /index.php`. Antes, `/plugins/propostas/p/index.php` abria a tela de login do GLPI pelo servidor público, porque o GLPI tomava `/plugins/propostas/p` como a pasta de instalação.
+- Rascunho reaberto (versão 2 ou maior) não pode mais ser excluído: é preciso cancelar antes, o que encerra o chamado aberto no envio. Antes, a exclusão deixava o chamado aberto, sem proposta.
+- A proteção contra tela antiga vale também no rascunho: o chamado em branco de uma aba aberta antes do envio e do reabrir não desvincula mais o chamado.
+- Responsável desativado, na lixeira ou com a validade vencida deixa de contar como gestor (observador, destinatário dos e-mails de gestor e aviso de equipe sem Responsável). Alterar, pôr na lixeira ou restaurar o usuário sincroniza os observadores.
+- A configuração recusa categoria de chamado que não serve para o tipo escolhido e grupo que não recebe atribuição, e avisa dos modelos ativos cuja categoria deixou de servir para o tipo. Antes, os chamados passavam a sair sem categoria, só com uma linha no log.
+- Página do cliente: se o link deixou de valer com a página aberta (reaberta, cancelada, recusada, vencida), enviar recarrega a página e mostra o aviso do plugin. Antes, o envio ia com o token vencido e o GLPI mostrava o erro de ação não permitida.
+- Entidade ou usuário excluído de vez: `plugin_propostas_getDatabaseRelations()` declara as ligações de modelos e blocos, e um gancho passa as propostas para o substituto escolhido (ou zera o campo). Antes, as propostas de uma entidade excluída sumiam de todas as listas.
+- `docs/equipes-e-visibilidade.md`: quem pode ser escolhido como consultor e qual chamado pode ser vinculado, como o código faz.
 - "Validade padrão" da configuração: o rótulo, a ajuda e o README diziam que ela valia para proposta nova, mas a proposta sempre usa a validade do modelo. Agora dizem "modelo novo".
+- Criação de proposta, item, bloco, modelo e demais registros do plugin: as chaves `_raw<campo>` do pedido são descartadas antes da validação (gancho de entrada em criar, alterar e excluir). O GLPI grava `_raw<campo>` no lugar do campo validado, e um pedido montado à mão (ou pela API) gravava um item na proposta de outra pessoa, ou uma proposta já aceita ou noutra entidade.
+- O chamado vinculado de uma proposta já enviada não pode ser trocado nem apagado enquanto estiver aberto. Antes, o chamado aberto no envio ficava aberto para sempre, porque o plugin só encerra o chamado vinculado.
+- Rascunho nunca enviado, ao ser cancelado, solta o chamado vinculado (o acompanhamento de cancelamento fica nele). Antes, o chamado não podia ser vinculado a outra proposta.
+- Relatório de propostas: consultor que só tem rascunhos no período não aparece com uma linha zerada.
+- Página do cliente: a faixa "dúvida enviada" não aparece na proposta aceita (o endereço guardado com `?ok=duvida`).
+- README: o link de proposta aceita continua abrindo depois da validade.
+- CI: os testes que renderizam a página do cliente rodam no job com o código do GLPI; antes eram pulados.
+- Criar, alterar ou excluir registros do plugin: pedido com número de registro fora do formato (`tickets_id=500.9`, `plugin_propostas_propostas_id=12.9`, `125e-1`) é recusado. O plugin conferia a parte inteira, o GLPI lia o pai sem o ponto e o banco gravava o número arredondado: o chamado, o consultor, a entidade ou a proposta gravados não eram os conferidos.
+- Itens e blocos ignoram o `id` enviado na criação (como a proposta já fazia). Um `id` no máximo da coluna esgotava a numeração da tabela, e toda inclusão seguinte falhava.
+- `_no_history` enviado no pedido é descartado: mudanças em itens e blocos não somem mais do histórico.
+- Consultor trocado: no chamado aberto, o consultor novo entra no lugar do antigo como requerente e técnico, nos papéis em que a configuração põe o consultor. Antes, o antigo continuava no chamado.
+- Usuário excluído de vez com substituto: os chamados abertos das propostas dele recebem o gestor do substituto como observador.
+- Configuração: aviso de Responsável de equipe sem "Ler da equipe" nem "Ler todas", que recebe os e-mails de gestor e observa os chamados sem ver as propostas.
+- Quadro "Valores" da proposta nova: o valor digitado com mais de 4 casas é arredondado para 4, como o banco grava. Antes, o total da tela não batia com o gravado.
+- Excluir de vez confere de novo com a proposta travada, e a limpeza dos itens e a exclusão ficam na mesma transação. Antes, quem excluía enquanto outra pessoa gerava o link apagava a proposta já enviada e deixava o chamado aberto sem proposta.
+- Itens: quantidade e desconto com 2 casas e valor com 4 antes de validar e gravar. O histórico mostrava o número digitado ("2.675"), não o gravado (2,68), e salvar de novo criava uma linha sem mudança.
+- Relatório de propostas: a taxa de conversão tem 1 casa na tela, como nas exportações (antes, 13% na tela e 12,5% no CSV).
+- Página do cliente: "Válida até" vem do vencimento gravado no link. Gerado por alguém com outro fuso no GLPI, a data mostrada era um dia antes do vencimento real.
+- Limites de item: até R$ 1 bilhão por unidade e 1 milhão de unidades (antes, R$ 1 quatrilhão e 1 trilhão, além da precisão dos cálculos).
 
 ## [2.0.0] - 2026-12-07
 

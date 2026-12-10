@@ -11,7 +11,6 @@ namespace GlpiPlugin\Propostas;
 use CommonDBChild;
 use CommonGLPI;
 use Glpi\Application\View\TemplateRenderer;
-use Html;
 use Session;
 
 class PropostaItem extends CommonDBChild

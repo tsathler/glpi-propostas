@@ -334,6 +334,35 @@ final class RobustezCronTest extends TestCase
         }
     }
 
+    /**
+     * Entidade ou usuário removido: toda tabela do plugin com entities_id e os usuários da proposta são declarados
+     * ao GLPI, que move ou zera esses campos na remoção. As propostas ficam com '_' (o GLPI não mexe): Proposta::update
+     * recusa mudar proposta enviada ou aceita, então o gancho de remoção grava direto.
+     */
+    public function testRelacoesComEntidadesEUsuariosCobremAsTabelasDoPlugin(): void
+    {
+        require_once self::RAIZ . '/hook.php';
+        $relacoes = plugin_propostas_getDatabaseRelations();
+        self::assertSame(['glpi_entities', 'glpi_users'], array_keys($relacoes));
+
+        $com_entidade = array_keys(array_filter(self::colunasDoInstall(), static fn (array $c): bool => in_array('entities_id', $c, true)));
+        self::assertEqualsCanonicalizing(
+            $com_entidade,
+            array_map(static fn (string $t): string => ltrim($t, '_'), array_keys($relacoes['glpi_entities']))
+        );
+        self::assertSame('entities_id', $relacoes['glpi_entities']['_glpi_plugin_propostas_propostas']);
+        self::assertSame(['_glpi_plugin_propostas_propostas' => ['users_id_consultor', 'users_id_recusa']], $relacoes['glpi_users']);
+
+        // O gancho de remoção usa a mesma declaração e o substituto escolhido na tela.
+        $setup = self::ler('setup.php');
+        foreach (['Entity', 'User'] as $classe) {
+            self::assertStringContainsString("\$PLUGIN_HOOKS[Hooks::ITEM_PURGE]['propostas'][\\$classe::class] = 'plugin_propostas_soltarRelacoes';", $setup);
+        }
+        $hook = self::ler('hook.php');
+        self::assertStringContainsString("plugin_propostas_getDatabaseRelations()[\$item::getTable()]['_glpi_plugin_propostas_propostas']", $hook);
+        self::assertStringContainsString("(int) (\$item->input['_replace_by'] ?? 0)", $hook);
+    }
+
     public function testArquivosDoPluginUsamSoLf(): void
     {
         foreach (['hook.php', 'setup.php', 'src/NotificationTargetProposta.php', 'tests/RobustezCronTest.php'] as $arq) {

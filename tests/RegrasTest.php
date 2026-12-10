@@ -75,6 +75,8 @@ final class RegrasTest extends TestCase
         self::assertSame(['ordem' => 7, 'depois_dos_valores' => 1], Regras::normalizarOrdem(['ordem' => '7', 'depois_dos_valores' => 'x']));
         self::assertSame(['depois_dos_valores' => 0], Regras::normalizarOrdem(['depois_dos_valores' => '0']));
         self::assertSame(['name' => 'a'], Regras::normalizarOrdem(['name' => 'a']));
+        // Lista no lugar do número (ordem[]=x): o (int) de uma lista é 1.
+        self::assertSame(['ordem' => 0], Regras::normalizarOrdem(['ordem' => ['x']]));
     }
 
     public function testMotivoQueExigeDetalheBarraDetalheVazio(): void
@@ -138,11 +140,23 @@ final class RegrasTest extends TestCase
     public function testPodeExcluirSoForaDoCliente(): void
     {
         foreach (['rascunho', 'expirada', 'cancelada', 'recusada'] as $status) {
-            self::assertTrue(Regras::podeExcluir($status), $status);
+            self::assertTrue(Regras::podeExcluir($status, 1), $status);
         }
         foreach (['enviada', 'visualizada', 'duvida', 'aceita'] as $status) {
-            self::assertFalse(Regras::podeExcluir($status), $status);
+            self::assertFalse(Regras::podeExcluir($status, 1), $status);
         }
+        foreach (['expirada', 'cancelada', 'recusada'] as $status) {
+            self::assertTrue(Regras::podeExcluir($status, 2), "$status v2");
+        }
+    }
+
+    /** Rascunho reaberto (versão > 1) já foi enviado e tem chamado aberto: cancelar (que encerra o chamado) antes de excluir. */
+    public function testRascunhoReabertoNaoPodeSerExcluido(): void
+    {
+        self::assertTrue(Regras::podeExcluir('rascunho', 1), 'nunca enviado');
+        self::assertFalse(Regras::podeExcluir('rascunho', 2));
+        self::assertFalse(Regras::podeExcluir('rascunho', 5));
+        self::assertFalse(Regras::podeExcluir('enviada', 2));
     }
 
     public function testCanceladaSemLinkNemChamadoNaoTeveLink(): void
@@ -235,5 +249,121 @@ final class RegrasTest extends TestCase
         self::assertSame('encerrada', Regras::situacaoDoLink(Regras::STATUS_RECUSADA, true));
         self::assertSame('encerrada', Regras::situacaoDoLink(Regras::STATUS_RECUSADA, false));
         self::assertNull(Regras::situacaoDoLink(Regras::STATUS_ACEITA, true));
+    }
+
+    /** Tela aberta antes da última gravação (ex.: rascunho em duas abas, link gerado na outra). Sem a data lida (API), não há como saber. */
+    public function testTelaDesatualizada(): void
+    {
+        self::assertFalse(Regras::telaDesatualizada(null, '2026-12-09 10:00:00'), 'sem a data lida');
+        self::assertFalse(Regras::telaDesatualizada('2026-12-09 10:00:00', '2026-12-09 10:00:00'));
+        self::assertTrue(Regras::telaDesatualizada('2026-12-09 10:00:00', '2026-12-09 10:00:01'));
+        self::assertFalse(Regras::telaDesatualizada('', null), 'sem data dos dois lados');
+        self::assertTrue(Regras::telaDesatualizada('', '2026-12-09 10:00:00'), 'gravada depois de a tela abrir sem data');
+        self::assertFalse(Regras::telaDesatualizada(['2026-12-09 10:00:00'], '2026-12-09 10:00:01'), 'lista não é data lida');
+    }
+
+    /** O link vale até 23:59:59 do dia da emissão mais a validade. */
+    public function testExpiracaoNoFimDoUltimoDia(): void
+    {
+        self::assertSame('2026-12-07 23:59:59', Regras::expiracao('2026-12-07', 0)->format('Y-m-d H:i:s'));
+        self::assertSame('2026-12-08 23:59:59', Regras::expiracao('2026-12-07', 1)->format('Y-m-d H:i:s'));
+        self::assertSame('2027-01-06 23:59:59', Regras::expiracao('2026-12-07', 30)->format('Y-m-d H:i:s'));
+        self::assertSame('2026-12-07 23:59:59', Regras::expiracao('2026-12-07', -5)->format('Y-m-d H:i:s'), 'validade negativa vale zero');
+        $hoje = new \DateTimeImmutable('today');
+        self::assertSame($hoje->modify('+2 days')->format('Y-m-d') . ' 23:59:59', Regras::expiracao('data-invalida', 2)->format('Y-m-d H:i:s'), 'emissão inválida conta de hoje');
+        self::assertSame($hoje->format('Y-m-d') . ' 23:59:59', Regras::expiracao('', 0)->format('Y-m-d H:i:s'));
+    }
+
+    /** Expira no instante gravado (<=), não um segundo depois; sem data gravada, nunca expira. */
+    public function testExpiradoNaFronteira(): void
+    {
+        $expira = '2026-12-08 23:59:59';
+        self::assertFalse(Regras::expirado($expira, new \DateTimeImmutable('2026-12-08 23:59:58')));
+        self::assertTrue(Regras::expirado($expira, new \DateTimeImmutable('2026-12-08 23:59:59')));
+        self::assertTrue(Regras::expirado($expira, new \DateTimeImmutable('2026-12-09 00:00:00')));
+        self::assertFalse(Regras::expirado('', new \DateTimeImmutable('2099-01-01 00:00:00')));
+        self::assertFalse(Regras::expirado('0', new \DateTimeImmutable('2099-01-01 00:00:00')));
+        // Validade 0: o link gerado no dia vale até o fim do mesmo dia.
+        $no_dia = Regras::expiracao('2026-12-08', 0)->format('Y-m-d H:i:s');
+        self::assertFalse(Regras::expirado($no_dia, new \DateTimeImmutable('2026-12-08 23:59:58')));
+        self::assertTrue(Regras::expirado($no_dia, new \DateTimeImmutable('2026-12-09 00:00:00')));
+    }
+
+    /**
+     * Chaves que o núcleo honra e o pedido não pode mandar: `_raw<campo>` (gravada no lugar do campo validado),
+     * `_no_history` (tira a mudança do histórico) e, na criação, `id` (esgotaria a numeração da tabela).
+     */
+    public function testEntradaSeguraTiraChavesQueOPedidoNaoPodeMandar(): void
+    {
+        $pedido = [
+            'id'                                => 4294967295,
+            'plugin_propostas_propostas_id'     => 1,
+            '_rawplugin_propostas_propostas_id' => 2,
+            'nome'                              => 'x',
+            '_rawstatus'                        => 'aceita',
+            '_no_history'                       => true,
+            'valor_unitario'                    => '1.5',
+            0                                   => 'a',
+        ];
+        self::assertSame(
+            ['plugin_propostas_propostas_id' => 1, 'nome' => 'x', 'valor_unitario' => '1.5', 0 => 'a'],
+            Regras::entradaSegura($pedido, true)
+        );
+        self::assertSame(
+            ['id' => 4294967295, 'plugin_propostas_propostas_id' => 1, 'nome' => 'x', 'valor_unitario' => '1.5', 0 => 'a'],
+            Regras::entradaSegura($pedido, false),
+            'na alteração e na exclusão o id é o do registro'
+        );
+    }
+
+    /**
+     * Id fora do formato: o plugin confere `(int)"500.9"` (500), o núcleo lê o pai com `cleanInteger` (5009) e o
+     * MariaDB grava 501. Só inteiro puro passa.
+     */
+    #[DataProvider('idsForaDoFormato')]
+    public function testEntradaSeguraRecusaIdForaDoFormato(string $campo, mixed $valor): void
+    {
+        self::assertNull(Regras::entradaSegura([$campo => $valor], false));
+    }
+
+    /** @return iterable<string, array{string, mixed}> */
+    public static function idsForaDoFormato(): iterable
+    {
+        yield 'decimal no chamado' => ['tickets_id', '500.9'];
+        yield 'expoente no pai' => ['plugin_propostas_propostas_id', '125e-1'];
+        yield 'espaço' => ['users_id_consultor', ' 5'];
+        yield 'número quebrado' => ['entities_id', 5.0];
+        yield 'lista' => ['plugin_propostas_modelos_id', [5]];
+        yield 'negativo' => ['id', '-1'];
+        yield 'booleano' => ['users_id_recusa', true];
+    }
+
+    public function testEntradaSeguraAceitaIdInteiroOuVazio(): void
+    {
+        $input = ['id' => 7, 'tickets_id' => '500', 'users_id_consultor' => '0', 'entities_id' => '', 'plugin_propostas_modelos_id' => null];
+        self::assertSame($input, Regras::entradaSegura($input, false));
+    }
+
+    /** Proposta já enviada: o chamado aberto continua vinculado até ser encerrado, senão ninguém o encerra. */
+    public function testTrocaDeChamadoPresa(): void
+    {
+        // Enviada, chamado 5 ainda aberto: não troca nem apaga.
+        self::assertTrue(Regras::trocaDeChamadoPresa(5, 0, true, false));
+        self::assertTrue(Regras::trocaDeChamadoPresa(5, 9, true, false));
+        // Mesmo chamado, chamado já encerrado, rascunho nunca enviado ou sem chamado: livre.
+        self::assertFalse(Regras::trocaDeChamadoPresa(5, 5, true, false));
+        self::assertFalse(Regras::trocaDeChamadoPresa(5, 9, true, true));
+        self::assertFalse(Regras::trocaDeChamadoPresa(5, 9, false, false));
+        self::assertFalse(Regras::trocaDeChamadoPresa(0, 9, true, false));
+    }
+    /**
+     * "Válida até" mostra o vencimento gravado no link (token_expira), lido no fuso de quem vê: gerado por alguém
+     * noutro fuso, o link vale até outra hora. Sem link, a conta pela emissão.
+     */
+    public function testDataDeValidadeVemDoLinkGravado(): void
+    {
+        self::assertSame('26/12/2026', Regras::dataDeValidade('2026-12-26 00:59:59', '2026-12-10', 15));
+        self::assertSame('25/12/2026', Regras::dataDeValidade(null, '2026-12-10', 15));
+        self::assertSame('25/12/2026', Regras::dataDeValidade('', '2026-12-10', 15));
     }
 }

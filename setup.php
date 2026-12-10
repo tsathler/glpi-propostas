@@ -84,19 +84,24 @@ function plugin_init_propostas(): void
             \Group::class      => [Equipe::class, 'aoMudarGrupo'],
         ];
     }
+    // Responsável desativado, na lixeira ou com a validade vencida deixa de ser gestor observador.
+    foreach ([Hooks::ITEM_UPDATE, Hooks::ITEM_DELETE, Hooks::ITEM_RESTORE] as $hook) {
+        $PLUGIN_HOOKS[$hook]['propostas'][\User::class] = [Equipe::class, 'aoMudarUsuario'];
+    }
+    // Criar, alterar e excluir: chaves que o núcleo honra e o pedido não pode mandar, e id fora do formato
+    // (Regras::entradaSegura, chamada pelo hook.php antes das regras de cada classe).
+    // Resposta e Acesso ficam de fora: gravam direto no banco, sem passar pelo add/update do GLPI.
+    foreach ([Proposta::class, PropostaItem::class, PropostaBloco::class, Modelo::class, ModeloItem::class, ModeloBloco::class, Bloco::class, MotivoRecusa::class] as $classe) {
+        $PLUGIN_HOOKS[Hooks::PRE_ITEM_ADD]['propostas'][$classe]    = 'plugin_propostas_entradaAoCriar';
+        $PLUGIN_HOOKS[Hooks::PRE_ITEM_UPDATE]['propostas'][$classe] = 'plugin_propostas_entradaAoAlterar';
+        $PLUGIN_HOOKS[Hooks::PRE_ITEM_PURGE]['propostas'][$classe]  = 'plugin_propostas_entradaAoAlterar';
+    }
+    // Entidade ou usuário removido: as propostas não ficam apontando para quem não existe (hook.php).
+    $PLUGIN_HOOKS[Hooks::ITEM_PURGE]['propostas'][\Entity::class] = 'plugin_propostas_soltarRelacoes';
+    $PLUGIN_HOOKS[Hooks::ITEM_PURGE]['propostas'][\User::class] = 'plugin_propostas_soltarRelacoes';
 
     // Configuração > Plug-ins > Propostas (endereço externo do link e busca de CNPJ).
     if (Session::haveRight('config', UPDATE)) {
         $PLUGIN_HOOKS[Hooks::CONFIG_PAGE]['propostas'] = 'front/config.form.php';
     }
-}
-
-function plugin_propostas_check_prerequisites(): bool
-{
-    return true;
-}
-
-function plugin_propostas_check_config($verbose = false): bool
-{
-    return true;
 }

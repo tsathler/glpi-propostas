@@ -24,6 +24,9 @@ final class Equipe
     /** @var list<int>|null */
     private static ?array $cache_equipes = null;
 
+    /** @var array<int, list<int>> gestores por consultor, na requisição */
+    private static array $cache_gestores = [];
+
     /** Sincronização pedida pelos ganchos de grupo, feita uma vez no fim da requisição. */
     private static bool $sincronizacao_agendada = false;
 
@@ -41,6 +44,7 @@ final class Equipe
     public static function limparCache(): void
     {
         self::$cache_equipes = null;
+        self::$cache_gestores = [];
     }
 
     /**
@@ -124,6 +128,36 @@ final class Equipe
     }
 
     /**
+     * Vínculos de Responsável cujo usuário está ativo, fora da lixeira e dentro da validade (os mesmos critérios
+     * com que o GLPI deixa de mandar e-mail). Só para gestor: o consultor que saiu continua na equipe, para o
+     * gestor ver e repassar as propostas dele.
+     *
+     * @param array<string, mixed> $where
+     * @return list<array{users_id: int, groups_id: int, is_manager: bool}>
+     */
+    private static function gestoresAtivos(array $where = []): array
+    {
+        global $DB;
+
+        $vinculos = self::vinculos(['is_manager' => 1] + $where);
+        if ($vinculos === []) {
+            return [];
+        }
+        $ativos = array_map('intval', array_column(iterator_to_array($DB->request([
+            'SELECT' => ['id'],
+            'FROM'   => \User::getTable(),
+            'WHERE'  => [
+                'id'         => array_values(array_unique(array_column($vinculos, 'users_id'))),
+                'is_active'  => 1,
+                'is_deleted' => 0,
+                'OR'         => [['end_date' => null], ['end_date' => ['>', $_SESSION['glpi_currenttime'] ?? date('Y-m-d H:i:s')]]],
+            ],
+        ]), false), 'id'));
+
+        return array_values(array_filter($vinculos, static fn (array $v): bool => in_array($v['users_id'], $ativos, true)));
+    }
+
+    /**
      * Todos os membros (consultores e Responsáveis) de todas as equipes.
      *
      * @return list<int>
@@ -204,13 +238,16 @@ final class Equipe
         if ($users_id <= 0) {
             return [];
         }
+        if (isset(self::$cache_gestores[$users_id])) {
+            return self::$cache_gestores[$users_id];
+        }
         $equipes = array_column(self::vinculos(['users_id' => $users_id]), 'groups_id');
         if ($equipes === []) {
-            return [];
+            return self::$cache_gestores[$users_id] = [];
         }
-        $ids = array_column(self::vinculos(['groups_id' => array_values(array_unique($equipes)), 'is_manager' => 1]), 'users_id');
+        $ids = array_column(self::gestoresAtivos(['groups_id' => array_values(array_unique($equipes))]), 'users_id');
 
-        return array_values(array_diff(array_unique($ids), [$users_id]));
+        return self::$cache_gestores[$users_id] = array_values(array_diff(array_unique($ids), [$users_id]));
     }
 
     /** Direitos do perfil ativo no direito Propostas. */
@@ -245,11 +282,13 @@ final class Equipe
         $como_consultor = [];
         $gestores = [];
         foreach (self::vinculos() as $v) {
-            if ($v['is_manager']) {
-                $gestores[$v['groups_id']][] = $v['users_id'];
-            } else {
+            if (!$v['is_manager']) {
                 $como_consultor[$v['users_id']][] = $v['groups_id'];
             }
+        }
+        // Responsável desativado não conta: a equipe aparece como sem Responsável.
+        foreach (self::gestoresAtivos() as $v) {
+            $gestores[$v['groups_id']][] = $v['users_id'];
         }
 
         foreach ($como_consultor as $users_id => $grupos) {
@@ -260,6 +299,21 @@ final class Equipe
                     getUserName($users_id),
                     implode(', ', array_map(static fn (int $g): string => \Dropdown::getDropdownName('glpi_groups', $g), $grupos))
                 );
+            }
+        }
+        // Responsável sem "Ler da equipe" (nem "Ler todas") em nenhum perfil recebe os e-mails de gestor e observa
+        // os chamados da equipe, mas não vê as propostas dela.
+        $responsaveis = array_values(array_unique(array_merge([], ...array_values($gestores))));
+        if ($responsaveis !== []) {
+            global $DB;
+            $linhas = $DB->request([
+                'SELECT'     => ['glpi_profiles_users.users_id', 'glpi_profilerights.rights'],
+                'FROM'       => 'glpi_profiles_users',
+                'INNER JOIN' => ['glpi_profilerights' => ['ON' => ['glpi_profilerights' => 'profiles_id', 'glpi_profiles_users' => 'profiles_id']]],
+                'WHERE'      => ['glpi_profiles_users.users_id' => $responsaveis, 'glpi_profilerights.name' => PLUGIN_PROPOSTAS_RIGHT],
+            ]);
+            foreach (self::semVisaoDaEquipe($responsaveis, $linhas) as $users_id) {
+                $avisos[] = sprintf(__('%s é Responsável de equipe, mas nenhum perfil dele tem "Ler da equipe" ou "Ler todas": recebe os e-mails e observa os chamados da equipe sem ver as propostas.', 'propostas'), getUserName($users_id));
             }
         }
         foreach (self::equipes() as $groups_id) {
@@ -273,6 +327,25 @@ final class Equipe
         }
 
         return $avisos;
+    }
+
+    /**
+     * Responsáveis que não têm, em nenhum perfil, o nível de leitura da equipe ou de todas.
+     *
+     * @param list<int> $responsaveis
+     * @param iterable<array{users_id: int|string, rights: int|string}> $direitos linhas de perfil do direito de propostas
+     * @return list<int>
+     */
+    public static function semVisaoDaEquipe(array $responsaveis, iterable $direitos): array
+    {
+        $com_visao = [];
+        foreach ($direitos as $linha) {
+            if (((int) $linha['rights'] & (Visibilidade::EQUIPE | Visibilidade::TODAS)) !== 0) {
+                $com_visao[(int) $linha['users_id']] = true;
+            }
+        }
+
+        return array_values(array_filter($responsaveis, static fn (int $id): bool => !isset($com_visao[$id])));
     }
 
     /* ------------------------------------------------------------------
@@ -432,11 +505,11 @@ final class Equipe
      * Ganchos de grupos (setup.php)
      * ------------------------------------------------------------------ */
 
-    /** Entrada, saída ou mudança de Responsável numa equipe. */
+    /** Entrada, saída, troca de usuário ou mudança de Responsável numa equipe. */
     public static function aoMudarMembro(\CommonDBTM $item): void
     {
-        // Alteração que não mexe em grupo nem em Responsável (ex.: "receber notificações") não muda observadores.
-        if (!empty($item->updates) && array_intersect(['groups_id', 'is_manager'], $item->updates) === []) {
+        // Alteração que não mexe em grupo, usuário nem Responsável (ex.: "receber notificações") não muda observadores.
+        if (!empty($item->updates) && array_intersect(['groups_id', 'is_manager', 'users_id'], $item->updates) === []) {
             return;
         }
         $grupo = (int) ($item->fields['groups_id'] ?? 0);
@@ -444,6 +517,19 @@ final class Equipe
         self::limparCache();
         $equipes = self::equipes();
         if (in_array($grupo, $equipes, true) || in_array($antes, $equipes, true)) {
+            self::sincronizarNoFim();
+        }
+    }
+
+    /** Responsável desativado, posto na lixeira, restaurado ou com a validade mudada deixa (ou volta a) ser gestor. */
+    public static function aoMudarUsuario(\CommonDBTM $item): void
+    {
+        // Lixeira e restauração chegam sem lista de campos alterados; outras alterações (login, preferências) não mudam nada.
+        if (!empty($item->updates) && array_intersect(['is_active', 'is_deleted', 'end_date'], $item->updates) === []) {
+            return;
+        }
+        if (self::ativas() && self::equipesGeridas((int) $item->getID()) !== []) {
+            self::limparCache();
             self::sincronizarNoFim();
         }
     }

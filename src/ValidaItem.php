@@ -91,11 +91,11 @@ trait ValidaItem
             'id'             => $row['id'],
             'tipo'           => self::getTipos()[$row['tipo']] ?? $row['tipo'],
             'name'           => $row['name'],
-            'quantidade'     => Html::formatNumber($row['quantidade']),
+            'quantidade'     => Html::formatNumber($row['quantidade'], false, 2),
             // Preço com as casas que tiver (até 4), para não mostrar R$ 0,01 num preço de R$ 0,0125.
             'valor_unitario' => Html::formatNumber($row['valor_unitario'], false, Calculo::casasDecimais($row['valor_unitario'])),
-            'desconto_pct'   => Html::formatNumber($row['desconto_pct']),
-            'subtotal'       => Html::formatNumber(Calculo::subtotal($row['quantidade'], $row['valor_unitario'], $row['desconto_pct'])),
+            'desconto_pct'   => Html::formatNumber($row['desconto_pct'], false, 2),
+            'subtotal'       => Html::formatNumber(Calculo::subtotal($row['quantidade'], $row['valor_unitario'], $row['desconto_pct']), false, 2),
             'regra'          => Calculo::normalizarRegra($row['regra_preco'] ?? null),
             'campos'         => [
                 'quantidade'     => Calculo::numeroParaCampo($row['quantidade']),
@@ -124,6 +124,8 @@ trait ValidaItem
         if (($input['desconto_pct'] ?? null) === '') {
             $input['desconto_pct'] = '0';
         }
+        // Com as casas da coluna: o histórico e as regras de preço veem o número gravado.
+        $input = Calculo::casasDoBanco($input);
 
         $erros = [];
         if (($is_add || array_key_exists('name', $input)) && trim(is_string($input['name'] ?? null) ? $input['name'] : '') === '') {
@@ -136,7 +138,7 @@ trait ValidaItem
             $erros[] = __('Regra de preço inválida.', 'propostas');
         }
         $mensagens = [
-            'quantidade'     => __('A quantidade deve ser maior que zero e menor que 1 trilhão.', 'propostas'),
+            'quantidade'     => __('A quantidade deve ser maior que zero e menor que 1 milhão.', 'propostas'),
             'valor_unitario' => __('Valor unitário inválido.', 'propostas'),
             'desconto_pct'   => __('O desconto deve ficar entre 0 e 100%.', 'propostas'),
         ];

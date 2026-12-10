@@ -6,6 +6,8 @@
  #}
 {% extends '@propostas/publico/_base.html.twig' %}
 {% import '@propostas/publico/_marca.html.twig' as ui %}
+{# Esta página só usa as vagas do topo (t1 a t4): a base não precisa embutir as outras imagens. #}
+{% set marca = marca|default({})|merge({decoracao: marca.decoracao|default([])|slice(0, 4)}) %}
 
 {% block titulo %}{{ titulo }}{% endblock %}
 {% block classe_body %}pagina-aviso{% endblock %}

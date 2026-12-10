@@ -27,9 +27,9 @@ function plugin_propostas_install(): bool
     // instalação que parasse entre elas não poderia ser refeita.
     $motivos_iniciais = [
         'Preço / taxa acima do esperado' => false,
-        'Fechou com outro agente de integração' => false,
-        'Vai contratar direto, sem agente' => false,
-        'Já cumpre a cota de aprendizagem / não precisa agora' => false,
+        'Fechou com outro fornecedor' => false,
+        'Vai fazer por conta própria' => false,
+        'Não precisa agora' => false,
         'Sem vaga ou sem orçamento no momento' => false,
         'Condições do contrato' => false,
         'Outro' => true,
@@ -550,6 +550,76 @@ function plugin_propostas_getDropdown(): array
 }
 
 /**
+ * Campos do plugin que apontam para entidades e usuários: na remoção de um deles, o GLPI passa esses campos
+ * para o substituto escolhido (ou zera). Tabelas com '_' o GLPI não mexe: as propostas são acertadas por
+ * plugin_propostas_soltarRelacoes, porque Proposta::update recusa mudar proposta enviada ou aceita.
+ * Ficam de fora as respostas (sem classe CommonDBTM) e os observadores (sem classe; a sincronização os limpa).
+ *
+ * @return array<string, array<string, string|list<string>>>
+ */
+function plugin_propostas_getDatabaseRelations(): array
+{
+    return [
+        'glpi_entities' => [
+            '_glpi_plugin_propostas_propostas' => 'entities_id',
+            'glpi_plugin_propostas_modelos'    => 'entities_id',
+            'glpi_plugin_propostas_blocos'     => 'entities_id',
+        ],
+        'glpi_users' => [
+            '_glpi_plugin_propostas_propostas' => ['users_id_consultor', 'users_id_recusa'],
+        ],
+    ];
+}
+
+/** Entidade ou usuário removido: as propostas passam para o substituto escolhido na remoção (ou ficam sem). */
+function plugin_propostas_soltarRelacoes(CommonDBTM $item): void
+{
+    global $DB;
+
+    $novo = (int) ($item->input['_replace_by'] ?? 0);
+    $tickets = [];
+    foreach ((array) (plugin_propostas_getDatabaseRelations()[$item::getTable()]['_glpi_plugin_propostas_propostas'] ?? []) as $campo) {
+        $where = [$campo => $item->getID()];
+        foreach ($DB->request(['SELECT' => ['tickets_id'], 'FROM' => GlpiPlugin\Propostas\Proposta::getTable(), 'WHERE' => $where + ['tickets_id' => ['>', 0]]]) as $row) {
+            $tickets[] = (int) $row['tickets_id'];
+        }
+        $DB->update(GlpiPlugin\Propostas\Proposta::getTable(), [$campo => $novo], $where);
+    }
+    // Consultor substituído: o gestor do substituto passa a observar os chamados abertos dessas propostas.
+    if ($tickets !== []) {
+        GlpiPlugin\Propostas\Equipe::sincronizarChamados(array_values(array_unique($tickets)));
+    }
+}
+
+/**
+ * Antes de criar, alterar ou excluir um item do plugin (ganchos PRE_ITEM_* em setup.php): Regras::entradaSegura.
+ * Id fora do formato cancela a gravação (o núcleo para quando o gancho deixa o input em false).
+ */
+function plugin_propostas_entrada(CommonDBTM $item, bool $criando): void
+{
+    if (!is_array($item->input)) {
+        return;
+    }
+    $input = GlpiPlugin\Propostas\Regras::entradaSegura($item->input, $criando);
+    if ($input === null) {
+        Session::addMessageAfterRedirect(htmlescape(__('Pedido recusado: um campo de número de registro veio fora do formato.', 'propostas')), false, ERROR);
+        $item->input = false;
+        return;
+    }
+    $item->input = $input;
+}
+
+function plugin_propostas_entradaAoCriar(CommonDBTM $item): void
+{
+    plugin_propostas_entrada($item, true);
+}
+
+function plugin_propostas_entradaAoAlterar(CommonDBTM $item): void
+{
+    plugin_propostas_entrada($item, false);
+}
+
+/**
  * Filtro da lista e da busca de propostas pelo nível de leitura do perfil
  * (as próprias, as da equipe ou todas). Chamado pelo GLPI para os tipos do plugin.
  *
@@ -564,6 +634,17 @@ function plugin_propostas_addDefaultWhere($itemtype): array
     // nas entidades ativas. Sem isso, quem lê "as próprias" listaria os de todos pela API.
     if (in_array($itemtype, [GlpiPlugin\Propostas\PropostaItem::class, GlpiPlugin\Propostas\PropostaBloco::class], true)) {
         return [$itemtype::getTable() . '.' . $itemtype::$items_id => GlpiPlugin\Propostas\Proposta::subconsultaVisiveis()];
+    }
+    // Itens e blocos dos modelos: as tabelas não têm entities_id, então o GLPI não filtra por entidade.
+    // Só os dos modelos das entidades ativas (e os recursivos das entidades acima).
+    if (in_array($itemtype, [GlpiPlugin\Propostas\ModeloItem::class, GlpiPlugin\Propostas\ModeloBloco::class], true)) {
+        $modelos = GlpiPlugin\Propostas\Modelo::getTable();
+
+        return [$itemtype::getTable() . '.' . $itemtype::$items_id => new Glpi\DBAL\QuerySubQuery([
+            'SELECT' => $modelos . '.id',
+            'FROM'   => $modelos,
+            'WHERE'  => getEntitiesRestrictCriteria($modelos, '', '', true),
+        ])];
     }
 
     return [];

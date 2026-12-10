@@ -78,7 +78,7 @@ final class Regras
     public static function normalizarOrdem(array $input): array
     {
         if (array_key_exists('ordem', $input)) {
-            $input['ordem'] = max(0, min(2147483647, (int) $input['ordem']));
+            $input['ordem'] = is_scalar($input['ordem']) ? max(0, min(2147483647, (int) $input['ordem'])) : 0;
         }
         if (array_key_exists('depois_dos_valores', $input)) {
             $input['depois_dos_valores'] = (int) !empty($input['depois_dos_valores']);
@@ -165,10 +165,17 @@ final class Regras
         return !in_array($status, [self::STATUS_ACEITA, self::STATUS_CANCELADA, self::STATUS_RECUSADA], true);
     }
 
-    /** Com o cliente (link válido) a proposta não pode sumir: só rascunho, expirada, cancelada e recusada podem ser excluídas. */
-    public static function podeExcluir(string $status): bool
+    /**
+     * Com o cliente (link válido) a proposta não pode sumir: só rascunho, expirada, cancelada e recusada podem ser excluídas.
+     * Rascunho reaberto (versão > 1) já foi enviado e o chamado segue aberto: cancelar (que encerra o chamado) antes.
+     */
+    public static function podeExcluir(string $status, int $versao): bool
     {
-        return in_array($status, [self::STATUS_RASCUNHO, self::STATUS_EXPIRADA, self::STATUS_CANCELADA, self::STATUS_RECUSADA], true);
+        if ($status === self::STATUS_RASCUNHO) {
+            return $versao <= 1;
+        }
+
+        return in_array($status, [self::STATUS_EXPIRADA, self::STATUS_CANCELADA, self::STATUS_RECUSADA], true);
     }
 
     public static function emAberto(string $status): bool
@@ -194,6 +201,77 @@ final class Regras
             $campos[] = 'tickets_id';
         }
         return $campos;
+    }
+
+    /**
+     * A tela foi aberta antes da última gravação: a data lida (_read_date_mod, enviada pelo formulário do GLPI)
+     * não é a gravada. Sem a data lida (API, POST montado à mão), não há como saber: false.
+     */
+    public static function telaDesatualizada(mixed $data_lida, ?string $date_mod): bool
+    {
+        return is_string($data_lida) && $data_lida !== (string) $date_mod;
+    }
+
+    /**
+     * Entrada de criação, alteração ou exclusão, antes das regras do plugin (ganchos PRE_ITEM_* em hook.php).
+     * Tira o que o núcleo honra e o pedido não pode mandar: `_raw<campo>` (CommonDBTM::add grava no lugar do campo
+     * validado), `_no_history` (tira a mudança do histórico) e, na criação, `id` (o máximo esgota a numeração).
+     * Id fora do formato recusa o pedido (null): o plugin confere `(int)"500.9"` (500), o núcleo lê o pai com
+     * `cleanInteger` (5009) e o MariaDB grava 501. O plugin nunca usa essas chaves nem manda id quebrado.
+     *
+     * @param array<array-key, mixed> $input
+     * @return array<array-key, mixed>|null
+     */
+    public static function entradaSegura(array $input, bool $criando): ?array
+    {
+        $limpo = [];
+        foreach ($input as $chave => $valor) {
+            $chave_texto = (string) $chave;
+            if (str_starts_with($chave_texto, '_raw') || $chave_texto === '_no_history' || ($criando && $chave_texto === 'id')) {
+                continue;
+            }
+            $eh_id = $chave_texto === 'id' || str_ends_with($chave_texto, '_id') || str_contains($chave_texto, '_id_');
+            if ($eh_id && !($valor === null || $valor === '' || (is_int($valor) && $valor >= 0) || (is_string($valor) && ctype_digit($valor)))) {
+                return null;
+            }
+            $limpo[$chave] = $valor;
+        }
+
+        return $limpo;
+    }
+
+    /**
+     * Proposta já enviada com o chamado ainda aberto: trocar ou apagar o vínculo deixaria esse chamado aberto para
+     * sempre, porque o aceite, a recusa, a expiração e o cancelamento só encerram o chamado vinculado.
+     */
+    public static function trocaDeChamadoPresa(int $atual, int $novo, bool $foi_enviada, bool $atual_encerrado): bool
+    {
+        return $novo !== $atual && $atual > 0 && $foi_enviada && !$atual_encerrado;
+    }
+
+    /**
+     * "Válida até" mostrado ao cliente: a data do vencimento gravado no link (token_expira, já no fuso de quem vê),
+     * que é o que vale; sem link, a conta pela emissão.
+     */
+    public static function dataDeValidade(?string $token_expira, string $data_emissao, int $validade_dias): string
+    {
+        return $token_expira !== null && $token_expira !== ''
+            ? (new \DateTimeImmutable($token_expira))->format('d/m/Y')
+            : self::expiracao($data_emissao, $validade_dias)->format('d/m/Y');
+    }
+
+    /** Fim do último dia de validade: 23:59:59 de (emissão + validade). Emissão inválida conta de hoje; validade negativa vale zero. */
+    public static function expiracao(string $data_emissao, int $validade_dias): \DateTimeImmutable
+    {
+        $emissao = \DateTimeImmutable::createFromFormat('!Y-m-d', $data_emissao) ?: new \DateTimeImmutable('today');
+
+        return $emissao->modify(sprintf('+%d days', max(0, $validade_dias)))->setTime(23, 59, 59);
+    }
+
+    /** O link expira no instante gravado; sem data gravada, nunca expira. */
+    public static function expirado(string $token_expira, \DateTimeImmutable $agora): bool
+    {
+        return !empty($token_expira) && new \DateTimeImmutable($token_expira) <= $agora;
     }
 
     /** O cliente pode aceitar ou mandar dúvida enquanto a proposta está em aberto e no prazo. */

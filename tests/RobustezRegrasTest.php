@@ -138,7 +138,7 @@ final class RobustezRegrasTest extends TestCase
         self::assertFalse(Regras::podeGerarLink('aceita'));
         self::assertFalse(Regras::podeReabrir('aceita'));
         self::assertFalse(Regras::podeCancelar('aceita'));
-        self::assertFalse(Regras::podeExcluir('aceita'));
+        self::assertFalse(Regras::podeExcluir('aceita', 1));
         self::assertFalse(Regras::emAberto('aceita'));
         self::assertFalse(Regras::podeResponder('aceita', false));
         self::assertFalse(Regras::mesmaVersaoRespondivel('aceita', false, 't', 't', 1, 1), 'aceitar duas vezes');
@@ -159,7 +159,7 @@ final class RobustezRegrasTest extends TestCase
         foreach (self::TODOS as $status) {
             self::assertSame(Regras::emAberto($status), Regras::podeResponder($status, false), $status);
             if (Regras::emAberto($status)) {
-                self::assertFalse(Regras::podeExcluir($status), $status);
+                self::assertFalse(Regras::podeExcluir($status, 1), $status);
                 self::assertFalse(Regras::podeGerarLink($status), $status);
                 self::assertFalse(Regras::editavel($status), $status);
             }
@@ -183,7 +183,7 @@ final class RobustezRegrasTest extends TestCase
             self::assertFalse(Regras::editavel($status), $status);
             self::assertFalse(Regras::podeGerarLink($status), $status);
             self::assertFalse(Regras::podeResponder($status, false), $status);
-            self::assertFalse(Regras::podeExcluir($status), $status);
+            self::assertFalse(Regras::podeExcluir($status, 1), $status);
             self::assertFalse(Regras::podeReabrir($status), $status);
         }
     }
@@ -221,5 +221,180 @@ final class RobustezRegrasTest extends TestCase
         self::assertSame(['Escreva a sua dúvida.'], Regras::errosDaDuvida('Ana', 'Praz'));
         // Conta caracteres, não bytes: 3.000 letras acentuadas passam.
         self::assertSame([], Regras::errosDaDuvida('Ana', str_repeat('ç', 3000)));
+    }
+
+    /** POST duplicar=1 sem id chega num objeto vazio: não há o que copiar. */
+    public function testDuplicarRecusaPropostaQueAindaNaoExiste(): void
+    {
+        $codigo = (string) file_get_contents(dirname(__DIR__) . '/src/Proposta.php');
+        self::assertSame(
+            1,
+            preg_match('/function duplicar\(array \$tela = \[\]\): int\|false\s*\{\s*if \(\$this->isNewItem\(\)\) \{\s*return false;\s*\}/', $codigo),
+            'Proposta::duplicar() deve começar recusando o item novo'
+        );
+    }
+
+    /**
+     * Rascunho aberto em duas abas: a outra gera o link (e abre o chamado) e esta salva com o chamado em branco.
+     * A tela desatualizada não mexe no chamado, nem na proposta travada nem no rascunho (a outra aba pode ter
+     * gerado o link e reaberto a proposta).
+     */
+    public function testTelaDesatualizadaNaoDesvinculaOChamado(): void
+    {
+        $codigo = (string) file_get_contents(dirname(__DIR__) . '/src/Proposta.php');
+        $inicio = (int) strpos($codigo, 'function prepareInputForUpdate(');
+        $corpo  = substr($codigo, $inicio, (int) strpos($codigo, "\n    }\n", $inicio) - $inicio);
+        self::assertSame(
+            1,
+            preg_match('/if \(Regras::telaDesatualizada\(\$input\[\'_read_date_mod\'\] \?\? null, \$this->fields\[\'date_mod\'\] \?\? null\)\) \{\s*if \([^\n]*\) \{[^}]*\}\s*unset\(\$input\[\'tickets_id\'\]\);/s', $corpo),
+            'prepareInputForUpdate deve tirar o chamado do input quando a tela está desatualizada'
+        );
+        $guarda = (int) strpos($corpo, 'Regras::telaDesatualizada(');
+        self::assertGreaterThan((int) strpos($corpo, 'self::CAMPOS_INTERNOS'), $guarda, 'depois da checagem de direitos e dos campos internos');
+        self::assertLessThan((int) strpos($corpo, 'if (!$this->isEditavel())'), $guarda, 'antes de separar travada e rascunho: vale para os dois');
+    }
+
+    /** O botão de excluir (can(PURGE)), a ação em massa e o front usam a mesma regra, com a versão. */
+    public function testExclusaoUsaAVersao(): void
+    {
+        $raiz = dirname(__DIR__);
+        self::assertTrue(str_contains(
+            (string) file_get_contents($raiz . '/src/Proposta.php'),
+            "Regras::podeExcluir((string) \$this->fields['status'], (int) \$this->fields['versao'])"
+        ), 'Proposta::canPurgeItem() deve passar a versão');
+        self::assertTrue(str_contains(
+            (string) file_get_contents($raiz . '/front/proposta.form.php'),
+            "Regras::podeExcluir((string) \$proposta->fields['status'], (int) \$proposta->fields['versao'])"
+        ), 'o front deve passar a versão');
+    }
+
+    /** A validade do link usa as regras testadas (Regras::expiracao e Regras::expirado), não uma cópia da conta. */
+    public function testValidadeDoLinkUsaAsRegras(): void
+    {
+        $codigo = (string) file_get_contents(dirname(__DIR__) . '/src/Proposta.php');
+        self::assertMatchesRegularExpression('/function calcularExpiracao\(\): \\\\DateTimeImmutable\s*\{\s*return Regras::expiracao\(/', $codigo);
+        self::assertMatchesRegularExpression('/function isLinkExpirado\(\): bool\s*\{\s*return Regras::expirado\(/', $codigo);
+    }
+
+    /** Sem o terceiro argumento, Html::formatNumber usa as casas decimais da configuração do GLPI (1 a 4). */
+    public function testValoresNaTelaNaoDependemDasCasasDecimaisDoGlpi(): void
+    {
+        foreach (glob(dirname(__DIR__) . '/src/*.php') ?: [] as $arq) {
+            foreach (file($arq) ?: [] as $n => $linha) {
+                if (str_contains($linha, 'Html::formatNumber(')) {
+                    self::assertMatchesRegularExpression('/Html::formatNumber\(.+, false, .+\)/', $linha, basename($arq) . ':' . ($n + 1));
+                }
+            }
+        }
+    }
+
+    /**
+     * Toda classe registrada (menos a aba de perfil) passa pelo gancho de entrada ao criar, alterar e excluir:
+     * o núcleo chama PRE_ITEM_ADD/UPDATE/PURGE antes do prepareInputFor* e de gravar.
+     */
+    public function testEntradaDeTodaClasseDoPluginPassaPeloGancho(): void
+    {
+        $raiz  = dirname(__DIR__);
+        $setup = (string) file_get_contents($raiz . '/setup.php');
+        preg_match_all('/Plugin::registerClass\((\w+)::class/', $setup, $registradas);
+        // Profile é a aba de perfis; Resposta e Acesso gravam direto no banco (CommonGLPI): o gancho nunca dispararia.
+        $esperadas = array_values(array_diff($registradas[1], ['Profile', 'Resposta', 'Acesso']));
+        self::assertNotEmpty($esperadas);
+
+        self::assertSame(1, preg_match(
+            '/foreach \(\[([^\]]+)\] as \$classe\) \{\s*'
+            . '\$PLUGIN_HOOKS\[Hooks::PRE_ITEM_ADD\]\[\'propostas\'\]\[\$classe\] += \'plugin_propostas_entradaAoCriar\';\s*'
+            . '\$PLUGIN_HOOKS\[Hooks::PRE_ITEM_UPDATE\]\[\'propostas\'\]\[\$classe\] += \'plugin_propostas_entradaAoAlterar\';\s*'
+            . '\$PLUGIN_HOOKS\[Hooks::PRE_ITEM_PURGE\]\[\'propostas\'\]\[\$classe\] += \'plugin_propostas_entradaAoAlterar\';/',
+            $setup,
+            $lista
+        ), 'setup.php deve registrar os ganchos de entrada em PRE_ITEM_ADD, PRE_ITEM_UPDATE e PRE_ITEM_PURGE');
+        preg_match_all('/(\w+)::class/', $lista[1], $no_gancho);
+        self::assertEqualsCanonicalizing($esperadas, $no_gancho[1]);
+
+        $hook = (string) file_get_contents($raiz . '/hook.php');
+        self::assertStringContainsString('GlpiPlugin\Propostas\Regras::entradaSegura($item->input, $criando)', $hook);
+        self::assertStringContainsString('$item->input = false;', $hook, 'pedido com id fora do formato é recusado');
+    }
+
+    /** Vale na proposta travada e no rascunho reaberto: a checagem vem antes de separar os dois. */
+    public function testTrocaDeChamadoDaPropostaEnviadaPassaPelaRegra(): void
+    {
+        $corpo  = self::metodo('prepareInputForUpdate');
+        // Argumentos na ordem certa: atual, novo, já enviada, chamado atual encerrado (solucionado conta).
+        self::assertStringContainsString(
+            "Regras::trocaDeChamadoPresa((int) \$this->fields['tickets_id'], (int) \$input['tickets_id'], Eficiencia::enviada(\$this->fields), \$this->chamadoFechado(true))",
+            $corpo
+        );
+        $regra  = (int) strpos($corpo, 'Regras::trocaDeChamadoPresa(');
+        self::assertGreaterThan(0, $regra, 'prepareInputForUpdate deve usar Regras::trocaDeChamadoPresa');
+        self::assertGreaterThan((int) strpos($corpo, 'Regras::telaDesatualizada('), $regra, 'depois de descartar o chamado da tela velha');
+        self::assertLessThan((int) strpos($corpo, 'if (!$this->isEditavel())'), $regra);
+    }
+
+    /** Rascunho nunca enviado: depois do acompanhamento de cancelamento, o chamado fica livre para outra proposta. */
+    public function testCancelarRascunhoNuncaEnviadoSoltaOChamado(): void
+    {
+        $corpo  = self::metodo('cancelarTravado');
+        $acomp  = (int) strpos($corpo, '$this->adicionarAcompanhamento($texto);');
+        $solta  = (int) strpos($corpo, "\$this->atualizarInterno(['id' => \$this->getID(), 'tickets_id' => 0]);");
+        self::assertGreaterThan(0, $acomp);
+        self::assertGreaterThan($acomp, $solta, 'o chamado é solto depois do acompanhamento');
+        self::assertStringContainsString('!$foi_enviada', substr($corpo, $acomp, $solta - $acomp));
+    }
+
+    /** Consultor trocado: o chamado aberto troca o consultor antigo pelo novo nos papéis da configuração. */
+    public function testConsultorTrocadoSegueParaOChamado(): void
+    {
+        $corpo = self::metodo('post_updateItem');
+        self::assertStringContainsString("in_array('users_id_consultor', \$this->updates, true)", $corpo);
+        self::assertStringContainsString("\$this->consultorNoChamado((int) (\$this->oldvalues['users_id_consultor'] ?? 0), (int) \$this->fields['users_id_consultor'])", $corpo);
+
+        $troca = self::metodo('consultorNoChamado');
+        self::assertStringContainsString('$this->chamadoFechado(true)', $troca, 'chamado solucionado ou fechado não muda');
+        self::assertStringContainsString('Ajustes::atoresDoConsultor(', $troca);
+        // Entra o novo antes de sair o antigo: sem técnico por um instante, o GLPI mudaria o status do chamado.
+        self::assertLessThan(strpos($troca, '->delete('), strpos($troca, '->add('));
+    }
+
+    /** Usuário excluído de vez com substituto: os chamados das propostas dele ganham o gestor do substituto. */
+    public function testExclusaoDeUsuarioSincronizaOsObservadores(): void
+    {
+        $hook   = (string) file_get_contents(dirname(__DIR__) . '/hook.php');
+        $inicio = (int) strpos($hook, 'function plugin_propostas_soltarRelacoes(');
+        $corpo  = substr($hook, $inicio, (int) strpos($hook, "\n}\n", $inicio) - $inicio);
+        self::assertStringContainsString('GlpiPlugin\Propostas\Equipe::sincronizarChamados(', $corpo);
+    }
+
+    /**
+     * Excluir de vez trava a linha e confere de novo: outra pessoa pode ter gerado o link (e aberto o chamado)
+     * entre a tela e o DELETE. O formulário e a ação em massa passam por Proposta::delete.
+     */
+    public function testExcluirDeVezConfereDeNovoComALinhaTravada(): void
+    {
+        $corpo = self::metodo('delete');
+        self::assertStringContainsString('$this->comTrava(', $corpo);
+        $trava = (int) strpos($corpo, '$this->comTrava(');
+        $regra = (int) strpos($corpo, "Regras::podeExcluir((string) \$this->fields['status'], (int) \$this->fields['versao'])", $trava);
+        self::assertGreaterThan($trava, $regra, 'a regra é conferida dentro da trava, com a linha relida');
+        self::assertGreaterThan($trava, (int) strpos($corpo, '$this->temAceite()', $trava));
+        self::assertGreaterThan($regra, (int) strpos($corpo, 'parent::delete(', $regra));
+    }
+
+    /** Taxa de conversão com 1 casa na tela, como no CSV, XLSX e PDF (Eficiencia::linhasExportacao). */
+    public function testTaxaDoRelatorioTemAsMesmasCasasNaTelaENaExportacao(): void
+    {
+        $tela = (string) file_get_contents(dirname(__DIR__) . '/templates/relatorio.html.twig');
+        self::assertStringContainsString("(l.taxa * 100)|number_format(1, ',', '.')", $tela);
+        self::assertStringContainsString("number_format(\$linha[self::COLUNA_TAXA] * 100, 1, ','", (string) file_get_contents(dirname(__DIR__) . '/src/Eficiencia.php'));
+    }
+
+    private static function metodo(string $nome): string
+    {
+        $codigo = (string) file_get_contents(dirname(__DIR__) . '/src/Proposta.php');
+        $inicio = (int) strpos($codigo, 'function ' . $nome . '(');
+        self::assertGreaterThan(0, $inicio, $nome);
+
+        return substr($codigo, $inicio, (int) strpos($codigo, "\n    }\n", $inicio) - $inicio);
     }
 }

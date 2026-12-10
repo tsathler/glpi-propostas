@@ -98,6 +98,14 @@ final class ModeloValoresTest extends TestCase
         self::assertSame(194.25, Calculo::subtotal(1, $copia[1]['valor_unitario'], $copia[1]['desconto_pct']));
     }
 
+    /** A coluna tem 4 casas: o valor sai arredondado como o banco grava, e o quadro da tela calcula com ele. */
+    public function testValorDigitadoComMaisDeQuatroCasasSaiComQuatro(): void
+    {
+        $copia = Calculo::itensDaCopia(self::itensModelo(), [1 => '1.23456'], []);
+        self::assertSame(1.2346, $copia[0]['valor_unitario']);
+        self::assertStringContainsString('arredondar(digitado, 4)', (string) file_get_contents(dirname(__DIR__) . '/templates/proposta.form.html.twig'));
+    }
+
     public function testDescontoPorItemZeroELimite(): void
     {
         $copia = Calculo::itensDaCopia(self::itensModelo(), [], [2 => '0', 3 => '150', 1 => 'abc']);

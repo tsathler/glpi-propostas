@@ -7,7 +7,6 @@
  */
 
 use Glpi\Application\View\TemplateRenderer;
-use GlpiPlugin\Propostas\Acesso;
 use GlpiPlugin\Propostas\Ajustes;
 use GlpiPlugin\Propostas\Equipe;
 use GlpiPlugin\Propostas\Marca;
@@ -39,8 +38,6 @@ if (isset($_POST['update'])) {
     $cores_ok = ($cor_principal === '' || Marca::corValida($cor_principal) !== null)
         && ($cor_destaque === '' || Marca::corValida($cor_destaque) !== null);
 
-    $retencao = trim((string) ($_POST['retencao_dias'] ?? ''));
-
     $privacidade = Marca::textoRodape($_POST['aviso_privacidade'] ?? '', Marca::PRIVACIDADE_MAXIMO);
 
     // Números ajustáveis: inválido não grava nada.
@@ -58,6 +55,14 @@ if (isset($_POST['update'])) {
     foreach (array_keys(Ajustes::OPCOES) as $chave) {
         $opcoes[$chave] = Ajustes::opcaoDe($_POST, $chave);
     }
+    // Categoria e grupo com os filtros do modelo: categoria que não serve para o tipo sairia do chamado sem aviso.
+    $categoria    = new ITILCategory();
+    $categoria_id = max(0, (int) ($_POST['chamado_itilcategories_id'] ?? 0));
+    $categoria_ok = $categoria_id === 0
+        || ($categoria->getFromDB($categoria_id) && Ajustes::categoriaServe($categoria->fields, (int) $opcoes['chamado_tipo']));
+    $grupo    = new Group();
+    $grupo_id = max(0, (int) ($_POST['chamado_groups_id'] ?? 0));
+    $grupo_ok = $grupo_id === 0 || ($grupo->getFromDB($grupo_id) && !empty($grupo->fields['is_assign']));
     // Textos: igual ao padrão não grava; o do aceite não pode perder o código.
     $textos = [];
     $texto_invalido = null;
@@ -72,8 +77,8 @@ if (isset($_POST['update'])) {
         'url_publica'         => $url,
         'cnpj_consulta_ativa' => !empty($_POST['cnpj_consulta_ativa']) ? '1' : '0',
         'cnpj_consulta_url'   => $cnpj,
-        'chamado_itilcategories_id' => (string) max(0, (int) ($_POST['chamado_itilcategories_id'] ?? 0)),
-        'chamado_groups_id'         => (string) max(0, (int) ($_POST['chamado_groups_id'] ?? 0)),
+        'chamado_itilcategories_id' => (string) $categoria_id,
+        'chamado_groups_id'         => (string) $grupo_id,
         'equipes_groups_id'         => (string) max(0, (int) ($_POST['equipes_groups_id'] ?? 0)),
         'propostas_entities_id'     => !empty($_POST['entidade_padrao_ativa'])
             ? (string) max(0, (int) ($_POST['propostas_entities_id'] ?? 0))
@@ -82,7 +87,6 @@ if (isset($_POST['update'])) {
         'marca_cor_destaque'        => (string) Marca::corValida($cor_destaque),
         'marca_rodape'              => Marca::textoRodape($_POST['marca_rodape'] ?? ''),
         'aviso_privacidade'         => $privacidade === Marca::privacidadePadrao() ? '' : $privacidade,
-        'retencao_dias'             => (string) (int) $retencao,
         'campo_nome_ativo'          => !empty($_POST['campo_nome_ativo']) ? '1' : '0',
         'campo_condicoes_ativo'     => !empty($_POST['campo_condicoes_ativo']) ? '1' : '0',
         'chamado_solutiontypes_id'  => (string) max(0, (int) ($_POST['chamado_solutiontypes_id'] ?? 0)),
@@ -91,14 +95,11 @@ if (isset($_POST['update'])) {
     $erro = match (true) {
         $numero_invalido !== null => $numero_invalido,
         $texto_invalido !== null  => $texto_invalido,
-        !Acesso::retencaoValida($retencao) => sprintf(
-            __('Informe o prazo de guarda de IP e navegador em dias, de %d a %d.', 'propostas'),
-            Acesso::RETENCAO_MINIMA,
-            Acesso::RETENCAO_MAXIMA
-        ),
         !$cores_ok => __('Informe as cores no formato #rrggbb (ex.: #1e3a8a) ou deixe em branco.', 'propostas'),
         !$url_ok   => __('Informe um endereço completo, como https://propostas.exemplo.com.br', 'propostas'),
         !$cnpj_ok  => __('A URL da busca de CNPJ precisa começar com https:// e ter {cnpj} no lugar do número.', 'propostas'),
+        !$categoria_ok => __('A categoria do chamado não serve para o tipo de chamado escolhido (requisição ou incidente): escolha outra (a lista já mostra as do tipo escolhido) ou deixe em branco.', 'propostas'),
+        !$grupo_ok     => __('Escolha um grupo técnico que possa receber chamados atribuídos.', 'propostas'),
         default    => null,
     };
     if ($erro !== null) {
@@ -109,7 +110,6 @@ if (isset($_POST['update'])) {
             'cnpj_consulta_url'   => $cnpj,
             'marca_cor_principal' => $cor_principal,
             'marca_cor_destaque'  => $cor_destaque,
-            'retencao_dias'       => $retencao,
         ] + array_map(static fn (string $c): string => trim((string) ($_POST[$c] ?? '')), array_combine(array_keys(Ajustes::NUMEROS), array_keys(Ajustes::NUMEROS))) + $novos;
     } else {
         Config::setConfigurationValues('plugin:propostas', $novos);
@@ -142,6 +142,7 @@ if (isset($_POST['update'])) {
 
 Html::header(__('Propostas', 'propostas'), '', 'config', 'plugin');
 
+$digitado = isset($_SESSION['plugin_propostas_config_digitado']);
 $config = ($_SESSION['plugin_propostas_config_digitado'] ?? []) + Config::getConfigurationValues('plugin:propostas');
 unset($_SESSION['plugin_propostas_config_digitado']);
 $entidade_padrao = (int) ($config['propostas_entities_id'] ?? -1);
@@ -173,9 +174,9 @@ TemplateRenderer::getInstance()->display('@propostas/config.html.twig', [
     'aviso_privacidade'         => (string) ($config['aviso_privacidade'] ?? '') ?: Marca::privacidadePadrao(),
     'privacidade_padrao'        => Marca::privacidadePadrao(),
     'privacidade_maximo'        => Marca::PRIVACIDADE_MAXIMO,
-    'retencao_dias'             => $config['retencao_dias'] ?? Acesso::retencaoDias(),
-    'retencao_minima'           => Acesso::RETENCAO_MINIMA,
-    'retencao_maxima'           => Acesso::RETENCAO_MAXIMA,
+    'retencao_dias'             => $config['retencao_dias'] ?? Ajustes::NUMEROS['retencao_dias'][0],
+    'retencao_minima'           => Ajustes::NUMEROS['retencao_dias'][1],
+    'retencao_maxima'           => Ajustes::NUMEROS['retencao_dias'][2],
     'campo_nome_ativo'          => (string) ($config['campo_nome_ativo'] ?? '1') !== '0',
     'campo_condicoes_ativo'     => (string) ($config['campo_condicoes_ativo'] ?? '1') !== '0',
     'numeros'                   => array_map(
@@ -187,7 +188,8 @@ TemplateRenderer::getInstance()->display('@propostas/config.html.twig', [
             'minimo' => Ajustes::NUMEROS[$chave][1],
             'maximo' => Ajustes::NUMEROS[$chave][2],
         ],
-        array_keys(Ajustes::NUMEROS)
+        // O prazo de guarda tem campo próprio, junto do aviso de privacidade.
+        array_diff(array_keys(Ajustes::NUMEROS), ['retencao_dias'])
     ),
     'opcoes'                    => array_combine(
         array_keys(Ajustes::OPCOES),
@@ -196,8 +198,11 @@ TemplateRenderer::getInstance()->display('@propostas/config.html.twig', [
     'chamado_solutiontypes_id'  => (int) ($config['chamado_solutiontypes_id'] ?? 0),
     'grupos_de_textos'          => Ajustes::gruposParaATela($config),
     'modelos_sem_vencendo'      => Modelo::semLembreteVencendo(Ajustes::numeroDe($config, 'lembrete_vencendo_dias')),
+    'modelos_categoria_fora_do_tipo' => Ajustes::modelosComCategoriaForaDoTipo((int) Ajustes::opcaoDe($config, 'chamado_tipo')),
     // Acima do post_max_size o PHP descarta o envio inteiro (e o GLPI recusa por falta do token): o navegador avisa antes. 0 = sem limite.
-    'limite_envio'              => Toolbox::return_bytes_from_ini_vars((string) ini_get('post_max_size')),
+    // A tela voltou de um salvamento recusado, com o que foi digitado e ainda não gravado.
+    'digitado'                  => $digitado,
+    'limite_envio'              =>Toolbox::return_bytes_from_ini_vars((string) ini_get('post_max_size')),
 ]);
 
 Html::footer();

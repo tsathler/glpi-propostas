@@ -1,8 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!--
-  Testes das classes que não dependem do GLPI (Calculo, Cpf, Cnpj, Visibilidade).
-  Rodar: composer install && vendor/bin/phpunit
--->
+<!-- Rodar: composer install && vendor/bin/phpunit -->
 <phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
          xsi:noNamespaceSchemaLocation="vendor/phpunit/phpunit/phpunit.xsd"
          bootstrap="vendor/autoload.php"
@@ -15,14 +12,4 @@
             <directory>tests</directory>
         </testsuite>
     </testsuites>
-    <source>
-        <include>
-            <file>src/Calculo.php</file>
-            <file>src/Cpf.php</file>
-            <file>src/Cnpj.php</file>
-            <file>src/Visibilidade.php</file>
-            <file>src/Marca.php</file>
-            <file>src/Eficiencia.php</file>
-        </include>
-    </source>
 </phpunit>

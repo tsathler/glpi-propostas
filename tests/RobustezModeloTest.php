@@ -96,7 +96,7 @@ final class RobustezModeloTest extends TestCase
         foreach (['', '  '] as $vazio) {
             $r = (new ItemSemGlpi())->validar($item + ['desconto_pct' => $vazio], true);
             self::assertIsArray($r, var_export($vazio, true));
-            self::assertSame('0', $r['desconto_pct']);
+            self::assertSame(0.0, $r['desconto_pct']);
         }
         self::assertArrayNotHasKey('desconto_pct', (new ItemSemGlpi())->validar(['quantidade' => '2'], false), 'campo ausente fica ausente');
     }
@@ -141,13 +141,21 @@ final class RobustezModeloTest extends TestCase
         self::assertSame(['valor_unitario' => '100'], Calculo::mudancaNoItemDaProposta(['valor_unitario' => '100'], $travado));
     }
 
-    /** O banco grava 4 casas: a regra confere o mesmo número que vai ser gravado, não o float do PHP. */
+    /**
+     * O banco grava 4 casas: a regra confere o número já arredondado pela validação (casasDoBanco), que é o que
+     * vai para o banco. Nada fica gravado abaixo do mínimo.
+     */
     public function testEditarItemComRegraConfereAsQuatroCasasGravadas(): void
     {
         $minimo = ['regra_preco' => 'minimo', 'valor_modelo' => '100.0000'];
-        // O float do PHP arredonda 99.99994999… para 100,0000; o banco gravaria 99,9999.
-        self::assertSame('minimo', Calculo::mudancaNoItemDaProposta(['valor_unitario' => '99.999949999999999999'], $minimo));
-        self::assertSame(['valor_unitario' => '100.0000'], Calculo::mudancaNoItemDaProposta(['valor_unitario' => '100.00009'], $minimo));
+        $editar = static fn (string $valor): array|string => Calculo::mudancaNoItemDaProposta(
+            (array) (new ItemSemGlpi())->validar(['valor_unitario' => $valor], false),
+            $minimo
+        );
+
+        self::assertSame('minimo', $editar('99.99994'));
+        self::assertSame(['valor_unitario' => 100.0], $editar('99.999949999999999999'));
+        self::assertSame(['valor_unitario' => 100.0001], $editar('100.00009'));
     }
 
 }

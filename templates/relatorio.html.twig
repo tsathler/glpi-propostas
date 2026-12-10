@@ -42,7 +42,7 @@
                         {% endif %}
                      </td>
                      <td class="text-end">{{ l.encerradas }}</td>
-                     <td class="text-end">{% if l.taxa is null %}<span class="text-muted">—</span>{% else %}{{ (l.taxa * 100)|number_format(0, ',', '.') }}%{% endif %}</td>
+                     <td class="text-end">{% if l.taxa is null %}<span class="text-muted">—</span>{% else %}{{ (l.taxa * 100)|number_format(1, ',', '.') }}%{% endif %}</td>
                      <td class="text-end border-start">{{ l.aceitas }}</td>
                      <td class="text-end text-nowrap">{{ l.recorrente|number_format(2, ',', '.') }}</td>
                      <td class="text-end text-nowrap">
@@ -86,7 +86,7 @@
             <i class="ti ti-download"></i> {{ __('Exportar', 'propostas') }}
          </button>
          <div class="dropdown-menu">
-            {% for formato, rotulo in {'xlsx': __('Excel (XLSX)', 'propostas'), 'ods': __('LibreOffice (ODS)', 'propostas'), 'pdf': __('PDF', 'propostas'), 'csv': __('CSV', 'propostas')} %}
+            {% for formato, rotulo in {'xlsx': __('Excel (XLSX)', 'propostas'), 'pdf': __('PDF', 'propostas'), 'csv': __('CSV', 'propostas')} %}
                <a class="dropdown-item" href="{{ url }}?{{ {'inicio': inicio, 'fim': fim, 'equipe': equipe, 'formato': formato}|url_encode }}">{{ rotulo }}</a>
             {% endfor %}
          </div>

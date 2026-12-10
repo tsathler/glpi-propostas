@@ -1,7 +1,7 @@
 <?php
 
 /**
- * Prazo de guarda de IP e navegador (LGPD): o que a configuração aceita.
+ * Acessos ao link: o que conta como robô (prévia de mensageiro, buscador).
  */
 
 declare(strict_types=1);
@@ -37,19 +37,5 @@ final class AcessoTest extends TestCase
     {
         $this->assertFalse(Acesso::ehRobo('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36'));
         $this->assertFalse(Acesso::ehRobo('Mozilla/5.0 (Linux; Android 14; CUBOT KINGKONG) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36'));
-    }
-
-    public function testRetencaoAceitaDiasDentroDosLimites(): void
-    {
-        $this->assertTrue(Acesso::retencaoValida('45'));
-        $this->assertTrue(Acesso::retencaoValida(' 1 '));
-        $this->assertTrue(Acesso::retencaoValida(3650));
-    }
-
-    public function testRetencaoRecusaForaDosLimitesOuNaoInteiro(): void
-    {
-        foreach (['', '0', '3651', '-5', '45.5', '45,0', 'abc', null] as $valor) {
-            $this->assertFalse(Acesso::retencaoValida($valor), var_export($valor, true));
-        }
     }
 }

@@ -53,9 +53,9 @@ $nomear = static function (array $linhas, callable $nome) use ($motivos): array 
 $consultores = $nomear($por_consultor, static fn (int $id): string => $id > 0 ? getUserName($id) : __('(sem consultor)', 'propostas'));
 $equipes = $nomear($por_equipe, static fn (int $id): string => Dropdown::getDropdownName('glpi_groups', $id));
 
-// Exportação: os quatro formatos partem das mesmas linhas (Eficiencia::linhasExportacao).
+// Exportação: os três formatos partem das mesmas linhas (Eficiencia::linhasExportacao).
 $formato = is_string($_GET['formato'] ?? null) ? $_GET['formato'] : '';
-if (in_array($formato, ['csv', 'xlsx', 'ods', 'pdf'], true)) {
+if (in_array($formato, ['csv', 'xlsx', 'pdf'], true)) {
     $secoes = [['Consultores', 'Consultor', Eficiencia::linhasExportacao($consultores)]];
     if ($equipes_visiveis !== []) {
         $secoes[] = ['Equipes', 'Equipe', Eficiencia::linhasExportacao($equipes)];
@@ -105,7 +105,7 @@ if (in_array($formato, ['csv', 'xlsx', 'ods', 'pdf'], true)) {
         return;
     }
 
-    // XLSX e ODS: uma aba por seção, números de verdade, texto sempre como texto (nunca fórmula).
+    // XLSX: uma aba por seção, números de verdade, texto sempre como texto (nunca fórmula).
     $planilha = new \PhpOffice\PhpSpreadsheet\Spreadsheet();
     $planilha->removeSheetByIndex(0);
     foreach ($secoes as [$titulo, , $linhas]) {
@@ -131,11 +131,9 @@ if (in_array($formato, ['csv', 'xlsx', 'ods', 'pdf'], true)) {
         }
     }
     $planilha->setActiveSheetIndex(0);
-    header('Content-Type: ' . ($formato === 'xlsx'
-        ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-        : 'application/vnd.oasis.opendocument.spreadsheet'));
+    header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     header('Content-Disposition: attachment; filename="' . $arquivo . '"');
-    \PhpOffice\PhpSpreadsheet\IOFactory::createWriter($planilha, ucfirst($formato))->save('php://output');
+    \PhpOffice\PhpSpreadsheet\IOFactory::createWriter($planilha, 'Xlsx')->save('php://output');
 
     return;
 }

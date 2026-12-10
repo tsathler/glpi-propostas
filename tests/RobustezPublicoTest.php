@@ -12,6 +12,7 @@ declare(strict_types=1);
 namespace GlpiPlugin\Propostas\Tests;
 
 use GlpiPlugin\Propostas\Acesso;
+use GlpiPlugin\Propostas\Ajustes;
 use GlpiPlugin\Propostas\Calculo;
 use GlpiPlugin\Propostas\Cpf;
 use GlpiPlugin\Propostas\Origem;
@@ -19,6 +20,10 @@ use GlpiPlugin\Propostas\Regras;
 use GlpiPlugin\Propostas\Resposta;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Twig\Environment;
+use Twig\Loader\ArrayLoader;
+use Twig\TwigFilter;
+use Twig\TwigFunction;
 
 // Acesso estende uma classe do GLPI; basta uma casca vazia para carregar o método estático.
 if (!class_exists('CommonGLPI')) {
@@ -243,5 +248,109 @@ final class RobustezPublicoTest extends TestCase
         $controller = (string) file_get_contents($raiz . 'src/Controller/PublicController.php');
         self::assertStringNotContainsString("script-src 'unsafe-inline'", $controller);
         self::assertStringContainsString("'nonce-", $controller);
+    }
+
+    /* ---------------- Página pública: avisos e visualização ---------------- */
+
+    private static function controlador(): string
+    {
+        return (string) file_get_contents(__DIR__ . '/../src/Controller/PublicController.php');
+    }
+
+    /**
+     * Página da proposta renderizada com o Twig do GLPI ($GLPI_DIR/vendor/twig); sem ele, o teste é pulado.
+     *
+     * @param array<string, mixed> $p
+     * @param array<string, mixed> $extra
+     */
+    private static function pagina(array $p = [], array $extra = []): string
+    {
+        $src = (getenv('GLPI_DIR') ?: '') . '/vendor/twig/twig/src/';
+        if (!is_dir($src)) {
+            self::markTestSkipped('GLPI_DIR sem vendor/twig.');
+        }
+        if (!class_exists(Environment::class, false)) {
+            spl_autoload_register(static function (string $classe) use ($src): void {
+                $arq = $src . str_replace('\\', '/', substr($classe, 5)) . '.php';
+                if (str_starts_with($classe, 'Twig\\') && is_file($arq)) {
+                    require_once $arq;
+                }
+            });
+        }
+        $modelos = [];
+        foreach (['_base', '_marca', 'proposta'] as $nome) {
+            $modelos['@propostas/publico/' . $nome . '.html.twig'] = (string) file_get_contents(__DIR__ . '/../templates/publico/' . $nome . '.html.twig');
+        }
+        $twig = new Environment(new ArrayLoader($modelos), ['autoescape' => 'html']);
+        $twig->addFunction(new TwigFunction('csrf_token', static fn (): string => 'tok'));
+        $twig->addFilter(new TwigFilter('safe_html', static fn ($v): string => (string) $v, ['is_safe' => ['html']]));
+
+        return $twig->render('@propostas/publico/proposta.html.twig', $extra + [
+            't'     => Ajustes::PADROES,
+            'marca' => ['decoracao' => [], 'logo' => null, 'rodape' => '', 'privacidade' => 'aviso', 'cor_principal' => '#000000', 'cor_destaque' => '#000000', 'cor_destaque_forte' => '#000000'],
+            'p'     => $p + [
+                'numero' => '00012', 'versao' => 1, 'titulo' => 'T', 'empresa' => ['razao_social' => 'ACME', 'cnpj' => '1', 'nome_fantasia' => ''],
+                'blocos' => [], 'recorrentes' => [], 'pontuais' => [], 'pode_responder' => true, 'aceite' => null, 'declaracao' => 'Declaro',
+            ],
+            'erros' => [], 'valores' => [], 'sucesso' => null, 'form_aberto' => null, 'csp_nonce' => 'n',
+        ]);
+    }
+
+    /**
+     * Dúvida enviada: o formulário posta em .../duvida#responder e o navegador mantém a âncora no redirecionamento
+     * sem uma própria. Abriria no quadro de decisão, no fim da página, longe do aviso de sucesso no alto.
+     */
+    public function testDuvidaEnviadaAbreNoAvisoDeSucesso(): void
+    {
+        self::assertStringContainsString("'?ok=duvida#aviso'", self::controlador());
+        self::assertStringContainsString('<div class="faixa ok" id="aviso" role="status">', self::pagina([], ['sucesso' => 'duvida']));
+    }
+
+    /** O ?ok=duvida fica no endereço: reaberto depois do aceite, não mostra "dúvida enviada" junto de "aceita". */
+    public function testFaixaDaDuvidaNaoApareceNaPropostaAceita(): void
+    {
+        $html = self::pagina(['pode_responder' => false, 'aceite' => ['data' => '01/12/2026', 'codigo' => 'ABCD']], ['sucesso' => 'duvida']);
+        self::assertStringContainsString('<strong>Proposta aceita</strong>', $html);
+        self::assertStringNotContainsString('id="aviso"', $html);
+    }
+
+    /**
+     * Dúvida enviada depois que outra pessoa aceitou: a página da aceita volta com o erro no alto (ela abre no
+     * topo, porque não tem #responder), para o cliente saber que a dúvida não foi enviada.
+     */
+    public function testDuvidaNaPropostaJaAceitaMostraOErroNoAlto(): void
+    {
+        $html = self::pagina(['pode_responder' => false, 'aceite' => ['data' => '01/12/2026', 'codigo' => 'ABCD']], [
+            'erros' => ['Esta proposta não aceita mais dúvidas por aqui. Fale com o seu consultor.'],
+        ]);
+        $erro = strpos($html, '<div class="faixa erro" role="alert">');
+        self::assertNotFalse($erro);
+        self::assertLessThan((int) strpos($html, '<strong>Proposta aceita</strong>'), $erro);
+        self::assertStringNotContainsString('id="responder"', $html);
+
+        // O aceite repetido continua indo para a página da aceita sem erro; a dúvida leva os erros.
+        $controlador = self::controlador();
+        self::assertStringContainsString('$this->encerradaAgora($token, $erros)', $controlador);
+        self::assertSame(1, substr_count($controlador, '$this->encerradaAgora($token)'));
+    }
+
+    /**
+     * Página aberta há mais de 24 min (sessão vencida) e link que deixou de valer no meio tempo (reaberta, cancelada,
+     * recusada, vencida): /csrf responde 404 ou 410. Enviar com o token velho daria o erro de CSRF do GLPI; a página
+     * recarrega e o cliente vê o aviso do plugin.
+     */
+    public function testLinkQueDeixouDeValerRecarregaEmVezDeEnviar(): void
+    {
+        $html = self::pagina();
+        self::assertStringContainsString('if (r.status === 404 || r.status === 410) { return false; }', $html);
+        self::assertStringContainsString('if (dados === false) { location.replace(location.pathname); return; }', $html);
+    }
+
+    /** Toda abertura confirma a visualização, não só a primeira: senão o último acesso e a contagem param na primeira. */
+    public function testPaginaConfirmaVisualizacaoEmQualquerStatus(): void
+    {
+        $controlador = self::controlador();
+        self::assertStringContainsString("'acao_visto'  => \$this->caminho(\$token) . '/visto',", $controlador);
+        self::assertStringContainsString("'visto_csrf'  => \\Session::getNewCSRFToken(),", $controlador);
     }
 }

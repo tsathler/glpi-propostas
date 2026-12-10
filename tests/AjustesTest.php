@@ -33,6 +33,21 @@ final class AjustesTest extends TestCase
         self::assertFalse(Ajustes::numeroValido('validade_padrao_dias', '366'));
     }
 
+    /** Prazo de guarda de IP e navegador (LGPD): 1 a 3650 dias, padrão 180. */
+    public function testPrazoDeGuardaDentroDosLimites(): void
+    {
+        foreach (['45', ' 1 ', 3650] as $valor) {
+            self::assertTrue(Ajustes::numeroValido('retencao_dias', $valor), var_export($valor, true));
+        }
+        foreach (['', '0', '3651', '-5', '45.5', '45,0', 'abc', null] as $valor) {
+            self::assertFalse(Ajustes::numeroValido('retencao_dias', $valor), var_export($valor, true));
+        }
+        self::assertSame(180, Ajustes::numeroDe([], 'retencao_dias'));
+        self::assertSame(180, Ajustes::numeroDe(['retencao_dias' => '0'], 'retencao_dias'));
+        self::assertSame(45, Ajustes::numeroDe(['retencao_dias' => '45'], 'retencao_dias'));
+        self::assertNotSame('', Ajustes::rotuloDoNumero('retencao_dias'));
+    }
+
     public function testTextoEmBrancoUsaOPadrao(): void
     {
         self::assertSame(Ajustes::PADROES['decisao_titulo'], Ajustes::textoDe([], 'decisao_titulo'));
@@ -146,11 +161,47 @@ final class AjustesTest extends TestCase
         self::assertFalse(Ajustes::categoriaServe([], 2));
     }
 
+    /**
+     * Trocar o tipo do chamado na configuração não pode tirar a categoria em silêncio: a categoria e o grupo da
+     * configuração passam pelos mesmos filtros do modelo, e a tela avisa dos modelos cuja categoria deixou de servir.
+     */
+    public function testConfiguracaoConfereCategoriaEGrupoDoChamado(): void
+    {
+        $raiz = dirname(__DIR__);
+        $form = (string) file_get_contents("$raiz/front/config.form.php");
+        self::assertStringContainsString("Ajustes::categoriaServe(\$categoria->fields, (int) \$opcoes['chamado_tipo'])", $form);
+        self::assertStringContainsString("!empty(\$grupo->fields['is_assign'])", $form);
+        // Recusa como os outros erros: nada é gravado e a tela volta com o que foi digitado.
+        self::assertMatchesRegularExpression('/\$erro = match \(true\) \{.*!\$categoria_ok\s+=>.*!\$grupo_ok\s+=>.*default\s+=> null,/s', $form);
+        self::assertStringContainsString(
+            "'modelos_categoria_fora_do_tipo' => Ajustes::modelosComCategoriaForaDoTipo((int) Ajustes::opcaoDe(\$config, 'chamado_tipo')),",
+            $form
+        );
+        $ajustes = (string) file_get_contents("$raiz/src/Ajustes.php");
+        self::assertMatchesRegularExpression("/function modelosComCategoriaForaDoTipo\(int \\\$tipo\): array.*'is_active' => 1.*!self::categoriaServe\(\\\$categoria->fields, \\\$tipo\)/s", $ajustes);
+        $tela = (string) file_get_contents("$raiz/templates/config.html.twig");
+        self::assertStringContainsString('{% if modelos_categoria_fora_do_tipo is not empty %}', $tela);
+        self::assertStringContainsString('|format(modelos_categoria_fora_do_tipo|join(\', \'))', $tela);
+    }
+
     /** Toda proposta nasce de um modelo, que traz a validade: a padrão da configuração só vale para modelo novo. */
     public function testValidadePadraoFalaSoDeModeloNovo(): void
     {
         $rotulo = Ajustes::rotuloDoNumero('validade_padrao_dias');
         self::assertStringNotContainsString('proposta', $rotulo);
         self::assertStringContainsString('modelo novo', $rotulo);
+    }
+
+    /** Papéis do consultor no chamado (1 = requerente, 2 = técnico), os mesmos da abertura do chamado. */
+    public function testAtoresDoConsultorSeguemAConfiguracao(): void
+    {
+        self::assertSame([1, 2], Ajustes::atoresDoConsultor([]));
+        self::assertSame([2], Ajustes::atoresDoConsultor(['chamado_requerente' => 'nenhum']));
+        self::assertSame([1], Ajustes::atoresDoConsultor(['chamado_tecnico' => 'nenhum']));
+        self::assertSame([], Ajustes::atoresDoConsultor(['chamado_requerente' => 'nenhum', 'chamado_tecnico' => 'nenhum']));
+        // Mesma decisão da abertura: com o papel ligado, o chamado nasce com o consultor nele.
+        $entrada = Ajustes::entradaDoChamado(['chamado_requerente' => 'nenhum'], 0, 0, 9, [], '');
+        self::assertArrayNotHasKey('_users_id_requester', $entrada);
+        self::assertSame(9, $entrada['_users_id_assign']);
     }
 }
