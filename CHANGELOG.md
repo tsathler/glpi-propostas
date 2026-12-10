@@ -154,10 +154,10 @@ Versão maior: os aceites gravados antes desta versão deixam de ser conferidos 
 ### Changed
 
 - **Motivos da recusa editáveis:** a lista sai do código e vai para **Configurar > Listas suspensas > Motivos da recusa**. Quem gerencia modelos e blocos inclui, renomeia e desativa motivos; o formulário de recusa oferece só os ativos, e o relatório mostra o nome atual. Motivo já usado em proposta não pode ser excluído (desative-o).
-- **Motivos novos, do negócio de estágio e aprendizagem:** Preço / taxa acima do esperado; Fechou com outro agente de integração; Vai contratar direto, sem agente; Já cumpre a cota de aprendizagem / não precisa agora; Sem vaga ou sem orçamento no momento; Condições do contrato; Outro.
+- **Motivos novos, mais detalhados:** preço acima do esperado, fechou com outro fornecedor, vai fazer por conta própria, não precisa agora, sem vaga ou orçamento no momento, condições do contrato e Outro.
 - **Exige detalhe:** cada motivo pode exigir o detalhe da recusa; o "Outro" já vem assim.
 - A pesquisa "Motivo da recusa" passa a ser uma lista suspensa com os motivos cadastrados.
-- Banco: tabela nova `glpi_plugin_propostas_motivorecusas`. A coluna `recusa_motivo` das propostas vira `plugin_propostas_motivorecusas_id`; as recusas da 1.17.0 passam ao motivo equivalente (Preço → Preço / taxa acima do esperado; Fechou com outro fornecedor → Fechou com outro agente de integração; Desistiu e Outro → Outro).
+- Banco: tabela nova `glpi_plugin_propostas_motivorecusas`. A coluna `recusa_motivo` das propostas vira `plugin_propostas_motivorecusas_id`; as recusas da 1.17.0 passam ao motivo equivalente (Preço → Preço / taxa acima do esperado; Fechou com outro fornecedor → o motivo equivalente; Desistiu e Outro → Outro).
 
 ## [1.17.0] - 2026-12-04
 
