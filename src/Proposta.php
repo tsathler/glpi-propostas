@@ -1772,7 +1772,15 @@ class Proposta extends CommonDBTM
         // O aceite chega pela página pública, sem usuário logado: sem o direito de atualizar chamados,
         // o GLPI recusa a mudança de status. O fechamento roda como sistema (Session::callAsSystem,
         // GLPI 11), só aqui. A expiração já roda como ação automática, onde o GLPI não confere direitos.
-        $fechar = static function () use ($ticket, $tickets_id, $solucao, $solucionar, $tipo_solucao): void {
+        $consultor = (int) $this->fields['users_id_consultor'];
+        $fechar = static function () use ($ticket, $tickets_id, $solucao, $solucionar, $tipo_solucao, $consultor): void {
+            $usuario = new \User();
+            $local = $consultor > 0 && $usuario->getFromDB($consultor) ? (int) $usuario->fields['locations_id'] : 0;
+            $novo_local = Regras::localizacaoParaFechar((int) $ticket->fields['locations_id'], $local);
+            if ($novo_local > 0) {
+                $ticket->update(['id' => $tickets_id, 'locations_id' => $novo_local, '_disablenotif' => true]);
+                $ticket->getFromDB($tickets_id);
+            }
             if (!in_array((int) $ticket->fields['status'], $ticket->getSolvedStatusArray(), false)) {
                 (new \ITILSolution())->add([
                     'itemtype'      => \Ticket::class,
