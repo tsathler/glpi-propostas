@@ -75,6 +75,7 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 - Relatório de propostas: a taxa de conversão tem 1 casa na tela, como nas exportações (antes, 13% na tela e 12,5% no CSV).
 - Página do cliente: "Válida até" vem do vencimento gravado no link. Gerado por alguém com outro fuso no GLPI, a data mostrada era um dia antes do vencimento real.
 - Limites de item: até R$ 1 bilhão por unidade e 1 milhão de unidades (antes, R$ 1 quatrilhão e 1 trilhão, além da precisão dos cálculos).
+- Ação em massa sobre a proposta de outro consultor: a mensagem de erro mostra só o número da proposta. Antes mostrava o título, que costuma trazer a razão social do cliente, para quem só lê as próprias.
 
 ## [2.0.0] - 2026-12-07
 

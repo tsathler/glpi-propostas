@@ -389,6 +389,19 @@ final class RobustezRegrasTest extends TestCase
         self::assertStringContainsString("number_format(\$linha[self::COLUNA_TAXA] * 100, 1, ','", (string) file_get_contents(dirname(__DIR__) . '/src/Eficiencia.php'));
     }
 
+    /**
+     * A ação em massa leva a proposta de outro até a gravação (o canEdit do GLPI aceita o direito de criar) e o erro
+     * do GLPI usa getLink(): sem isto, quem lê só as próprias via o título (com a razão social) de qualquer proposta.
+     */
+    public function testLinkDaPropostaQueONaoVeNaoMostraOTitulo(): void
+    {
+        $corpo = self::metodo('getLink');
+        $guarda = (int) strpos($corpo, '!$this->visivelParaUsuario()');
+        self::assertGreaterThan(0, $guarda);
+        self::assertGreaterThan($guarda, (int) strpos($corpo, '$this->getNumero()', $guarda));
+        self::assertGreaterThan((int) strpos($corpo, '$this->getNumero()'), (int) strpos($corpo, 'parent::getLink($options)'), 'o título só depois da guarda');
+    }
+
     private static function metodo(string $nome): string
     {
         $codigo = (string) file_get_contents(dirname(__DIR__) . '/src/Proposta.php');
