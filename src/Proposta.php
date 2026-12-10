@@ -156,6 +156,19 @@ class Proposta extends CommonDBTM
         return self::podeVerDoConsultor((int) ($this->fields['users_id_consultor'] ?? 0));
     }
 
+    /**
+     * Proposta que o usuário logado não vê sai só com o número: as mensagens de erro do GLPI (ação em massa sobre a
+     * proposta de outro) usam este link e mostrariam o título, que costuma trazer a razão social do cliente.
+     */
+    public function getLink($options = [])
+    {
+        if (!$this->isNewItem() && Session::getLoginUserID() !== false && !$this->visivelParaUsuario()) {
+            return htmlescape(sprintf(__('Proposta nº %s', 'propostas'), $this->getNumero()));
+        }
+
+        return parent::getLink($options);
+    }
+
     public function canViewItem(): bool
     {
         return parent::canViewItem() && $this->visivelParaUsuario();
