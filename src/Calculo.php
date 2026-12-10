@@ -361,10 +361,6 @@ final class Calculo
         unset($input['regra_preco'], $input['valor_modelo']);
         if (self::temRegra($item)) {
             unset($input['name'], $input['tipo']);
-            // O banco grava 4 casas: corta aqui para conferir o mesmo número (o float arredondaria 99,99995 para 100).
-            if (isset($input['valor_unitario']) && is_string($input['valor_unitario'])) {
-                $input['valor_unitario'] = (string) preg_replace('/^(-?\d+\.\d{4})\d+$/', '$1', $input['valor_unitario']);
-            }
         }
         if (isset($input['valor_unitario']) && !self::precoPermitido((string) $item['regra_preco'], $item['valor_modelo'], (float) $input['valor_unitario'])) {
             return (string) $item['regra_preco'];
