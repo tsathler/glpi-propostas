@@ -96,7 +96,7 @@ final class RobustezModeloTest extends TestCase
         foreach (['', '  '] as $vazio) {
             $r = (new ItemSemGlpi())->validar($item + ['desconto_pct' => $vazio], true);
             self::assertIsArray($r, var_export($vazio, true));
-            self::assertSame('0', $r['desconto_pct']);
+            self::assertSame(0.0, $r['desconto_pct']);
         }
         self::assertArrayNotHasKey('desconto_pct', (new ItemSemGlpi())->validar(['quantidade' => '2'], false), 'campo ausente fica ausente');
     }

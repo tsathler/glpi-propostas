@@ -303,4 +303,26 @@ final class CalculoTest extends TestCase
             }
         }
     }
+    /**
+     * Quantidade e desconto com 2 casas e valor com 4, como as colunas gravam: a validação e o histórico veem o
+     * número gravado (antes, "2,675" virava 2,68 no banco e o histórico dizia 2.675).
+     */
+    public function testCasasDoBancoArredondaComoAColuna(): void
+    {
+        self::assertSame(
+            ['quantidade' => 2.68, 'desconto_pct' => 12.35, 'valor_unitario' => 1.2346, 'name' => 'x'],
+            Calculo::casasDoBanco(['quantidade' => '2.675', 'desconto_pct' => '12.345', 'valor_unitario' => '1.23456', 'name' => 'x'])
+        );
+        self::assertSame(['quantidade' => 0.0], Calculo::casasDoBanco(['quantidade' => '0.004']));
+        self::assertSame(['quantidade' => ['quantidade']], ['quantidade' => Calculo::errosDoItem(Calculo::casasDoBanco(['quantidade' => '0.004']))]);
+        // Texto que não é número fica como veio, para a validação recusar.
+        self::assertSame(['quantidade' => 'abc', 'valor_unitario' => '1e3'], Calculo::casasDoBanco(['quantidade' => 'abc', 'valor_unitario' => '1e3']));
+    }
+
+    /** Limites menores que a precisão do float: até R$ 1 bilhão por unidade e 1 milhão de unidades. */
+    public function testLimitesCabemNaPrecisaoDoFloat(): void
+    {
+        self::assertSame(1e9, Calculo::VALOR_MAXIMO);
+        self::assertSame(1e6, Calculo::QUANTIDADE_MAXIMA);
+    }
 }

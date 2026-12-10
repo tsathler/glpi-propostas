@@ -70,6 +70,11 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 - Usuário excluído de vez com substituto: os chamados abertos das propostas dele recebem o gestor do substituto como observador.
 - Configuração: aviso de Responsável de equipe sem "Ler da equipe" nem "Ler todas", que recebe os e-mails de gestor e observa os chamados sem ver as propostas.
 - Quadro "Valores" da proposta nova: o valor digitado com mais de 4 casas é arredondado para 4, como o banco grava. Antes, o total da tela não batia com o gravado.
+- Excluir de vez confere de novo com a proposta travada, e a limpeza dos itens e a exclusão ficam na mesma transação. Antes, quem excluía enquanto outra pessoa gerava o link apagava a proposta já enviada e deixava o chamado aberto sem proposta.
+- Itens: quantidade e desconto com 2 casas e valor com 4 antes de validar e gravar. O histórico mostrava o número digitado ("2.675"), não o gravado (2,68), e salvar de novo criava uma linha sem mudança.
+- Relatório de propostas: a taxa de conversão tem 1 casa na tela, como nas exportações (antes, 13% na tela e 12,5% no CSV).
+- Página do cliente: "Válida até" vem do vencimento gravado no link. Gerado por alguém com outro fuso no GLPI, a data mostrada era um dia antes do vencimento real.
+- Limites de item: até R$ 1 bilhão por unidade e 1 milhão de unidades (antes, R$ 1 quatrilhão e 1 trilhão, além da precisão dos cálculos).
 
 ## [2.0.0] - 2026-12-07
 

@@ -1891,7 +1891,7 @@ class Proposta extends CommonDBTM
             'versao'        => (int) $this->fields['versao'],
             'emissao'       => $emissao ? $emissao->format('d/m/Y') : '',
             'validade_dias' => (int) $this->fields['validade_dias'],
-            'valida_ate'    => $this->calcularExpiracao()->format('d/m/Y'),
+            'valida_ate'    => Regras::dataDeValidade($this->fields['token_expira'] ?? null, (string) $this->fields['data_emissao'], (int) $this->fields['validade_dias']),
             'solicitante'   => (string) $this->fields['solicitante'],
             'consultor'     => $consultor,
             'condicoes'     => (string) $this->fields['condicoes'],
@@ -1944,6 +1944,27 @@ class Proposta extends CommonDBTM
      * Proposta com aceite não pode ser excluída: levaria junto a prova do aceite
      * (respostas, código de verificação, acessos e histórico).
      */
+    /**
+     * Excluir de vez confere de novo com a linha travada: entre a tela e o DELETE, outra pessoa pode ter gerado o
+     * link (e aberto o chamado) ou reaberto a proposta. A limpeza dos itens e o DELETE ficam na mesma transação.
+     * Vale para o formulário e para a ação em massa.
+     */
+    public function delete(array $input, $force = false, $history = true)
+    {
+        $id = (int) ($input['id'] ?? 0);
+        if (!$force || $id <= 0 || !$this->getFromDB($id)) {
+            return parent::delete($input, $force, $history);
+        }
+
+        return $this->comTrava(function () use ($input, $force, $history): bool {
+            if ($this->temAceite() || !Regras::podeExcluir((string) $this->fields['status'], (int) $this->fields['versao'])) {
+                $this->avisarStatusMudou();
+                return false;
+            }
+            return parent::delete($input, $force, $history);
+        });
+    }
+
     public function canPurgeItem(): bool
     {
         if (!parent::canPurgeItem() || !$this->visivelParaUsuario()) {

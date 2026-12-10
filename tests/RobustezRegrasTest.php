@@ -297,7 +297,8 @@ final class RobustezRegrasTest extends TestCase
         $raiz  = dirname(__DIR__);
         $setup = (string) file_get_contents($raiz . '/setup.php');
         preg_match_all('/Plugin::registerClass\((\w+)::class/', $setup, $registradas);
-        $esperadas = array_values(array_diff($registradas[1], ['Profile']));
+        // Profile é a aba de perfis; Resposta e Acesso gravam direto no banco (CommonGLPI): o gancho nunca dispararia.
+        $esperadas = array_values(array_diff($registradas[1], ['Profile', 'Resposta', 'Acesso']));
         self::assertNotEmpty($esperadas);
 
         self::assertSame(1, preg_match(
@@ -363,6 +364,29 @@ final class RobustezRegrasTest extends TestCase
         $inicio = (int) strpos($hook, 'function plugin_propostas_soltarRelacoes(');
         $corpo  = substr($hook, $inicio, (int) strpos($hook, "\n}\n", $inicio) - $inicio);
         self::assertStringContainsString('GlpiPlugin\Propostas\Equipe::sincronizarChamados(', $corpo);
+    }
+
+    /**
+     * Excluir de vez trava a linha e confere de novo: outra pessoa pode ter gerado o link (e aberto o chamado)
+     * entre a tela e o DELETE. O formulário e a ação em massa passam por Proposta::delete.
+     */
+    public function testExcluirDeVezConfereDeNovoComALinhaTravada(): void
+    {
+        $corpo = self::metodo('delete');
+        self::assertStringContainsString('$this->comTrava(', $corpo);
+        $trava = (int) strpos($corpo, '$this->comTrava(');
+        $regra = (int) strpos($corpo, "Regras::podeExcluir((string) \$this->fields['status'], (int) \$this->fields['versao'])", $trava);
+        self::assertGreaterThan($trava, $regra, 'a regra é conferida dentro da trava, com a linha relida');
+        self::assertGreaterThan($trava, (int) strpos($corpo, '$this->temAceite()', $trava));
+        self::assertGreaterThan($regra, (int) strpos($corpo, 'parent::delete(', $regra));
+    }
+
+    /** Taxa de conversão com 1 casa na tela, como no CSV, XLSX e PDF (Eficiencia::linhasExportacao). */
+    public function testTaxaDoRelatorioTemAsMesmasCasasNaTelaENaExportacao(): void
+    {
+        $tela = (string) file_get_contents(dirname(__DIR__) . '/templates/relatorio.html.twig');
+        self::assertStringContainsString("(l.taxa * 100)|number_format(1, ',', '.')", $tela);
+        self::assertStringContainsString("number_format(\$linha[self::COLUNA_TAXA] * 100, 1, ','", (string) file_get_contents(dirname(__DIR__) . '/src/Eficiencia.php'));
     }
 
     private static function metodo(string $nome): string

@@ -85,17 +85,17 @@ final class RobustezCalculoTest extends TestCase
             'quantidade lista'       => [['quantidade' => ['1']], ['quantidade']],
             'valor negativo'         => [['valor_unitario' => '-0.01'], ['valor_unitario']],
             'valor zero vale'        => [['valor_unitario' => '0'], []],
-            'valor no limite'        => [['valor_unitario' => '1000000000000000'], ['valor_unitario']],
-            'valor abaixo do limite' => [['valor_unitario' => '999999999999999'], []],
+            'valor no limite'        => [['valor_unitario' => '1000000000'], ['valor_unitario']],
+            'valor abaixo do limite' => [['valor_unitario' => '999999999.9999'], []],
             'valor expoente'         => [['valor_unitario' => '1e3'], ['valor_unitario']],
             'valor .5'               => [['valor_unitario' => '.5'], ['valor_unitario']],
             'valor 5.'               => [['valor_unitario' => '5.'], ['valor_unitario']],
             'valor texto'            => [['valor_unitario' => 'abc'], ['valor_unitario']],
             'valor lista'            => [['valor_unitario' => ['1']], ['valor_unitario']],
             'valor float'            => [['valor_unitario' => 0.0125], []],
-            'quantidade no limite'   => [['quantidade' => '1000000000000'], ['quantidade']],
+            'quantidade no limite'   => [['quantidade' => '1000000'], ['quantidade']],
             'quantidade gigante'     => [['quantidade' => '99999999999999'], ['quantidade']],
-            'quantidade abaixo do limite' => [['quantidade' => '999999999999.99'], []],
+            'quantidade abaixo do limite' => [['quantidade' => '999999.99'], []],
             'desconto 100,01'        => [['desconto_pct' => '100.01'], ['desconto_pct']],
             'desconto 100 vale'      => [['desconto_pct' => '100.00'], []],
             'desconto negativo'      => [['desconto_pct' => '-1'], ['desconto_pct']],
@@ -344,8 +344,8 @@ final class RobustezCalculoTest extends TestCase
             'negativo'     => [[1 => '-5']],
             'expoente'     => [[1 => '1e3']],
             'texto'        => [[1 => 'abc']],
-            'limite'       => [[1 => '1000000000000000']],
-            'limite float' => [[1 => 1e15]],
+            'limite'       => [[1 => '1000000000']],
+            'limite float' => [[1 => 1e9]],
             'nulo'         => [[1 => null]],
             'nan'          => [[1 => NAN]],
             'infinito'     => [[1 => INF]],
@@ -367,12 +367,12 @@ final class RobustezCalculoTest extends TestCase
     /** Quantidade que não cabe no banco mantém a do modelo, em vez de a proposta nascer sem o item. */
     public function testCopiaQuantidadeGiganteMantemModelo(): void
     {
-        foreach (['99999999999999', '1000000000000', '1.000.000.000.000'] as $q) {
+        foreach (['99999999999999', '1000000', '1.000.000'] as $q) {
             $c = Calculo::itensDaCopia(self::modelo(), [], [], [3 => $q]);
             self::assertSame('2.00', $c[2]['quantidade'], $q);
         }
-        $c = Calculo::itensDaCopia(self::modelo(), [], [], [3 => '999999999999.99']);
-        self::assertSame(999999999999.99, $c[2]['quantidade']);
+        $c = Calculo::itensDaCopia(self::modelo(), [], [], [3 => '999999.99']);
+        self::assertSame(999999.99, $c[2]['quantidade']);
     }
 
     /** Campo mandado como lista (_modelo_valores[id][]=...) é ignorado, sem aviso do PHP. */

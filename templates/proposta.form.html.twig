@@ -117,6 +117,8 @@
 
             // Mesmo arredondamento do servidor (Calculo::arredondar): descarta o resíduo do float (8 casas) e
             // arredonda metade para cima pela forma decimal. Ex.: 8,45 × 10% = 0,845 → 0,85; 4,31 × 50% → 2,16.
+            // shortcut: acima de ~R$ 30 milhões numa linha, alguns meio-centavos saem diferentes do servidor (só nesta
+            // prévia; o gravado vem do Calculo); trocar por conta em centavos inteiros se a proposta chegar a isso.
             function arredondar(x, casas) {
                const limpo = Number(x.toFixed(8));
                const fator = 10 ** casas;

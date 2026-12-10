@@ -13,11 +13,11 @@ namespace GlpiPlugin\Propostas;
 
 final class Calculo
 {
-    /** Limite do valor digitado: cabe em DECIMAL(20,4) com folga. */
-    public const VALOR_MAXIMO = 1e15;
+    /** Limite do valor digitado: R$ 1 bilhão por unidade, com as 4 casas ainda exatas no float (acima, a tela e o servidor divergem). */
+    public const VALOR_MAXIMO = 1e9;
 
-    /** Limite da quantidade: cabe em DECIMAL(15,2) com folga (acima disso o banco recusa e a tela dá erro). */
-    public const QUANTIDADE_MAXIMA = 1e12;
+    /** Limite da quantidade: 1 milhão de unidades, para quantidade × valor continuar exato em centavos no float. */
+    public const QUANTIDADE_MAXIMA = 1e6;
 
     public const TIPO_RECORRENTE = 'recorrente';
     public const TIPO_PONTUAL    = 'pontual';
@@ -92,6 +92,24 @@ final class Calculo
     public static function decimalSimples(mixed $valor): bool
     {
         return is_int($valor) || is_float($valor) || (is_string($valor) && preg_match('/^-?\d+(\.\d+)?$/', $valor) === 1);
+    }
+
+    /**
+     * Quantidade e desconto com 2 casas e valor com 4, como as colunas gravam: a validação e o histórico veem o
+     * número que vai para o banco. Texto que não é decimal simples fica como veio, para a validação recusar.
+     *
+     * @param array<string, mixed> $input
+     * @return array<string, mixed>
+     */
+    public static function casasDoBanco(array $input): array
+    {
+        foreach (['quantidade' => 2, 'desconto_pct' => 2, 'valor_unitario' => 4] as $campo => $casas) {
+            if (isset($input[$campo]) && self::decimalSimples($input[$campo])) {
+                $input[$campo] = round((float) $input[$campo], $casas);
+            }
+        }
+
+        return $input;
     }
 
     /**

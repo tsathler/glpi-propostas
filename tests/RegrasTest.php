@@ -356,4 +356,14 @@ final class RegrasTest extends TestCase
         self::assertFalse(Regras::trocaDeChamadoPresa(5, 9, false, false));
         self::assertFalse(Regras::trocaDeChamadoPresa(0, 9, true, false));
     }
+    /**
+     * "Válida até" mostra o vencimento gravado no link (token_expira), lido no fuso de quem vê: gerado por alguém
+     * noutro fuso, o link vale até outra hora. Sem link, a conta pela emissão.
+     */
+    public function testDataDeValidadeVemDoLinkGravado(): void
+    {
+        self::assertSame('26/12/2026', Regras::dataDeValidade('2026-12-26 00:59:59', '2026-12-10', 15));
+        self::assertSame('25/12/2026', Regras::dataDeValidade(null, '2026-12-10', 15));
+        self::assertSame('25/12/2026', Regras::dataDeValidade('', '2026-12-10', 15));
+    }
 }

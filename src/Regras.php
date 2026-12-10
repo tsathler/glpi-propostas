@@ -249,6 +249,17 @@ final class Regras
         return $novo !== $atual && $atual > 0 && $foi_enviada && !$atual_encerrado;
     }
 
+    /**
+     * "Válida até" mostrado ao cliente: a data do vencimento gravado no link (token_expira, já no fuso de quem vê),
+     * que é o que vale; sem link, a conta pela emissão.
+     */
+    public static function dataDeValidade(?string $token_expira, string $data_emissao, int $validade_dias): string
+    {
+        return $token_expira !== null && $token_expira !== ''
+            ? (new \DateTimeImmutable($token_expira))->format('d/m/Y')
+            : self::expiracao($data_emissao, $validade_dias)->format('d/m/Y');
+    }
+
     /** Fim do último dia de validade: 23:59:59 de (emissão + validade). Emissão inválida conta de hoje; validade negativa vale zero. */
     public static function expiracao(string $data_emissao, int $validade_dias): \DateTimeImmutable
     {

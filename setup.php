@@ -90,7 +90,8 @@ function plugin_init_propostas(): void
     }
     // Criar, alterar e excluir: chaves que o núcleo honra e o pedido não pode mandar, e id fora do formato
     // (Regras::entradaSegura, chamada pelo hook.php antes das regras de cada classe).
-    foreach ([Proposta::class, PropostaItem::class, PropostaBloco::class, Resposta::class, Acesso::class, Modelo::class, ModeloItem::class, ModeloBloco::class, Bloco::class, MotivoRecusa::class] as $classe) {
+    // Resposta e Acesso ficam de fora: gravam direto no banco, sem passar pelo add/update do GLPI.
+    foreach ([Proposta::class, PropostaItem::class, PropostaBloco::class, Modelo::class, ModeloItem::class, ModeloBloco::class, Bloco::class, MotivoRecusa::class] as $classe) {
         $PLUGIN_HOOKS[Hooks::PRE_ITEM_ADD]['propostas'][$classe]    = 'plugin_propostas_entradaAoCriar';
         $PLUGIN_HOOKS[Hooks::PRE_ITEM_UPDATE]['propostas'][$classe] = 'plugin_propostas_entradaAoAlterar';
         $PLUGIN_HOOKS[Hooks::PRE_ITEM_PURGE]['propostas'][$classe]  = 'plugin_propostas_entradaAoAlterar';
