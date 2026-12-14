@@ -351,10 +351,22 @@ final class RobustezRegrasTest extends TestCase
         self::assertStringContainsString("\$this->consultorNoChamado((int) (\$this->oldvalues['users_id_consultor'] ?? 0), (int) \$this->fields['users_id_consultor'])", $corpo);
 
         $troca = self::metodo('consultorNoChamado');
-        self::assertStringContainsString('$this->chamadoFechado(true)', $troca, 'chamado solucionado ou fechado não muda');
+        // Solucionado ainda pode ser reaberto: só o chamado fechado (ou na lixeira) não muda.
+        self::assertStringContainsString('$this->chamadoFechado()', $troca, 'chamado fechado não muda');
+        self::assertStringNotContainsString('$this->chamadoFechado(true)', $troca, 'chamado solucionado também troca o consultor');
         self::assertStringContainsString('Ajustes::atoresDoConsultor(', $troca);
         // Entra o novo antes de sair o antigo: sem técnico por um instante, o GLPI mudaria o status do chamado.
         self::assertLessThan(strpos($troca, '->delete('), strpos($troca, '->add('));
+    }
+
+    /** Observadores postos pelo plugin: o chamado solucionado ainda pode ser reaberto, então só o fechado fica como está. */
+    public function testObservadoresTambemNosChamadosSolucionados(): void
+    {
+        foreach (['sincronizarChamado', 'sincronizarTudo'] as $nome) {
+            $corpo = self::metodo($nome, 'Equipe');
+            self::assertStringContainsString('getClosedStatusArray()', $corpo, $nome);
+            self::assertStringNotContainsString('getSolvedStatusArray()', $corpo, $nome . ': solucionado também sincroniza');
+        }
     }
 
     /** Usuário excluído de vez com substituto: os chamados das propostas dele ganham o gestor do substituto. */
@@ -402,9 +414,9 @@ final class RobustezRegrasTest extends TestCase
         self::assertGreaterThan((int) strpos($corpo, '$this->getNumero()'), (int) strpos($corpo, 'parent::getLink($options)'), 'o título só depois da guarda');
     }
 
-    private static function metodo(string $nome): string
+    private static function metodo(string $nome, string $classe = 'Proposta'): string
     {
-        $codigo = (string) file_get_contents(dirname(__DIR__) . '/src/Proposta.php');
+        $codigo = (string) file_get_contents(dirname(__DIR__) . '/src/' . $classe . '.php');
         $inicio = (int) strpos($codigo, 'function ' . $nome . '(');
         self::assertGreaterThan(0, $inicio, $nome);
 

@@ -5,6 +5,10 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Unreleased]
 
+### Fixed
+
+- Chamado solucionado, que ainda pode ser reaberto, passa a acompanhar as mudanças como um chamado aberto: a troca do gestor da equipe acerta os observadores postos pelo plugin, e a troca do consultor da proposta troca o requerente e o técnico. Antes, quem saiu da equipe ou deixou de ser o consultor continuava no chamado quando ele era reaberto. Só o chamado fechado fica como está.
+
 ## [2.1.1] - 2026-12-10
 
 ### Fixed

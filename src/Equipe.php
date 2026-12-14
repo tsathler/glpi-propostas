@@ -353,8 +353,8 @@ final class Equipe
      * ------------------------------------------------------------------ */
 
     /**
-     * Acerta os observadores postos pelo plugin nestes chamados. Chamados solucionados ou
-     * fechados não mudam (histórico). Nunca remove um observador incluído à mão.
+     * Acerta os observadores postos pelo plugin nestes chamados. Chamados fechados não mudam (histórico);
+     * os solucionados mudam, porque podem ser reabertos. Nunca remove um observador incluído à mão.
      *
      * @param list<int> $tickets
      */
@@ -392,12 +392,12 @@ final class Equipe
         if ($tickets === []) {
             return;
         }
-        // Só os chamados em andamento (sincronizarChamado ignora os solucionados e fechados, que com o tempo são a maioria).
+        // Só os chamados não fechados (sincronizarChamado ignora os fechados, que com o tempo são a maioria).
         $abertos = [];
         foreach ($DB->request([
             'SELECT' => ['id'],
             'FROM'   => \Ticket::getTable(),
-            'WHERE'  => ['id' => array_values(array_unique($tickets)), 'NOT' => ['status' => array_merge(\Ticket::getSolvedStatusArray(), \Ticket::getClosedStatusArray())]],
+            'WHERE'  => ['id' => array_values(array_unique($tickets)), 'NOT' => ['status' => \Ticket::getClosedStatusArray()]],
         ]) as $row) {
             $abertos[] = (int) $row['id'];
         }
@@ -413,8 +413,7 @@ final class Equipe
             $DB->delete(self::TABELA_OBSERVADORES, ['tickets_id' => $tickets_id]);
             return;
         }
-        $encerrado = array_merge(\Ticket::getSolvedStatusArray(), \Ticket::getClosedStatusArray());
-        if (in_array((int) $ticket->fields['status'], $encerrado, false)) {
+        if (in_array((int) $ticket->fields['status'], \Ticket::getClosedStatusArray(), false)) {
             return;
         }
 
