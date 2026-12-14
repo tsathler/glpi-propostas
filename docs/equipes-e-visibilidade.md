@@ -88,9 +88,9 @@ Ela roda quando:
 - o consultor de uma proposta muda;
 - um usuário é excluído de vez e as propostas dele passam para o substituto.
 
-O que ela faz: nos chamados **ainda abertos** (status diferente de solucionado e fechado) das propostas afetadas, remove o gestor antigo (só se foi o plugin que o adicionou) e adiciona o novo. Os chamados solucionados e fechados não mudam, para preservar o histórico.
+O que ela faz: nos chamados **não fechados** (inclusive os solucionados, que podem ser reabertos) das propostas afetadas, remove o gestor antigo (só se foi o plugin que o adicionou) e adiciona o novo. Os chamados fechados não mudam, para preservar o histórico.
 
-Quando o consultor da proposta muda, o chamado aberto também troca o consultor antigo pelo novo como requerente e técnico, nos papéis em que a configuração põe o consultor. Só troca onde o antigo está: um requerente ou técnico posto à mão fica.
+Quando o consultor da proposta muda, o chamado não fechado (aberto ou solucionado, que pode ser reaberto) também troca o consultor antigo pelo novo como requerente e técnico, nos papéis em que a configuração põe o consultor. Só troca onde o antigo está: um requerente ou técnico posto à mão fica.
 
 ## Notificações
 

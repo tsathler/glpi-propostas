@@ -458,7 +458,7 @@ class Proposta extends CommonDBTM
     }
 
     /**
-     * Consultor trocado: no chamado ainda aberto, o novo entra no lugar do antigo nos papéis em que a configuração
+     * Consultor trocado: no chamado não fechado (o solucionado pode ser reaberto), o novo entra no lugar do antigo nos papéis em que a configuração
      * põe o consultor (requerente, técnico). Só troca onde o antigo está; quem foi posto à mão fica.
      */
     private function consultorNoChamado(int $antigo, int $novo): void
@@ -466,7 +466,7 @@ class Proposta extends CommonDBTM
         global $DB;
 
         $tickets_id = (int) $this->fields['tickets_id'];
-        if ($tickets_id <= 0 || $antigo <= 0 || $novo <= 0 || $antigo === $novo || $this->chamadoFechado(true)) {
+        if ($tickets_id <= 0 || $antigo <= 0 || $novo <= 0 || $antigo === $novo || $this->chamadoFechado()) {
             return;
         }
         foreach (Ajustes::atoresDoConsultor(\Config::getConfigurationValues(Ajustes::CONTEXTO, array_keys(Ajustes::OPCOES))) as $tipo) {
