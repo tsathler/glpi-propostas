@@ -5,6 +5,8 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Unreleased]
 
+## [2.1.2] - 2026-12-14
+
 ### Fixed
 
 - Chamado solucionado, que ainda pode ser reaberto, passa a acompanhar as mudanças como um chamado aberto: a troca do gestor da equipe acerta os observadores postos pelo plugin, e a troca do consultor da proposta troca o requerente e o técnico. Antes, quem saiu da equipe ou deixou de ser o consultor continuava no chamado quando ele era reaberto. Só o chamado fechado fica como está.
@@ -688,7 +690,8 @@ Primeira versão publicada. Reúne o que foi desenvolvido nas versões 0.x (abai
 - Depois de criar uma proposta, o GLPI volta para ela, independentemente da preferência "voltar ao item criado".
 - Reinstalar (`plugin:install --force`) falhava com "Duplicate entry" em `glpi_profilerights`. Agora o direito só é criado na primeira instalação e os ajustes feitos nos perfis são mantidos.
 
-[Unreleased]: https://github.com/tsathler/glpi-propostas/compare/v2.1.1...HEAD
+[Unreleased]: https://github.com/tsathler/glpi-propostas/compare/v2.1.2...HEAD
+[2.1.2]: https://github.com/tsathler/glpi-propostas/compare/v2.1.1...v2.1.2
 [2.1.1]: https://github.com/tsathler/glpi-propostas/compare/v2.1.0...v2.1.1
 [2.1.0]: https://github.com/tsathler/glpi-propostas/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/tsathler/glpi-propostas/compare/v1.18.0...v2.0.0
