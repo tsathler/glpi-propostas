@@ -468,16 +468,15 @@ function plugin_propostas_uninstall(): bool
 
     // Os gestores que o plugin pôs como observadores saem dos chamados antes de a lista sumir;
     // depois, ninguém saberia quais foram incluídos pelo plugin (observador posto à mão fica).
-    // Chamados solucionados ou fechados ficam como estão; a remoção pelo objeto grava no histórico.
+    // Chamados fechados ficam como estão (os solucionados podem ser reabertos); a remoção pelo objeto grava no histórico.
     $table = GlpiPlugin\Propostas\Equipe::TABELA_OBSERVADORES;
     if ($DB->tableExists($table)) {
-        $encerrado = array_merge(Ticket::getSolvedStatusArray(), Ticket::getClosedStatusArray());
         foreach ($DB->request(['FROM' => $table]) as $row) {
             $ticket = new Ticket();
             if (!$ticket->getFromDB($row['tickets_id'])) {
                 continue;
             }
-            if (in_array((int) $ticket->fields['status'], $encerrado, true)) {
+            if (in_array((int) $ticket->fields['status'], Ticket::getClosedStatusArray(), false)) {
                 continue;
             }
             GlpiPlugin\Propostas\Equipe::removerObservador((int) $row['tickets_id'], (int) $row['users_id']);
@@ -585,7 +584,7 @@ function plugin_propostas_soltarRelacoes(CommonDBTM $item): void
         }
         $DB->update(GlpiPlugin\Propostas\Proposta::getTable(), [$campo => $novo], $where);
     }
-    // Consultor substituído: o gestor do substituto passa a observar os chamados abertos dessas propostas.
+    // Consultor substituído: o gestor do substituto passa a observar os chamados não fechados dessas propostas.
     if ($tickets !== []) {
         GlpiPlugin\Propostas\Equipe::sincronizarChamados(array_values(array_unique($tickets)));
     }

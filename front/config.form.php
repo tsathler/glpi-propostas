@@ -19,7 +19,7 @@ const PROPOSTAS_CNPJ_URL_PADRAO = 'https://brasilapi.com.br/api/cnpj/v1/{cnpj}';
 
 if (isset($_POST['sincronizar'])) {
     Equipe::sincronizarTudo();
-    Session::addMessageAfterRedirect(htmlescape(__('Observadores dos chamados abertos sincronizados.', 'propostas')));
+    Session::addMessageAfterRedirect(htmlescape(__('Observadores dos chamados não fechados sincronizados.', 'propostas')));
     Html::back();
 }
 

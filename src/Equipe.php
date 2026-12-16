@@ -369,7 +369,7 @@ final class Equipe
         }
     }
 
-    /** Todos os chamados abertos de propostas e os que têm observador posto pelo plugin. */
+    /** Todos os chamados não fechados de propostas e os que têm observador posto pelo plugin. */
     public static function sincronizarTudo(): void
     {
         global $DB;

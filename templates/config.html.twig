@@ -319,7 +319,7 @@
       <form method="post" class="card-body">
          <input type="hidden" name="_glpi_csrf_token" value="{{ csrf_token() }}">
          <button type="submit" name="sincronizar" value="1" class="btn btn-outline-secondary" data-block-on-unsaved="true"
-                 title="{{ __('Acerta o gestor observador em todos os chamados abertos das propostas', 'propostas') }}">
+                 title="{{ __('Acerta o gestor observador em todos os chamados não fechados das propostas', 'propostas') }}">
             <i class="ti ti-refresh"></i> {{ __('Sincronizar observadores', 'propostas') }}
          </button>
       </form>
