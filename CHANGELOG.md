@@ -5,6 +5,11 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Unreleased]
 
+### Fixed
+
+- Desinstalar o plugin também tira os gestores que ele pôs como observadores dos chamados solucionados, que podem ser reabertos. Antes, eles ficavam no chamado sem registro de que foi o plugin que os pôs.
+- O botão "Sincronizar observadores" e a documentação dizem "chamados não fechados", porque os solucionados também são acertados.
+
 ## [2.1.2] - 2026-12-14
 
 ### Fixed

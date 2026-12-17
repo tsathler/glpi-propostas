@@ -71,7 +71,7 @@ O plugin mostra um aviso na sua página de configuração quando encontra:
 - equipe sem Responsável;
 - Responsável sem "Ler da equipe" nem "Ler todas" em nenhum perfil (ele recebe os e-mails de gestor e observa os chamados da equipe sem ver as propostas).
 
-Quando um consultor está em duas equipes, as duas valem para a visão. O aviso existe para corrigir o cadastro. O botão **Sincronizar observadores** na mesma página refaz o acerto de todos os chamados abertos.
+Quando um consultor está em duas equipes, as duas valem para a visão. O aviso existe para corrigir o cadastro. O botão **Sincronizar observadores** na mesma página refaz o acerto de todos os chamados não fechados.
 
 ## Gestor como observador no chamado
 
@@ -113,8 +113,8 @@ Nova configuração opcional. Na criação, se o usuário tem acesso a essa enti
 | 5 | Gestor G tenta ver uma proposta da equipe 3 | Negado |
 | 6 | Usuário com nível *Todas* | Tudo da entidade |
 | 7 | Usuário sem equipe e sem *Todas* tenta criar ou duplicar | Bloqueado, com mensagem |
-| 8 | Consultor A muda da equipe 1 para a 2 | G1 deixa de ver as propostas de A, G2 passa a ver; nos chamados abertos, G1 sai e G2 entra; nos fechados, nada muda |
-| 9 | A equipe 1 troca de Responsável | Nos chamados abertos da equipe, o observador muda |
+| 8 | Consultor A muda da equipe 1 para a 2 | G1 deixa de ver as propostas de A, G2 passa a ver; nos chamados não fechados, G1 sai e G2 entra; nos fechados, nada muda |
+| 9 | A equipe 1 troca de Responsável | Nos chamados não fechados da equipe, o observador muda |
 | 10 | Observador adicionado à mão no chamado | Nunca é removido pela sincronização |
 | 11 | Gestor troca o consultor por um usuário de fora das equipes dele | Recusado |
 | 12 | Grupo pai não configurado | Comportamento igual ao da versão anterior |

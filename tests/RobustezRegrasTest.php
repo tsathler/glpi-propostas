@@ -362,11 +362,15 @@ final class RobustezRegrasTest extends TestCase
     /** Observadores postos pelo plugin: o chamado solucionado ainda pode ser reaberto, então só o fechado fica como está. */
     public function testObservadoresTambemNosChamadosSolucionados(): void
     {
-        foreach (['sincronizarChamado', 'sincronizarTudo'] as $nome) {
-            $corpo = self::metodo($nome, 'Equipe');
-            self::assertStringContainsString('getClosedStatusArray()', $corpo, $nome);
-            self::assertStringNotContainsString('getSolvedStatusArray()', $corpo, $nome . ': solucionado também sincroniza');
-        }
+        // A condição inteira: só o nome da função deixaria passar a regra invertida.
+        $pula_fechado = "if (in_array((int) \$ticket->fields['status'], \\Ticket::getClosedStatusArray(), false)) {";
+        self::assertStringContainsString($pula_fechado, self::metodo('sincronizarChamado', 'Equipe'));
+        self::assertStringContainsString("'NOT' => ['status' => \\Ticket::getClosedStatusArray()]", self::metodo('sincronizarTudo', 'Equipe'));
+        self::assertStringNotContainsString('getSolvedStatusArray()', (string) file_get_contents(dirname(__DIR__) . '/src/Equipe.php'), 'solucionado também sincroniza');
+
+        // Desinstalação: a mesma regra, antes de a lista de observadores sumir.
+        $hook = (string) file_get_contents(dirname(__DIR__) . '/hook.php');
+        self::assertStringContainsString(str_replace('\\Ticket', 'Ticket', $pula_fechado), $hook);
     }
 
     /** Usuário excluído de vez com substituto: os chamados das propostas dele ganham o gestor do substituto. */
