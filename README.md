@@ -59,7 +59,7 @@ O plugin usa os recursos nativos do GLPI, que já são editáveis pela tela:
 - **Regras de negócio para chamados** (Administração > Regras): urgência, impacto, SLA, grupo e outros campos do chamado aberto pelo plugin, com critério pela categoria ou pelo título ("Proposta nº").
 - **Perfis** (Administração > Perfis, aba Propostas): quem vê, cria, gerencia modelos e vê dados pessoais.
 - **Colunas das listas e pesquisas salvas:** pelos botões da própria lista; o plugin só define as colunas iniciais na instalação.
-- **Fechamento automático do chamado solucionado** (Administração > Entidades > Valores padrão de chamados): vale quando o encerramento está em "só solucionar".
+- **Fechamento automático do chamado solucionado** (Administração > Entidades > Valores padrão de chamados): vale quando o encerramento está em "só solucionar". O padrão do GLPI é "Nunca": com ele, os chamados solucionados nunca fecham e se acumulam, e cada mudança de equipe percorre todos eles para acertar os observadores. Ao usar "só solucionar", ligue o fechamento automático.
 
 ## Segurança do link público
 

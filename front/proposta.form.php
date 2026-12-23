@@ -35,6 +35,10 @@ if (isset($_POST['add'])) {
     if (isset($_POST['gerar_link']) && $proposta->update($_POST) === false) {
         Html::back();
     }
+    // Nas outras ações, só o comentário (anotação interna, livre em qualquer status): o resto da tela não é gravado.
+    if (!isset($_POST['gerar_link']) && is_string($_POST['comment'] ?? null)) {
+        $proposta->update(['id' => $_POST['id'], 'comment' => $_POST['comment']]);
+    }
     match (true) {
         isset($_POST['gerar_link']) => $proposta->gerarLink(),
         isset($_POST['reabrir'])    => $proposta->reabrir(),

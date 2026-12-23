@@ -191,7 +191,7 @@
          }) }}
       </div>
       <div class="form-hint mb-3">
-         {{ __('"Só solucionar" deixa o chamado solucionado: o GLPI fecha sozinho depois do prazo definido na entidade (Valores padrão de chamados > fechamento automático), e até lá ele pode ser reaberto. Com "Ninguém" como requerente e técnico, as notificações de chamado não chegam ao consultor; as do plugin continuam chegando.', 'propostas') }}
+         {{ __('"Só solucionar" deixa o chamado solucionado: o GLPI fecha sozinho depois do prazo definido na entidade (Valores padrão de chamados > fechamento automático), e até lá ele pode ser reaberto. O padrão do GLPI é "Nunca": ligue o fechamento automático, senão os solucionados se acumulam. Com "Ninguém" como requerente e técnico, as notificações de chamado não chegam ao consultor; as do plugin continuam chegando.', 'propostas') }}
       </div>
       {% if chamado_itilcategories_id <= 0 %}
          <div class="alert alert-warning py-2 mb-3"><i class="ti ti-alert-triangle"></i>

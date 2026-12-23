@@ -9,6 +9,8 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 - Desinstalar o plugin também tira os gestores que ele pôs como observadores dos chamados solucionados, que podem ser reabertos. Antes, eles ficavam no chamado sem registro de que foi o plugin que os pôs.
 - O botão "Sincronizar observadores" e a documentação dizem "chamados não fechados", porque os solucionados também são acertados.
+- "Reabrir para edição", "Cancelar proposta" e "Registrar recusa" gravam o comentário digitado na tela antes da ação.
+- README e configuração: com "só solucionar", o fechamento automático da entidade precisa estar ligado (o padrão do GLPI é "Nunca"), senão os chamados solucionados se acumulam.
 
 ## [2.1.2] - 2026-12-14
 
