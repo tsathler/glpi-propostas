@@ -1962,10 +1962,6 @@ class Proposta extends CommonDBTM
     }
 
     /**
-     * Proposta com aceite não pode ser excluída: levaria junto a prova do aceite
-     * (respostas, código de verificação, acessos e histórico).
-     */
-    /**
      * Excluir de vez confere de novo com a linha travada: entre a tela e o DELETE, outra pessoa pode ter gerado o
      * link (e aberto o chamado) ou reaberto a proposta. A limpeza dos itens e o DELETE ficam na mesma transação.
      * Vale para o formulário e para a ação em massa.
@@ -1986,6 +1982,10 @@ class Proposta extends CommonDBTM
         });
     }
 
+    /**
+     * Proposta com aceite não pode ser excluída: levaria junto a prova do aceite
+     * (respostas, código de verificação, acessos e histórico).
+     */
     public function canPurgeItem(): bool
     {
         if (!parent::canPurgeItem() || !$this->visivelParaUsuario()) {

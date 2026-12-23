@@ -373,6 +373,26 @@ final class RobustezRegrasTest extends TestCase
         self::assertStringContainsString(str_replace('\\Ticket', 'Ticket', $pula_fechado), $hook);
     }
 
+    /** Localização obrigatória (Behaviors): o local do consultor vai para o chamado antes da solução, que seria recusada sem ele. */
+    public function testFechamentoGravaALocalizacaoAntesDaSolucao(): void
+    {
+        $corpo = self::metodo('fecharChamado');
+        $regra = (int) strpos($corpo, 'Regras::localizacaoParaFechar(');
+        $grava = (int) strpos($corpo, "\$ticket->update(['id' => \$tickets_id, 'locations_id' => \$novo_local");
+        self::assertGreaterThan(0, $regra, 'a regra escolhe o local');
+        self::assertGreaterThan($regra, $grava, 'o local escolhido é gravado');
+        self::assertGreaterThan($grava, (int) strpos($corpo, 'new \ITILSolution()'), 'antes da solução');
+    }
+
+    /** Reabrir, cancelar e recusar gravam o comentário digitado na tela, antes da ação (gerar o link já grava a tela toda). */
+    public function testAcoesGravamOComentarioDaTela(): void
+    {
+        $codigo = (string) file_get_contents(dirname(__DIR__) . '/front/proposta.form.php');
+        $grava  = (int) strpos($codigo, "\$proposta->update(['id' => \$_POST['id'], 'comment' => \$_POST['comment']])");
+        self::assertGreaterThan((int) strpos($codigo, "isset(\$_POST['recusar'])"), $grava, 'dentro do ramo das ações');
+        self::assertGreaterThan($grava, (int) strpos($codigo, 'match (true)'), 'antes da ação');
+    }
+
     /** Usuário excluído de vez com substituto: os chamados das propostas dele ganham o gestor do substituto. */
     public function testExclusaoDeUsuarioSincronizaOsObservadores(): void
     {
