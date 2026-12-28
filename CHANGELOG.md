@@ -5,6 +5,8 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Unreleased]
 
+## [2.1.3] - 2026-12-28
+
 ### Fixed
 
 - Desinstalar o plugin também tira os gestores que ele pôs como observadores dos chamados solucionados, que podem ser reabertos. Antes, eles ficavam no chamado sem registro de que foi o plugin que os pôs.
@@ -697,7 +699,8 @@ Primeira versão publicada. Reúne o que foi desenvolvido nas versões 0.x (abai
 - Depois de criar uma proposta, o GLPI volta para ela, independentemente da preferência "voltar ao item criado".
 - Reinstalar (`plugin:install --force`) falhava com "Duplicate entry" em `glpi_profilerights`. Agora o direito só é criado na primeira instalação e os ajustes feitos nos perfis são mantidos.
 
-[Unreleased]: https://github.com/tsathler/glpi-propostas/compare/v2.1.2...HEAD
+[Unreleased]: https://github.com/tsathler/glpi-propostas/compare/v2.1.3...HEAD
+[2.1.3]: https://github.com/tsathler/glpi-propostas/compare/v2.1.2...v2.1.3
 [2.1.2]: https://github.com/tsathler/glpi-propostas/compare/v2.1.1...v2.1.2
 [2.1.1]: https://github.com/tsathler/glpi-propostas/compare/v2.1.0...v2.1.1
 [2.1.0]: https://github.com/tsathler/glpi-propostas/compare/v2.0.0...v2.1.0
